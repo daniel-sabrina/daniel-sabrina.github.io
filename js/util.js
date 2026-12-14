@@ -205,3 +205,19 @@ export function textoEps(o) {
   if (a) return `${o.temporada ? `T${o.temporada} · ` : ''}EP ${a}${q > 1 ? `–${a + q - 1}` : ''}`;
   return q > 1 ? `${q} episódios` : '';
 }
+
+// "Temporada 1 · 52 episódios", "Série completa · 153 episódios" (metas)
+export function textoMeta(m) {
+  const n = Number(m?.episodios) || 0;
+  if (!n) return '';
+  const parte = m.temporada != null ? (m.temporada ? `Temporada ${m.temporada}` : 'Especiais') : (m.midia === 'tv' ? 'Série completa' : '');
+  return `${parte ? parte + ' · ' : ''}${n} episódio${n > 1 ? 's' : ''}`;
+}
+
+// Forma curta para cartões pequenos: "T1 · 153 eps"
+export function textoMetaCurto(m) {
+  const n = Number(m?.episodios) || 0;
+  if (!n) return '';
+  const parte = m.temporada != null ? (m.temporada ? `T${m.temporada}` : 'Especiais') : '';
+  return `${parte ? parte + ' · ' : ''}${n} eps`;
+}

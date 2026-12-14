@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnt01d1';
+import { api, modoDemo } from './api.js?v=mxntqioq';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
-  limitesHorario, maxQtdPermitida, textoHoras, textoEps,
-} from './util.js?v=mxnt01d1';
+  limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto,
+} from './util.js?v=mxntqioq';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -347,7 +347,7 @@ function renderOpcoes() {
     const pct = Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100);
     return `<span class="meta-slide ${i === 0 ? 'ativo' : ''} ${pct >= 100 ? 'completa' : ''}" data-id="${esc(m.id)}">
       <img src="${esc(m.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
-      <span class="opc-corpo"><b>${esc(m.titulo)}</b>
+      <span class="opc-corpo"><b>${esc(m.titulo)}</b>${textoMeta(m) ? `<span class="meta-eps"><span class="me-longo">${esc(textoMeta(m))}</span><span class="me-curto">${esc(textoMetaCurto(m))}</span></span>` : ''}
         <span class="barra"><i style="width:0%" data-pct="${pct}"></i><small>${brl(m.arrecadado)} (${Math.floor(pct)}%)</small></span>
         <span>Meta <em>${brl(m.valor_meta)}</em></span></span></span>`;
   };
@@ -384,7 +384,7 @@ function abrirApoioMeta(meta) {
   const minimo = Number(meta.valor_minimo || 1);
   let valor = Math.max(10, minimo);
   const m = abrirModal(`
-    <h3>${esc(meta.titulo)}</h3>
+    <h3>${esc(meta.titulo)}</h3>${textoMeta(meta) ? `<p class="meta-eps-modal">${esc(textoMeta(meta))}</p>` : ''}
     <p class="sub">Qualquer valor a partir de ${brl(minimo)} ajuda a bater a meta.</p>
     <label class="rotulo">Valor</label>
     <div class="valores-rapidos">${[5, 10, 20, 50, 100].filter((v) => v >= minimo).map((v) => `<button type="button" data-v="${v}">${brl(v)}</button>`).join('')}</div>

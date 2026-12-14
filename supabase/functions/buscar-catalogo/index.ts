@@ -71,6 +71,7 @@ Deno.serve(async (req) => {
         ano: (x.release_date || x.first_air_date || '').slice(0, 4),
         tipo: x.media_type === 'movie' ? 'Filme' : 'Série',
         capa: `https://image.tmdb.org/t/p/w342${x.poster_path}`,
+        fundo: x.backdrop_path ? `https://image.tmdb.org/t/p/w780${x.backdrop_path}` : null,
       }));
     return resposta({ resultados });
   } catch (e) {

@@ -1,9 +1,9 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxnt01d1';
+import { api, modoDemo } from './api.js?v=mxntqioq';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
-} from './util.js?v=mxnt01d1';
+} from './util.js?v=mxntqioq';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -461,7 +461,7 @@ function editorTipo(c) {
 //  Metas
 // =====================================================================
 async function abaMetas() {
-  est.metas = await api.metas({ todas: true });
+  [est.metas, est.categorias] = await Promise.all([api.metas({ todas: true }), api.categorias({ todas: true })]);
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Metas coletivas</h2><p class="sub">Uma temporada ou série inteira, com barra de progresso. Cada pessoa doa o valor que quiser.</p></div>
       <button class="btn btn-primario" id="mt-nova">${icone('mais')} Nova meta</button></div>
@@ -486,7 +486,16 @@ function editorMeta(mt) {
       ${mt.id ? `<div class="meta-numeros"><span><b>${brl(mt.arrecadado)}</b> de ${brl(mt.valor_meta)}</span><span>${Math.floor(pct)}%</span></div>
         <div class="barra"><i style="width:${pct}%"></i></div><span class="dica">${mt.apoiadores || 0} apoiador(es)</span>` : ''}</div>
     <div class="editor-campos">
+      <div class="inteiro mt-busca"><span class="rotulo">Buscar no catálogo</span>
+        <input class="campo" data-busca autocomplete="off" placeholder="Digite o nome do anime, série, desenho ou filme">
+        <div class="mt-res" hidden></div></div>
       <div class="inteiro"><span class="rotulo">Título</span><input class="campo" name="titulo" required maxlength="80" value="${esc(mt.titulo)}"></div>
+      <div class="mt-eps inteiro">
+        <div><span class="rotulo">O que entra na meta</span><select class="campo" name="temporada_sel"></select></div>
+        <div><span class="rotulo">Episódios</span><input class="campo" name="episodios" type="number" min="1" max="10000" value="${mt.episodios ?? ''}" placeholder="—"></div>
+        <div><span class="rotulo">Preço por episódio</span><select class="campo" name="preco_ep"></select></div>
+        <p class="mt-sugestao inteiro"></p>
+      </div>
       <div class="inteiro"><span class="rotulo">Descrição</span><textarea class="campo" name="descricao" maxlength="300">${esc(mt.descricao || '')}</textarea></div>
       <div><span class="rotulo">Meta (R$)</span><input class="campo" name="valor_meta" type="number" min="1" step="0.01" required value="${mt.valor_meta}"></div>
       <div><span class="rotulo">Valor mínimo por apoio (R$)</span><input class="campo" name="valor_minimo" type="number" min="1" step="0.01" value="${mt.valor_minimo}"></div>
@@ -496,6 +505,7 @@ function editorMeta(mt) {
     <div class="editor-rodape">
       ${mt.id ? `<button type="button" class="btn btn-perigo" data-del>${icone('lixo')} Excluir</button>` : ''}
       <button class="btn btn-primario" type="submit">Salvar</button></div>`;
+  ligarCatalogoMeta(el, mt, (url) => { imagem = url; el.querySelector('.editor-img img').src = url; });
   el.addEventListener('click', async (e) => {
     if (e.target.closest('[data-img]')) {
       const arq = await escolherArquivo();
@@ -516,6 +526,9 @@ function editorMeta(mt) {
       titulo: v.get('titulo').trim(), descricao: v.get('descricao').trim() || null, imagem_url: imagem || null,
       valor_meta: Number(v.get('valor_meta')), valor_minimo: Number(v.get('valor_minimo')) || 1,
       ordem: Number(v.get('ordem')) || 0, ativo: !!v.get('ativo'),
+      tmdb_id: el._cat?.id || null, midia: el._cat?.midia || null,
+      temporada: el._cat?.temporada ?? null,
+      episodios: Number(v.get('episodios')) || null,
     };
     const b = e.submitter;
     carregando(b, true, 'Salvando…');
@@ -523,6 +536,113 @@ function editorMeta(mt) {
     catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
   };
   return el;
+}
+
+// Meta ligada ao catálogo: busca o título, a imagem, as temporadas e os episódios,
+// e sugere o valor da meta (episódios × preço por episódio).
+function ligarCatalogoMeta(el, mt, trocarImagem) {
+  const busca = el.querySelector('[data-busca]');
+  const res = el.querySelector('.mt-res');
+  const selT = el.querySelector('[name=temporada_sel]');
+  const eps = el.querySelector('[name=episodios]');
+  const selP = el.querySelector('[name=preco_ep]');
+  const sug = el.querySelector('.mt-sugestao');
+  const desc = el.querySelector('[name=descricao]');
+  const titulo = el.querySelector('[name=titulo]');
+  el._cat = mt.tmdb_id ? { id: mt.tmdb_id, midia: mt.midia, temporada: mt.temporada ?? null } : null;
+  let temporadas = [];
+  let descAuto = '';
+
+  // preços por episódio dos tipos com quantidade (Animes, Séries, Desenhos...)
+  const precos = [];
+  est.categorias.filter((c) => c.usa_quantidade).forEach((c) => (c.opcoes || []).forEach((o) => precos.push({ rot: `${c.nome}: ${o.rotulo}`, v: Number(o.valor) })));
+  selP.innerHTML = precos.length ? precos.map((p, i) => `<option value="${i}">${esc(p.rot)} · ${brl(p.v)}</option>`).join('') : '<option value="">Cadastre um tipo com episódios</option>';
+
+  const desenharTemporadas = () => {
+    const total = temporadas.filter((t) => t.numero > 0).reduce((s, t) => s + t.episodios, 0);
+    const ops = [];
+    if (el._cat?.midia === 'tv' && temporadas.length) {
+      ops.push(`<option value="">Série inteira (${total} episódios)</option>`);
+      temporadas.forEach((t) => ops.push(`<option value="${t.numero}">${t.numero ? `Temporada ${t.numero}` : 'Especiais'} (${t.episodios} episódios)</option>`));
+    } else if (el._cat?.midia === 'movie') ops.push('<option value="">Filme</option>');
+    else ops.push(`<option value="">${mt.temporada ? `Temporada ${mt.temporada}` : (mt.episodios ? 'Série inteira' : 'Busque no catálogo acima')}</option>`);
+    selT.innerHTML = ops.join('');
+    selT.disabled = !(el._cat?.midia === 'tv' && temporadas.length);
+    if (el._cat?.temporada != null) selT.value = String(el._cat.temporada);
+  };
+  const totalSel = () => {
+    if (!temporadas.length) return null;
+    const n = selT.value === '' ? null : Number(selT.value);
+    return n == null ? temporadas.filter((t) => t.numero > 0).reduce((s, t) => s + t.episodios, 0) : (temporadas.find((t) => t.numero === n)?.episodios ?? null);
+  };
+  const textoDesc = () => {
+    const n = Number(eps.value);
+    if (!n) return '';
+    const parte = selT.value === '' ? '' : (Number(selT.value) ? ` da temporada ${selT.value}` : ' dos especiais');
+    return `Total: ${n} episódios${parte}. Quando a meta fechar, a gente assiste tudo ao vivo!`;
+  };
+  const atualizarSugestao = () => {
+    const n = Number(eps.value);
+    const p = precos[Number(selP.value)];
+    if (!n || !p) { sug.innerHTML = ''; return; }
+    const total = n * p.v;
+    sug.innerHTML = `Sugestão: ${n} episódios × ${brl(p.v)} = <b>${brl(total)}</b> <button type="button" class="btn btn-vidro btn-mini" data-usar>Usar esse valor</button>`;
+    sug.querySelector('[data-usar]').onclick = () => { el.querySelector('[name=valor_meta]').value = total.toFixed(2); };
+  };
+  const aposMudarEps = () => {
+    // a descrição acompanha enquanto for a gerada automaticamente (ou vazia)
+    const atual = desc.value.trim();
+    if (!atual || atual === descAuto) { descAuto = textoDesc(); if (descAuto) desc.value = descAuto; }
+    atualizarSugestao();
+  };
+  selT.onchange = () => {
+    if (el._cat) el._cat.temporada = selT.value === '' ? null : Number(selT.value);
+    const n = totalSel(); if (n) eps.value = n;
+    aposMudarEps();
+  };
+  eps.oninput = aposMudarEps;
+  selP.onchange = atualizarSugestao;
+
+  const carregarTemporadas = async () => {
+    temporadas = el._cat?.midia === 'tv' ? await api.buscarTemporadas(el._cat.id).catch(() => []) : [];
+    desenharTemporadas();
+  };
+
+  let timer;
+  busca.oninput = () => {
+    clearTimeout(timer);
+    const q = busca.value.trim();
+    if (q.length < 2) { res.hidden = true; return; }
+    timer = setTimeout(async () => {
+      const itens = await api.buscarCatalogo(q).catch(() => []);
+      if (busca.value.trim() !== q) return;
+      res.innerHTML = itens.length
+        ? itens.map((x, i) => `<button type="button" data-i="${i}"><img src="${esc(x.capa)}" alt="" loading="lazy"><span><b>${esc(x.titulo)}</b><small>${esc(x.tipo)}${x.ano ? ' · ' + esc(x.ano) : ''}</small></span></button>`).join('')
+          + '<p class="atribuicao">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
+        : '<span class="dica">Nada encontrado.</span>';
+      res.hidden = false;
+      res.onclick = async (e) => {
+        const b = e.target.closest('[data-i]');
+        if (!b) return;
+        const it = itens[Number(b.dataset.i)];
+        res.hidden = true; busca.value = '';
+        titulo.value = it.titulo;
+        trocarImagem(it.fundo || it.capa);
+        el._cat = { id: it.id, midia: it.midia, temporada: null };
+        eps.value = '';
+        await carregarTemporadas();
+        const n = totalSel(); if (n) eps.value = n;
+        aposMudarEps();
+      };
+    }, 350);
+  };
+  busca.onkeydown = (e) => { if (e.key === 'Enter') e.preventDefault(); if (e.key === 'Escape') res.hidden = true; };
+  document.addEventListener('click', (e) => { if (!e.target.closest('.mt-busca')) res.hidden = true; });
+
+  descAuto = desc.value.trim();
+  desenharTemporadas();
+  if (el._cat?.midia === 'tv') carregarTemporadas();
+  atualizarSugestao();
 }
 
 // =====================================================================
