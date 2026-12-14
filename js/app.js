@@ -64,6 +64,10 @@ function aplicarSite() {
 
 function tratarRetornoPagamento() {
   const q = new URLSearchParams(location.search);
+  if (q.has('error')) { // erro devolvido pelo login (ex.: clique duplo em "Entrar")
+    ['error', 'error_code', 'error_description'].forEach((k) => q.delete(k));
+    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  }
   const r = q.get('pagamento');
   if (!r) return;
   if (r === 'sucesso') aviso('Pagamento aprovado! Obrigado pelo patrocínio 💜 Ele aparece na agenda em instantes.', 'ok', 8000);
