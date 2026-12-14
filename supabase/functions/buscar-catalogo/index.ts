@@ -15,10 +15,24 @@ const resposta = (corpo: unknown, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    const { q, temporadas } = await req.json().catch(() => ({}));
+    const { q, temporadas, duracao } = await req.json().catch(() => ({}));
     const chave = Deno.env.get('TMDB_KEY');
     if (!chave) return resposta({ erro: 'Busca indisponível no momento.' }, 503);
     const longa = chave.length > 40; // token de leitura (v4) ou chave (v3)
+
+    // Duração em minutos: do filme, ou de um episódio da série/anime/desenho
+    if (duracao) {
+      const id = parseInt(String(duracao.id), 10);
+      const tv = duracao.midia === 'tv';
+      if (!(id > 0)) return resposta({ minutos: null });
+      const u = new URL(`https://api.themoviedb.org/3/${tv ? 'tv' : 'movie'}/${id}`);
+      if (!longa) u.searchParams.set('api_key', chave);
+      const rd = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+      if (!rd.ok) return resposta({ minutos: null });
+      const d = await rd.json();
+      const m = tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime;
+      return resposta({ minutos: Number(m) > 0 ? Number(m) : null });
+    }
 
     // Temporadas de uma série/anime/desenho (número, nome e quantos episódios)
     if (temporadas) {

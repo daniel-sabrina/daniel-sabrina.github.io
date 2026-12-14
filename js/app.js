@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnms1e2';
+import { api, modoDemo } from './api.js?v=mxnpvcqe';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps,
-} from './util.js?v=mxnms1e2';
+} from './util.js?v=mxnpvcqe';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -390,7 +390,7 @@ function abrirApoioMeta(meta) {
     <div class="valores-rapidos">${[5, 10, 20, 50, 100].filter((v) => v >= minimo).map((v) => `<button type="button" data-v="${v}">${brl(v)}</button>`).join('')}</div>
     <div class="campo-valor"><span>R$</span><input class="campo" id="mv-valor" inputmode="decimal" value="${valor.toFixed(2).replace('.', ',')}"></div>
     <label class="rotulo" for="mv-msg" style="margin-top:16px">Mensagem (opcional)</label>
-    <textarea class="campo" id="mv-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live"></textarea>
+    <textarea class="campo" id="mv-msg" maxlength="300" placeholder="Escreva algo para a gente"></textarea>
     <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="mv-ok">Apoiar com ${brl(valor)}</button>
       <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Mercado Pago</span></div></div>`);
   const entrada = $('#mv-valor', m);
@@ -718,6 +718,29 @@ function totalAtual() {
   return Number(o?.valor || 0) * (c.usa_quantidade ? est.form.quantidade : 1);
 }
 
+const textoDuracao = (min, cabe) => `⏱ <b>${textoHoras(min)}</b>${est.categoria.usa_quantidade ? ' por ep.' : ''} ${cabe ? '· pelo catálogo' : `· não cabe${limAtual().minutos ? ` (limite ${textoHoras(limAtual().minutos)})` : ''}`}`;
+
+// O catálogo diz quanto dura (filme ou episódio): já escolhe a faixa de preço certa.
+function ajustarDuracao(min) {
+  est.form.duracao = min;
+  const ops = est.categoria.opcoes.map((o, i) => ({ i, m: Number(o.minutos) || 0 })).filter((o) => o.m > 0).sort((a, b) => a.m - b.m);
+  if (!ops.length) return;
+  const alvo = (ops.find((o) => min <= o.m) || ops[ops.length - 1]).i;
+  const btn = document.querySelector(`#f-patro [data-op="${alvo}"]`);
+  const aviso = $('#f-dur');
+  const cabe = btn && !btn.disabled;
+  if (cabe) btn.click();
+  if (aviso) { aviso.innerHTML = textoDuracao(min, cabe); aviso.hidden = false; aviso.classList.toggle('ruim', !cabe); }
+  $('#f-lim')?.toggleAttribute('hidden', true);
+  const env = $('#f-patro .fp-enviar'); if (env) env.disabled = !cabe;
+}
+
+// A capa aparece ao lado (PC) e miniatura junto do nome (celular)
+function trocarCapa(url) {
+  for (const id of ['#f-capa', '#f-capa-mini']) { const im = $(id); if (im) im.src = url; }
+  $('#f-capa-mini')?.classList.toggle('tem', !!est.form.capa);
+}
+
 // Tipos em que vale buscar título e capa no catálogo (filmes, séries, animes, desenhos).
 const usaCatalogo = (c) => c.pede_titulo && !/meme/i.test(c.nome);
 
@@ -730,9 +753,14 @@ function ligarBuscaCatalogo() {
   const escolher = (r) => {
     est.form.titulo = r.titulo; est.form.capa = r.capa;
     campo.value = r.titulo;
-    $('#f-capa').src = r.capa;
+    trocarCapa(r.capa);
     fechar();
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
+    est.form.duracao = null;
+    if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
+      const titulo = r.titulo;
+      api.buscarDuracao(r.id, r.midia).then((min) => { if (min && est.form.titulo === titulo) ajustarDuracao(min); });
+    }
     est.form.temporadas = [];
     est.form.temporada = 1; est.form.ep = 1;
     if (est.form.tmdb && est.categoria.usa_quantidade) {
@@ -748,8 +776,11 @@ function ligarBuscaCatalogo() {
   };
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
-    est.form.capa = '';
-    $('#f-capa').src = est.categoria.imagem_url || 'img/categorias/filme.svg';
+    est.form.capa = ''; est.form.duracao = null;
+    const dur = $('#f-dur'); if (dur) dur.hidden = true;
+    $('#f-lim')?.removeAttribute('hidden');
+    const env = $('#f-patro .fp-enviar'); if (env && !env.dataset.nenhuma) env.disabled = false;
+    trocarCapa(est.categoria.imagem_url || 'img/categorias/filme.svg');
     clearTimeout(timer);
     const q = campo.value.trim();
     if (q.length < 2) { fechar(); return; }
@@ -822,7 +853,7 @@ function htmlFormulario() {
   const nenhuma = !cabe.includes(true);
   f.quantidade = Math.max(1, Math.min(f.quantidade, maxAtual() || 1));
   const opcoes = c.opcoes.length > 1
-    ? `<div class="fp-valor"><span class="rotulo">Duração</span><div class="opcoes">${c.opcoes.map((o, i) => `
+    ? `<div class="fp-valor"><div class="fp-valor-cab"><span class="rotulo">Duração</span><span class="dica-dur" id="f-dur" ${f.duracao ? '' : 'hidden'}>${f.duracao ? textoDuracao(f.duracao, true) : ''}</span></div><div class="opcoes">${c.opcoes.map((o, i) => `
         <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
     : '';
   const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b>${brl(c.opcoes[0]?.valor)}</b><small>${esc(c.usa_quantidade ? `por ${(c.opcoes[0]?.rotulo || '').replace(/^\p{Lu}/u, (l) => l.toLowerCase())}` : (c.opcoes[0]?.rotulo || ''))}</small></span>`;
@@ -834,15 +865,15 @@ function htmlFormulario() {
         <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4>${precoTopo}</div>
         ${opcoes}${qtd}
         ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
-          <div class="busca-cat"><input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
+          <div class="busca-cat">${usaCatalogo(c) ? `<img class="f-mini" id="f-capa-mini" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">` : ''}<input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
           ${usaCatalogo(c) ? '<div class="busca-res" id="f-res" hidden></div>' : ''}</div></div>` : ''}
         ${htmlEps()}
         <div><label class="rotulo" for="f-msg">Mensagem (opcional)</label>
-          <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
+          <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente">${esc(f.mensagem)}</textarea></div>
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
           <strong id="f-total">${brl(totalAtual())}</strong></div>
         ${nenhuma ? `<p class="aviso-lim">Neste horário o limite é de ${lim.minutos ? textoHoras(lim.minutos) : ''}${lim.eps && c.usa_quantidade ? ` / ${lim.eps} ${esc(c.rotulo_quantidade)}` : ''}. Escolha outro tipo ou outro dia.</p>` : ''}
-        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit" ${nenhuma ? 'disabled' : ''}>Patrocinar</button>
+        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit" ${nenhuma ? 'disabled data-nenhuma="1"' : ''}>Patrocinar</button>
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;

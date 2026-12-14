@@ -94,6 +94,12 @@ export function criar(cfg) {
       return data.temporadas || [];
     },
 
+    async buscarDuracao(id, midia) {
+      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { duracao: { id, midia } } });
+      if (error || data?.erro) return null;
+      return data.minutos || null;
+    },
+
     // ---------- Pagamento ----------
     async cancelarReserva(id) {
       await sb.functions.invoke('cancelar-reserva', { body: { id } }).catch(() => {});

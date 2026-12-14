@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxnms1e2';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxnpvcqe';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -213,6 +213,7 @@ export function criar() {
 
     async buscarCatalogo() { return []; },
     async buscarTemporadas() { return []; },
+    async buscarDuracao() { return null; },
     async statusPatrocinio() { return 'pendente'; },
     async cancelarReserva() {},
 
