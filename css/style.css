@@ -1043,3 +1043,5 @@ body.app { height: var(--altura, 100dvh); }
   .folha .ca-capas { margin-top: auto; padding-top: 8px; }
   .folha .ca-capas button { width: 24px; }
 }
+/* Lugar sem capa: espaço vazio, sem contorno */
+.vitrine.vazia::before, .vitrine.vazia { border: 0 !important; background: none !important; content: none !important; }
