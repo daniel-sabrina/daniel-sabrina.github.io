@@ -211,6 +211,8 @@ export function criar() {
         .sort((a, b) => b.criado_em.localeCompare(a.criado_em)));
     },
 
+    async buscarCatalogo() { return []; },
+
     async pagar(pedido) {
       await espera(500);
       if (!bd.usuario) throw new Error('Entre com sua conta para patrocinar.');

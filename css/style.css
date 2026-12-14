@@ -739,3 +739,16 @@ body.com-folha { overflow: hidden; }
 .bloco-agenda .item-info h3 { font-size: 16px; }
 .bloco-agenda .patrocinador { margin-top: 4px; }
 .bloco-agenda .dia-sep { padding: 8px 4px 4px; }
+
+/* Busca no catálogo (TMDB) no campo "O que vamos assistir?" */
+.busca-cat { position: relative; }
+.busca-res { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); max-height: 320px; overflow-y: auto;
+  background: #17131f; border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 6px; box-shadow: 0 18px 40px rgba(0,0,0,.55); }
+.busca-res button { display: flex; gap: 12px; align-items: center; width: 100%; padding: 6px; border: 0; border-radius: 10px;
+  background: none; color: inherit; text-align: left; cursor: pointer; font: inherit; }
+.busca-res button:hover, .busca-res button:focus-visible { background: rgba(214,107,255,.16); outline: none; }
+.busca-res img { width: 42px; height: 63px; object-fit: cover; border-radius: 6px; flex: none; background: #000; }
+.busca-res b { display: block; font-size: 15px; }
+.busca-res small { color: var(--suave, #a9a2ba); font-size: 13px; }
+.busca-info { margin: 6px 8px; font-size: 12px; color: var(--suave, #a9a2ba); }
+.fp-img img[src*="image.tmdb.org"] { aspect-ratio: 2 / 3; max-height: 380px; object-fit: contain; background: #000; }

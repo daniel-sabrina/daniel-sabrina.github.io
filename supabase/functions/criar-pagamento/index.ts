@@ -106,6 +106,7 @@ Deno.serve(async (req) => {
         user_id: user.id, categoria_id: cat.id, categoria_nome: cat.nome,
         opcao_rotulo: String(opcao.rotulo ?? ''), quantidade, valor,
         titulo: titulo || cat.nome, mensagem: texto(pedido.mensagem, 300) || null,
+        capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
         data, periodo,
       };
       const [a, m, d] = data.split('-');

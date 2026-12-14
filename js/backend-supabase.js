@@ -81,6 +81,13 @@ export function criar(cfg) {
         .neq('status', 'cancelado').order('criado_em', { ascending: false }).limit(50));
     },
 
+    // ---------- Catálogo (TMDB pela função do servidor) ----------
+    async buscarCatalogo(q) {
+      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { q } });
+      if (error || data?.erro) return [];
+      return data.resultados || [];
+    },
+
     // ---------- Pagamento ----------
     async pagar(pedido) {
       const { data, error } = await sb.functions.invoke('criar-pagamento', { body: pedido });

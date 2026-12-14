@@ -6,3 +6,7 @@ verify_jwt = false
 
 [functions.criar-pagamento]
 verify_jwt = true
+
+# Busca no catálogo: pública (quem ainda não entrou também pode procurar).
+[functions.buscar-catalogo]
+verify_jwt = false

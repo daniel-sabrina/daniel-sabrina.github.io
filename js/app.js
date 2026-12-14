@@ -19,7 +19,7 @@ const est = {
   dia: null,          // dia escolhido (AAAA-MM-DD)
   periodo: null,      // período escolhido
   categoria: null,    // tipo escolhido
-  form: { opcao: 0, quantidade: 1, titulo: '', mensagem: '' },
+  form: { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' },
   disp: new Set(),    // "data|periodo" liberados
   ocup: new Map(),    // "data|periodo" -> item da agenda
 };
@@ -492,7 +492,7 @@ function ligarCalendario() {
 function abrirFolha(categoria = null) {
   est.catFixa = categoria;
   est.categoria = categoria;
-  est.form = { opcao: 0, quantidade: 1, titulo: '', mensagem: '' };
+  est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' };
   $('#folha-titulo').textContent = categoria ? `Patrocinar ${categoria.nome}` : 'Escolha o dia';
   $('#folha-sub').textContent = categoria
     ? `${categoria.descricao ? categoria.descricao + ' ' : ''}Escolha um dia liberado e um período livre.`
@@ -591,7 +591,7 @@ function renderPainelDia() {
   el.querySelectorAll('[data-cat]').forEach((b) => {
     b.onclick = () => {
       est.categoria = est.categorias.find((c) => String(c.id) === b.dataset.cat);
-      est.form = { opcao: 0, quantidade: 1, titulo: '', mensagem: '' };
+      est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' };
       renderPainelDia();
       el.querySelector('.form-patro')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -603,6 +603,44 @@ function totalAtual() {
   const c = est.categoria;
   const o = c.opcoes[est.form.opcao] || c.opcoes[0];
   return Number(o?.valor || 0) * (c.usa_quantidade ? est.form.quantidade : 1);
+}
+
+// Tipos em que vale buscar título e capa no catálogo (filmes, séries, animes, desenhos).
+const usaCatalogo = (c) => c.pede_titulo && !/meme/i.test(c.nome);
+
+function ligarBuscaCatalogo() {
+  const campo = $('#f-titulo');
+  const caixa = $('#f-res');
+  if (!campo || !caixa) return;
+  let timer, ultima = '';
+  const fechar = () => { caixa.hidden = true; };
+  const escolher = (r) => {
+    est.form.titulo = r.titulo; est.form.capa = r.capa;
+    campo.value = r.titulo;
+    $('#f-capa').src = r.capa;
+    fechar();
+  };
+  campo.addEventListener('input', () => {
+    est.form.capa = '';
+    $('#f-capa').src = est.categoria.imagem_url || 'img/categorias/filme.svg';
+    clearTimeout(timer);
+    const q = campo.value.trim();
+    if (q.length < 2) { fechar(); return; }
+    timer = setTimeout(async () => {
+      ultima = q;
+      caixa.hidden = false;
+      caixa.innerHTML = '<p class="busca-info">Buscando…</p>';
+      const res = await api.buscarCatalogo(q);
+      if (ultima !== q) return;
+      caixa.innerHTML = res.length
+        ? res.map((r, i) => `<button type="button" data-i="${i}"><img src="${esc(r.capa)}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${esc(r.tipo)}${r.ano ? ' · ' + esc(r.ano) : ''}</small></span></button>`).join('')
+          + '<p class="busca-info">Dados e capas: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
+        : '<p class="busca-info">Nada encontrado. Pode escrever o nome do jeito que quiser.</p>';
+      caixa.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => escolher(res[Number(b.dataset.i)]); });
+    }, 350);
+  });
+  campo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.busca-cat')) fechar(); });
 }
 
 function htmlFormulario() {
@@ -620,12 +658,13 @@ function htmlFormulario() {
       <p class="dica">Até ${c.max_quantidade} por sessão.</p></div>` : '';
   return `<div class="pd-passo"><h4><span class="n">3</span> Detalhes</h4>
     <div class="form-patro">
-      <div class="fp-img"><img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
+      <div class="fp-img"><img id="f-capa" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
       <form class="fp-campos" id="f-patro">
         <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4></div>
         ${opcoes}${qtd}
         ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
-          <input class="campo" id="f-titulo" maxlength="120" required placeholder="${esc(c.dica_titulo || 'Nome do título')}" value="${esc(f.titulo)}"></div>` : ''}
+          <div class="busca-cat"><input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
+          ${usaCatalogo(c) ? '<div class="busca-res" id="f-res" hidden></div>' : ''}</div></div>` : ''}
         <div><label class="rotulo" for="f-msg">Mensagem (opcional)</label>
           <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
@@ -656,6 +695,7 @@ function ligarFormulario() {
     };
   });
   $('#f-titulo')?.addEventListener('input', (e) => { est.form.titulo = e.target.value; });
+  ligarBuscaCatalogo();
   $('#f-msg').addEventListener('input', (e) => { est.form.mensagem = e.target.value; });
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -664,9 +704,9 @@ function ligarFormulario() {
     const qtd = c.usa_quantidade ? est.form.quantidade : 1;
     patrocinar({
       categoria_id: c.id, opcao: est.form.opcao, quantidade: qtd,
-      titulo: est.form.titulo.trim(), mensagem: est.form.mensagem.trim(), data: est.dia, periodo: est.periodo,
+      titulo: est.form.titulo.trim(), capa_url: est.form.capa || null, mensagem: est.form.mensagem.trim(), data: est.dia, periodo: est.periodo,
     }, {
-      titulo: est.form.titulo.trim() || c.nome, imagem: c.imagem_url,
+      titulo: est.form.titulo.trim() || c.nome, imagem: est.form.capa || c.imagem_url,
       detalhe: `${c.nome} · ${o.rotulo}${qtd > 1 ? ` × ${qtd}` : ''} · ${fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nomePeriodo(est.periodo).toLowerCase()}`,
       valor: totalAtual(),
     });
