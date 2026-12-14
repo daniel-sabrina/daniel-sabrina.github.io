@@ -205,7 +205,7 @@ async function renderSemana() {
   if (!itens.length) {
     lista.innerHTML = `<li class="vazio"><h3>Nada marcado ainda nesta semana</h3>
       Seja a primeira pessoa a escolher o que a gente assiste!<br>
-      <a class="btn btn-primario" href="#calendario">Patrocinar um dia</a></li>`;
+      <button class="btn btn-primario js-abrir-cal">Patrocinar um dia</button></li>`;
     return;
   }
   const h = hoje();
@@ -517,6 +517,7 @@ function ligarTela() {
   });
   $('#btn-calendario').onclick = () => abrirFolha(null);
   $('#btn-calendario-2').onclick = () => abrirFolha(null);
+  document.addEventListener('click', (e) => { if (e.target.closest('.js-abrir-cal')) abrirFolha(null); });
   document.querySelector('.abas-celular').onclick = (e) => {
     const a = e.target.closest('[data-ir]')?.dataset.ir;
     if (a) document.body.dataset.aba = a;

@@ -8,6 +8,6 @@
 //
 // Com os campos vazios, o site roda em MODO DEMONSTRAÇÃO (dados de exemplo salvos no navegador).
 export const CONFIG = {
-  supabaseUrl: '',      // ex.: 'https://abcdefghijk.supabase.co'
-  supabaseAnonKey: '',  // Supabase → Project Settings → API → "anon public"
+  supabaseUrl: 'https://heodbrtnasuuwrlxckie.supabase.co',
+  supabaseAnonKey: 'sb_publishable_aMMVPV47ES5ZREkCjNDiIg_WDVQJzRl', // chave pública (publishable)
 };
