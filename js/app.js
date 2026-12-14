@@ -591,7 +591,7 @@ function renderPainelDia() {
       el.querySelector('.form-patro')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
   });
-  if (est.categoria) ligarFormulario();
+  if (est.categoria && $('#f-patro')) ligarFormulario();
 }
 
 function totalAtual() {
