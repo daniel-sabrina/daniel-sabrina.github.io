@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnkip68';
+import { api, modoDemo } from './api.js?v=mxnkrbcp';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras,
-} from './util.js?v=mxnkip68';
+} from './util.js?v=mxnkrbcp';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -272,7 +272,7 @@ async function renderPodio() {
 let timerVitrine = null;
 async function renderVitrine(top, agora) {
   const el = $('#podio-vitrine');
-  clearInterval(timerVitrine);
+  [].concat(timerVitrine || []).forEach(clearInterval);
   const de = ymd(new Date(agora.getFullYear(), agora.getMonth(), 1));
   const ate = ymd(new Date(agora.getFullYear(), agora.getMonth() + 1, 0));
   const itens = (await api.agenda(de, ate)).filter((i) => i.status === 'pago' && i.patrocinador_nome);
@@ -301,22 +301,26 @@ async function renderVitrine(top, agora) {
   el.innerHTML = coluna(2) + coluna(1) + coluna(3);
   el.classList.toggle('sem-itens', !itens.length);
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  let passo = 0;
-  timerVitrine = setInterval(() => {
-    passo++;
-    el.querySelectorAll('.vitrine[data-n]').forEach((v) => {
-      const n = Number(v.dataset.n);
-      if (n < 2) return;
-      const atual = passo % n;
+  // cada lugar troca no seu ritmo: quanto mais capas, mais rápido
+  timerVitrine = [];
+  el.querySelectorAll('.vitrine[data-n]').forEach((v) => {
+    const n = Number(v.dataset.n);
+    if (n < 2) return;
+    let passo = 0;
+    timerVitrine.push(setInterval(() => {
+      if (document.hidden) return;
+      const atual = ++passo % n;
       v.querySelectorAll('.vitrine-item').forEach((f, k) => f.classList.toggle('ativo', k === atual));
       v.querySelectorAll('.vitrine-pontos i').forEach((f, k) => f.classList.toggle('ativo', k === atual));
-    });
-  }, 3200);
+    }, tempoTroca(n)));
+  });
 }
 
 // =====================================================================
 //  Metas coletivas
 // =====================================================================
+const tempoTroca = (n) => Math.max(1400, Math.round(7000 / n));
+
 function renderOpcoes() {
   const el = $('#opcoes-grade');
   const tipos = est.categorias.map((c) => `
@@ -324,17 +328,36 @@ function renderOpcoes() {
       <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
       <span class="opc-corpo"><b>${esc(c.nome)}</b><span><span class="apd">a partir de </span><em>${brl(menorPreco(c))}</em></span></span>
     </button>`).join('');
-  const metas = est.metas.map((m) => {
+  // Todas as metas num cartão só, trocando em loop (igual à vitrine do pódio).
+  const slide = (m, i) => {
     const pct = Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100);
-    return `<button class="opc opc-meta ${pct >= 100 ? 'completa' : ''}" data-meta="${esc(m.id)}" aria-label="Apoiar a meta ${esc(m.titulo)}">
+    return `<span class="meta-slide ${i === 0 ? 'ativo' : ''} ${pct >= 100 ? 'completa' : ''}" data-id="${esc(m.id)}">
       <img src="${esc(m.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
       <span class="opc-corpo"><b>${esc(m.titulo)}</b>
         <span class="barra"><i style="width:0%" data-pct="${pct}"></i><small>${brl(m.arrecadado)} (${Math.floor(pct)}%)</small></span>
-        <span>Meta <em>${brl(m.valor_meta)}</em></span></span>
-    </button>`;
-  }).join('');
+        <span>Meta <em>${brl(m.valor_meta)}</em></span></span></span>`;
+  };
+  const metas = est.metas.length ? `<button class="opc opc-meta" data-meta="${esc(est.metas[0].id)}" aria-label="Apoiar uma meta">
+      <span class="meta-slides">${est.metas.map(slide).join('')}</span>
+      ${est.metas.length > 1 ? `<span class="meta-pontos">${est.metas.map((_, i) => `<i class="${i === 0 ? 'ativo' : ''}"></i>`).join('')}</span>` : ''}
+    </button>` : '';
   el.innerHTML = tipos + metas;
   setTimeout(() => el.querySelectorAll('.barra i').forEach((i) => { i.style.width = i.dataset.pct + '%'; }), 120);
+  clearInterval(est.timerMetas);
+  const card = el.querySelector('.opc-meta');
+  if (card && est.metas.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let n = 0, pausa = false;
+    card.onmouseenter = () => { pausa = true; };
+    card.onmouseleave = () => { pausa = false; };
+    est.timerMetas = setInterval(() => {
+      if (pausa || document.hidden) return;
+      n = (n + 1) % est.metas.length;
+      card.querySelectorAll('.meta-slide').forEach((x, k) => x.classList.toggle('ativo', k === n));
+      card.querySelectorAll('.meta-pontos i').forEach((x, k) => x.classList.toggle('ativo', k === n));
+      card.dataset.meta = est.metas[n].id;
+      card.setAttribute('aria-label', `Apoiar a meta ${est.metas[n].titulo}`);
+    }, tempoTroca(est.metas.length));
+  }
   el.onclick = (e) => {
     const m = e.target.closest('[data-meta]')?.dataset.meta;
     if (m) { abrirApoioMeta(est.metas.find((x) => String(x.id) === m)); return; }

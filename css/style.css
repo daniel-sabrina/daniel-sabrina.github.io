@@ -972,3 +972,13 @@ body.app { height: var(--altura, 100dvh); }
 .btn-painel { gap: 6px; padding-inline: 14px; }
 .btn-painel .ico { width: 18px; height: 18px; }
 @media (max-width: 520px) { .btn-painel span { display: none; } .btn-painel { padding-inline: 10px; } }
+
+/* Cartão de metas em carrossel */
+.opc-meta { position: relative; }
+.meta-slides { display: grid; width: 100%; }
+.meta-slide { grid-area: 1 / 1; display: flex; flex-direction: column; opacity: 0; transition: opacity .7s ease; pointer-events: none; min-width: 0; }
+.meta-slide.ativo { opacity: 1; }
+.meta-slide .opc-corpo { flex: 1; }
+.meta-pontos { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; padding: 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
+.meta-pontos i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .4); transition: width .3s, background .3s; }
+.meta-pontos i.ativo { width: 12px; border-radius: 3px; background: #fff; }
