@@ -39,8 +39,7 @@ async function iniciar() {
   const [site, categorias, metas] = await Promise.all([api.site(), api.categorias(), api.metas()]);
   est.site = site; est.categorias = categorias; est.metas = metas;
   aplicarSite();
-  renderPrecos();
-  renderMetas();
+  renderOpcoes();
 
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
   retomarPedidoPendente();
@@ -266,31 +265,29 @@ async function renderPodio() {
 // =====================================================================
 //  Metas coletivas
 // =====================================================================
-function renderMetas() {
-  const el = $('#lista-metas');
-  $('#metas').hidden = !est.metas.length;
-  el.innerHTML = est.metas.map((m) => {
+function renderOpcoes() {
+  const el = $('#opcoes-grade');
+  const tipos = est.categorias.map((c) => `
+    <button class="opc" data-cat="${esc(c.id)}" aria-label="Patrocinar ${esc(c.nome)}">
+      <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
+      <span class="opc-corpo"><b>${esc(c.nome)}</b><span>a partir de <em>${brl(menorPreco(c))}</em></span></span>
+    </button>`).join('');
+  const metas = est.metas.map((m) => {
     const pct = Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100);
-    const completa = pct >= 100;
-    return `<article class="cartao meta ${completa ? 'completa' : ''}">
-      <img class="meta-img" src="${esc(m.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
-      <div class="meta-corpo">
-        <h3>${esc(m.titulo)}</h3>
-        ${m.descricao ? `<p>${esc(m.descricao)}</p>` : ''}
-        <div class="meta-numeros"><span><b>${brl(m.arrecadado)}</b> de ${brl(m.valor_meta)}</span><span>${Math.floor(pct)}%</span></div>
-        <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}"><i style="width:0%" data-pct="${pct}"></i></div>
-        <div class="meta-numeros"><span>${m.apoiadores || 0} ${m.apoiadores === 1 ? 'apoiador' : 'apoiadores'}</span>
-          <span>${completa ? '🎉 Meta batida!' : `faltam ${brl(m.valor_meta - m.arrecadado)}`}</span></div>
-        <button class="btn btn-primario" data-meta="${esc(m.id)}">${completa ? 'Apoiar mesmo assim' : 'Apoiar esta meta'}</button>
-      </div>
-    </article>`;
+    return `<button class="opc opc-meta ${pct >= 100 ? 'completa' : ''}" data-meta="${esc(m.id)}" aria-label="Apoiar a meta ${esc(m.titulo)}">
+      <img src="${esc(m.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
+      <span class="opc-corpo"><b>${esc(m.titulo)}</b>
+        <span class="barra"><i style="width:0%" data-pct="${pct}"></i><small>${brl(m.arrecadado)} (${Math.floor(pct)}%)</small></span>
+        <span>Meta <em>${brl(m.valor_meta)}</em></span></span>
+    </button>`;
   }).join('');
-  requestAnimationFrame(() => setTimeout(() => {
-    el.querySelectorAll('.barra i').forEach((i) => { i.style.width = i.dataset.pct + '%'; });
-  }, 80));
+  el.innerHTML = tipos + metas;
+  setTimeout(() => el.querySelectorAll('.barra i').forEach((i) => { i.style.width = i.dataset.pct + '%'; }), 120);
   el.onclick = (e) => {
-    const id = e.target.closest('[data-meta]')?.dataset.meta;
-    if (id) abrirApoioMeta(est.metas.find((m) => String(m.id) === id));
+    const m = e.target.closest('[data-meta]')?.dataset.meta;
+    if (m) { abrirApoioMeta(est.metas.find((x) => String(x.id) === m)); return; }
+    const c = e.target.closest('[data-cat]')?.dataset.cat;
+    if (c) abrirFolha(est.categorias.find((x) => String(x.id) === c));
   };
 }
 
@@ -332,18 +329,6 @@ function abrirApoioMeta(meta) {
 //  Tabela de preços
 // =====================================================================
 const menorPreco = (c) => Math.min(...(c.opcoes || []).map((o) => Number(o.valor)));
-
-function renderPrecos() {
-  $('#lista-precos').innerHTML = est.categorias.map((c) => `
-    <article class="cartao preco">
-      <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
-      <div class="preco-corpo">
-        <h3>${esc(c.nome)}</h3>
-        ${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}
-        <ul class="tabela">${(c.opcoes || []).map((o) => `<li><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></li>`).join('')}</ul>
-      </div>
-    </article>`).join('');
-}
 
 // =====================================================================
 //  Calendário
@@ -499,8 +484,47 @@ function ligarCalendario() {
   };
 }
 
+// ---------- Janela do calendário ----------
+function abrirFolha(categoria = null) {
+  est.catFixa = categoria;
+  est.categoria = categoria;
+  est.form = { opcao: 0, quantidade: 1, titulo: '', mensagem: '' };
+  $('#folha-titulo').textContent = categoria ? `Patrocinar ${categoria.nome}` : 'Escolha o dia';
+  $('#folha-sub').textContent = categoria
+    ? `${categoria.descricao ? categoria.descricao + ' ' : ''}Escolha um dia liberado e um período livre.`
+    : 'Dias liberados e períodos livres para patrocinar.';
+  const f = $('#folha');
+  f.hidden = false;
+  document.body.classList.add('com-folha');
+  setTimeout(() => f.classList.add('aberto'), 10);
+  renderCalendario();
+}
+function fecharFolha() {
+  const f = $('#folha');
+  f.classList.remove('aberto');
+  f.hidden = true;
+  document.body.classList.remove('com-folha');
+  est.dia = null; est.periodo = null; est.categoria = null; est.catFixa = null;
+  $('#painel-dia').hidden = true;
+}
+
+function ligarTela() {
+  $('#folha-fechar').innerHTML = icone('fechar');
+  $('#folha-fechar').onclick = fecharFolha;
+  $('#folha').addEventListener('mousedown', (e) => { if (e.target.id === 'folha') fecharFolha(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !$('#folha').hidden && !document.querySelector('.modal-fundo')) fecharFolha();
+  });
+  $('#btn-calendario').onclick = () => abrirFolha(null);
+  $('#btn-calendario-2').onclick = () => abrirFolha(null);
+  document.querySelector('.abas-celular').onclick = (e) => {
+    const a = e.target.closest('[data-ir]')?.dataset.ir;
+    if (a) document.body.dataset.aba = a;
+  };
+}
+
 function escolherDia(d, periodo = null) {
-  if (est.dia !== d) est.categoria = null;
+  if (est.dia !== d) est.categoria = est.catFixa || null;
   est.dia = d;
   if (!periodo) {
     // escolhe sozinho se só houver um período livre
@@ -555,7 +579,7 @@ function renderPainelDia() {
       <div class="pd-periodos">${periodos}</div></div>
     ${passo2}`;
 
-  $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = null; el.hidden = true; renderCalendario(); };
+  $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = est.catFixa || null; el.hidden = true; renderCalendario(); };
   el.querySelectorAll('[data-per]').forEach((b) => {
     b.onclick = () => { est.periodo = b.dataset.per; renderCalendario(); };
   });
@@ -668,7 +692,7 @@ function retomarPedidoPendente() {
   sessionStorage.removeItem(CHAVE_PENDENTE);
   try {
     const { pedido, resumo } = JSON.parse(salvo);
-    if (pedido.data) { est.dia = pedido.data; est.periodo = pedido.periodo; est.ref = deYmd(pedido.data); renderCalendario(); }
+    if (pedido.data) { abrirFolha(est.categorias.find((c) => String(c.id) === String(pedido.categoria_id)) || null); est.dia = pedido.data; est.periodo = pedido.periodo; est.ref = deYmd(pedido.data); renderCalendario(); }
     patrocinar(pedido, resumo);
   } catch { /* pedido inválido: ignora */ }
 }
@@ -715,9 +739,9 @@ function checkoutDemo(r, resumo) {
     await api.confirmarDemo(r.id);
     fecharModal();
     aviso(`Patrocínio confirmado: ${resumo.titulo}. Obrigado! 💜`, 'ok', 6000);
-    est.categoria = null;
+    if (!$('#folha').hidden) fecharFolha();
     est.metas = await api.metas();
-    renderMetas();
+    renderOpcoes();
     await Promise.all([renderSemana(), renderPodio(), renderCalendario()]);
   };
 }
@@ -726,6 +750,7 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#conta')) { const m = $('#menu-conta'); if (m) m.hidden = true; }
 });
 ligarCalendario();
+ligarTela();
 iniciar().catch((e) => {
   console.error(e);
   aviso('Não foi possível carregar o site agora. Tente recarregar a página.', 'erro', 10000);

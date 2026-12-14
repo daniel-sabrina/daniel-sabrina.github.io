@@ -12,123 +12,106 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="app" data-aba="inicio">
   <div class="fundo-luz" aria-hidden="true"></div>
 
   <div id="faixa-demo" class="faixa-demo" hidden></div>
 
   <header class="topo">
     <div class="topo-in">
-      <a class="marca" href="#inicio">
+      <div class="marca">
         <img id="site-avatar" class="marca-foto" src="img/avatar.svg" alt="">
         <span class="marca-texto">
           <strong id="site-nome">Daniel e Sabrina</strong>
-          <small>Patrocínios da live</small>
+          <small id="site-descricao">Você escolhe, a gente assiste ao vivo.</small>
         </span>
-      </a>
-      <nav class="topo-nav" aria-label="Seções">
-        <a href="#agenda">Agenda</a>
-        <a href="#metas">Metas</a>
-        <a href="#calendario">Calendário</a>
-        <a href="#precos">Preços</a>
-      </nav>
-      <div id="conta" class="conta"></div>
+      </div>
+      <div class="topo-acoes">
+        <a id="link-twitch" class="btn btn-vidro btn-mini so-pc" href="#" target="_blank" rel="noopener" hidden>Twitch</a>
+        <button class="btn btn-primario btn-mini" id="btn-calendario">Escolher um dia</button>
+        <div id="conta" class="conta"></div>
+      </div>
     </div>
   </header>
 
-  <main id="inicio">
-    <section class="hero">
-      <div class="hero-in">
-        <div class="hero-texto">
-          <span class="selo-live"><i></i> Ao vivo toda semana</span>
-          <h1>Você escolhe. <span class="grad">A gente assiste ao vivo.</span></h1>
-          <p id="site-descricao">Filmes, séries, animes e desenhos ao vivo, escolhidos por vocês.</p>
+  <main class="tela">
+    <section class="cartao semana bloco-agenda" aria-labelledby="semana-titulo">
+      <div class="cartao-cab">
+        <div>
+          <h2 id="semana-titulo">Esta semana</h2>
+          <p id="semana-intervalo" class="sub"></p>
         </div>
-        <div class="hero-acoes">
-          <a class="btn btn-primario btn-grande" href="#calendario">Escolher um dia</a>
-          <a id="link-twitch" class="btn btn-vidro btn-grande" href="#" target="_blank" rel="noopener" hidden>Assistir na Twitch</a>
-        </div>
+        <button class="link-sutil" id="btn-calendario-2">Ver calendário →</button>
       </div>
+      <ol id="lista-semana" class="lista-semana rolagem">
+        <li class="esqueleto"></li><li class="esqueleto"></li><li class="esqueleto"></li>
+      </ol>
     </section>
 
-    <section id="agenda" class="destaque">
-      <div class="cartao semana">
-        <div class="cartao-cab">
-          <div>
-            <h2>Esta semana</h2>
-            <p id="semana-intervalo" class="sub"></p>
-          </div>
-          <a class="link-sutil" href="#calendario">Ver calendário →</a>
-        </div>
-        <ol id="lista-semana" class="lista-semana">
-          <li class="esqueleto"></li><li class="esqueleto"></li><li class="esqueleto"></li>
-        </ol>
-      </div>
-
-      <aside class="cartao podio" aria-labelledby="podio-titulo">
-        <div class="podio-brilho" aria-hidden="true"></div>
-        <div class="cartao-cab cab-centro">
-          <div>
-            <h2 id="podio-titulo">Pódio do mês</h2>
-            <p id="podio-mes" class="sub"></p>
-          </div>
-        </div>
-        <div id="podio-palco" class="podio-palco"></div>
-        <p class="podio-nota">Quem mais patrocinar no mês sobe no pódio. Ele zera todo dia 1º.</p>
-      </aside>
-    </section>
-
-    <section id="metas" class="secao">
-      <div class="secao-cab">
-        <h2>Metas coletivas</h2>
-        <p class="sub">Uma temporada ou série inteira, bancada pela galera. Qualquer valor ajuda!</p>
-      </div>
-      <div id="lista-metas" class="grade-metas"></div>
-    </section>
-
-    <section id="calendario" class="secao">
-      <div class="secao-cab">
-        <h2>Calendário</h2>
-        <p class="sub">Escolha um dia liberado e um período livre para patrocinar.</p>
-      </div>
-      <div class="cartao cal">
-        <div class="cal-barra">
-          <div class="abas" role="tablist">
-            <button role="tab" data-vista="semana">Semana</button>
-            <button role="tab" data-vista="mes">Mês</button>
-            <button role="tab" data-vista="ano">Ano</button>
-          </div>
-          <div class="cal-nav">
-            <button class="btn-icone" id="cal-ant" aria-label="Anterior"></button>
-            <strong id="cal-rotulo"></strong>
-            <button class="btn-icone" id="cal-prox" aria-label="Próximo"></button>
-            <button class="btn btn-vidro btn-mini" id="cal-hoje">Hoje</button>
-          </div>
-        </div>
-        <div id="cal-corpo" class="cal-corpo"></div>
-        <div class="legenda">
-          <span><i class="ponto livre"></i> Livre</span>
-          <span><i class="ponto ocupado"></i> Patrocinado</span>
-          <span><i class="ponto reservado"></i> Reservado</span>
-          <span><i class="ponto bloqueado"></i> Indisponível</span>
+    <aside class="cartao podio bloco-podio" aria-labelledby="podio-titulo">
+      <div class="podio-brilho" aria-hidden="true"></div>
+      <div class="cartao-cab cab-centro">
+        <div>
+          <h2 id="podio-titulo">Pódio do mês</h2>
+          <p id="podio-mes" class="sub"></p>
         </div>
       </div>
-      <div id="painel-dia" class="painel-dia" hidden></div>
-    </section>
+      <div id="podio-palco" class="podio-palco"></div>
+      <p class="podio-nota">Quem mais patrocinar no mês sobe no pódio.</p>
+    </aside>
 
-    <section id="precos" class="secao">
-      <div class="secao-cab">
-        <h2>Tipos de patrocínio</h2>
-        <p class="sub">Valores por sessão. Escolha o dia no calendário para patrocinar.</p>
+    <section class="bloco-opcoes" aria-labelledby="opcoes-titulo">
+      <div class="opcoes-cab">
+        <h2 id="opcoes-titulo">Patrocinar</h2>
+        <span class="pagamento-info"><span>PIX</span><span>Cartão</span><span>Mercado Pago</span></span>
       </div>
-      <div id="lista-precos" class="grade-precos"></div>
+      <div id="opcoes-grade" class="opcoes-grade"></div>
     </section>
   </main>
 
-  <footer class="rodape">
-    <p>Pagamento por PIX ou cartão, processado pelo Mercado Pago.</p>
-    <p><a href="admin.html">Painel do dono</a></p>
-  </footer>
+  <nav class="abas-celular" aria-label="Seções">
+    <button data-ir="inicio">Agenda</button>
+    <button data-ir="podio">Pódio</button>
+    <button data-ir="opcoes">Patrocinar</button>
+  </nav>
+
+  <!-- Janela do calendário (abre por cima da página) -->
+  <div id="folha" class="folha-fundo" hidden>
+    <div class="folha" role="dialog" aria-modal="true" aria-labelledby="folha-titulo">
+      <div class="folha-cab">
+        <div>
+          <h2 id="folha-titulo">Escolha o dia</h2>
+          <p id="folha-sub" class="sub">Dias liberados e períodos livres para patrocinar.</p>
+        </div>
+        <button class="btn-icone" id="folha-fechar" aria-label="Fechar"></button>
+      </div>
+      <div class="folha-corpo">
+        <div class="cal">
+          <div class="cal-barra">
+            <div class="abas" role="tablist">
+              <button role="tab" data-vista="semana">Semana</button>
+              <button role="tab" data-vista="mes">Mês</button>
+              <button role="tab" data-vista="ano">Ano</button>
+            </div>
+            <div class="cal-nav">
+              <button class="btn-icone" id="cal-ant" aria-label="Anterior"></button>
+              <strong id="cal-rotulo"></strong>
+              <button class="btn-icone" id="cal-prox" aria-label="Próximo"></button>
+              <button class="btn btn-vidro btn-mini" id="cal-hoje">Hoje</button>
+            </div>
+          </div>
+          <div id="cal-corpo" class="cal-corpo"></div>
+          <div class="legenda">
+            <span><i class="ponto livre"></i> Livre</span>
+            <span><i class="ponto ocupado"></i> Patrocinado</span>
+            <span><i class="ponto reservado"></i> Reservado</span>
+            <span><i class="ponto bloqueado"></i> Indisponível</span>
+          </div>
+        </div>
+        <div id="painel-dia" class="painel-dia" hidden></div>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="js/app.js"></script>
 </body>
