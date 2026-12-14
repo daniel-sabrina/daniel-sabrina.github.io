@@ -3,6 +3,7 @@ import { api, modoDemo } from './api.js';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
+  limitesHorario, maxQtdPermitida, textoHoras,
 } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -96,7 +97,7 @@ function renderConta() {
     return;
   }
   const nome = est.perfil?.nome || 'Minha conta';
-  el.innerHTML = `
+  el.innerHTML = `${est.dono ? `<a class="btn btn-vidro btn-painel" href="admin.html">${icone('engrenagem')}<span>Painel</span></a>` : ''}
     <button class="chip-conta" id="btn-conta" aria-haspopup="menu" aria-expanded="false">
       <img src="${esc(fotoOu(est.perfil?.foto_url, nome))}" alt=""><span>${esc(nome)}</span>
     </button>
@@ -399,7 +400,8 @@ async function carregarIntervalo(de, ate) {
   for (let d = new Date(de); d <= ate; d = somaDias(d, 1)) {
     for (const p of PERIODOS) { est.disp.delete(chave(ymd(d), p.id)); est.ocup.delete(chave(ymd(d), p.id)); }
   }
-  disp.forEach((x) => est.disp.add(chave(x.data, x.periodo)));
+  est.lim ||= new Map();
+  disp.forEach((x) => { est.disp.add(chave(x.data, x.periodo)); est.lim.set(chave(x.data, x.periodo), x); });
   ag.forEach((x) => est.ocup.set(chave(x.data, x.periodo), x));
 }
 
@@ -698,19 +700,34 @@ function ligarBuscaCatalogo() {
   document.addEventListener('click', (e) => { if (!e.target.closest('.busca-cat')) fechar(); });
 }
 
+const limAtual = () => limitesHorario(est.site, est.lim?.get(chave(est.dia, est.periodo)));
+const maxAtual = () => maxQtdPermitida(est.categoria, est.categoria.opcoes[est.form.opcao], limAtual());
+function textoLimite() {
+  const c = est.categoria, lim = limAtual(), n = maxAtual();
+  const partes = [];
+  if (c.usa_quantidade) partes.push(`Até ${n} ${esc(c.rotulo_quantidade)} neste horário`);
+  if (lim.minutos) partes.push(`limite de ${textoHoras(lim.minutos)}`);
+  return partes.join(' · ');
+}
+
 function htmlFormulario() {
   const c = est.categoria;
   const f = est.form;
+  const lim = limAtual();
+  const cabe = c.opcoes.map((o) => maxQtdPermitida(c, o, lim) >= 1);
+  if (!cabe[f.opcao]) f.opcao = Math.max(cabe.indexOf(true), 0);
+  const nenhuma = !cabe.includes(true);
+  f.quantidade = Math.max(1, Math.min(f.quantidade, maxAtual() || 1));
   const opcoes = c.opcoes.length > 1
     ? `<div class="fp-valor"><span class="rotulo">Opção</span><div class="opcoes">${c.opcoes.map((o, i) => `
-        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}"><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
+        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}" ${cabe[i] ? '' : 'disabled title="Não cabe neste horário"'}><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
     : `<div class="fp-valor"><span class="rotulo">Valor</span><div class="opcoes"><div class="opcao" aria-pressed="true"><span>${esc(c.opcoes[0]?.rotulo || '')}</span><b>${brl(c.opcoes[0]?.valor)}</b></div></div></div>`;
   const qtd = c.usa_quantidade ? `
     <div class="fp-qtd"><span class="rotulo">Quantos ${esc(c.rotulo_quantidade)}?</span>
       <div class="contador"><button type="button" class="btn-icone" data-q="-1" aria-label="Menos">${icone('menos')}</button>
       <output id="f-qtd">${f.quantidade}</output>
       <button type="button" class="btn-icone" data-q="1" aria-label="Mais">${icone('mais')}</button></div>
-      <p class="dica">Até ${c.max_quantidade} por sessão.</p></div>` : '';
+      <p class="dica" id="f-lim">${textoLimite()}</p></div>` : (lim.minutos ? `<p class="dica" id="f-lim">Limite de ${textoHoras(lim.minutos)} neste horário.</p>` : '');
   return `<div class="pd-passo"><h4><span class="n">3</span> Detalhes</h4>
     <div class="form-patro">
       <div class="fp-img"><img id="f-capa" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
@@ -724,7 +741,8 @@ function htmlFormulario() {
           <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
           <strong id="f-total">${brl(totalAtual())}</strong></div>
-        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit">Patrocinar</button>
+        ${nenhuma ? `<p class="aviso-lim">Neste horário o limite é de ${lim.minutos ? textoHoras(lim.minutos) : ''}${lim.eps && c.usa_quantidade ? ` / ${lim.eps} ${esc(c.rotulo_quantidade)}` : ''}. Escolha outro tipo ou outro dia.</p>` : ''}
+        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit" ${nenhuma ? 'disabled' : ''}>Patrocinar</button>
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
@@ -739,12 +757,17 @@ function ligarFormulario() {
     b.onclick = () => {
       est.form.opcao = Number(b.dataset.op);
       f.querySelectorAll('[data-op]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      if (c.usa_quantidade) {
+        est.form.quantidade = Math.max(1, Math.min(est.form.quantidade, maxAtual() || 1));
+        $('#f-qtd').textContent = est.form.quantidade;
+        if ($('#f-lim')) $('#f-lim').textContent = textoLimite();
+      }
       atualizarTotal();
     };
   });
   f.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => {
-      est.form.quantidade = Math.min(Math.max(est.form.quantidade + Number(b.dataset.q), 1), c.max_quantidade);
+      est.form.quantidade = Math.min(Math.max(est.form.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1));
       $('#f-qtd').textContent = est.form.quantidade;
       atualizarTotal();
     };

@@ -76,3 +76,19 @@
   .editor-campos, .form-grid { grid-template-columns: 1fr; }
   .editor { padding: 14px; }
 }
+
+/* Limites */
+.opcoes-ed .op { grid-template-columns: minmax(0, 1fr) 110px 100px 38px; align-items: center; }
+.op-campo { position: relative; display: block; }
+.op-campo small { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 11px; color: var(--fraco); pointer-events: none; }
+.op-campo .campo { padding-left: 36px; }
+@media (max-width: 560px) { .opcoes-ed .op { grid-template-columns: 1fr 1fr 38px; } .opcoes-ed .op > input:first-child { grid-column: 1 / -1; } }
+.pt.lim { box-shadow: inset 0 -3px 0 #fbbf24; }
+.ponto.limite { background: #fbbf24; }
+.lim-massa { flex-wrap: wrap; }
+.lim-massa label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--suave); }
+.lim-massa .campo { width: 110px; padding: 8px 10px; }
+.dia-ed { display: grid; gap: 8px; }
+.dia-ed-cab, .dia-ed-linha { display: grid; grid-template-columns: 70px 80px 1fr 1fr; gap: 8px; align-items: center; }
+.dia-ed-cab span { font-size: 12px; color: var(--fraco); }
+@media (max-width: 460px) { .dia-ed-cab, .dia-ed-linha { grid-template-columns: 62px 56px 1fr 1fr; } .dia-ed-cab span { font-size: 11px; } }

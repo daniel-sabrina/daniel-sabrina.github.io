@@ -178,3 +178,22 @@ export function carregando(botao, sim, texto = 'Aguarde…') {
     if (botao.dataset.textoOriginal) botao.innerHTML = botao.dataset.textoOriginal;
   }
 }
+
+// ---------- Limites por sessão (episódios e horas) ----------
+// Vale o limite do dia/período; se não tiver, o padrão do site; se não tiver, sem limite.
+export function limitesHorario(site, disp) {
+  const eps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
+  const horas = Number(disp?.max_horas ?? site?.max_horas_dia) || null;
+  return { eps, minutos: horas ? Math.round(horas * 60) : null };
+}
+// Quantos (episódios/sessões) dessa faixa de preço cabem no horário. 0 = não cabe.
+export function maxQtdPermitida(c, o, lim) {
+  let m = c.usa_quantidade ? (Number(c.max_quantidade) || 1) : 1;
+  if (c.usa_quantidade && lim.eps) m = Math.min(m, lim.eps);
+  if (lim.minutos && Number(o?.minutos) > 0) m = Math.min(m, Math.floor(lim.minutos / Number(o.minutos)));
+  return Math.max(m, 0);
+}
+export function textoHoras(min) {
+  const h = Math.floor(min / 60), m = min % 60;
+  return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
+}

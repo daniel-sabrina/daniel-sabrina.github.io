@@ -85,9 +85,19 @@ Deno.serve(async (req) => {
       }
       if (data < hojeSaoPaulo()) return resposta({ erro: 'Esse dia já passou.' }, 400);
 
-      const { data: livre } = await db.from('disponibilidade').select('data')
+      const { data: livre } = await db.from('disponibilidade').select('*')
         .eq('data', data).eq('periodo', periodo).maybeSingle();
       if (!livre) return resposta({ erro: 'Esse horário não está liberado.' }, 409);
+
+      // Limites do horário: episódios e horas (do dia, ou o padrão do site)
+      const maxEps = Number(livre.max_eps ?? site?.max_eps_dia) || null;
+      const maxHoras = Number(livre.max_horas ?? site?.max_horas_dia) || null;
+      if (cat.usa_quantidade && maxEps && quantidade > maxEps) {
+        return resposta({ erro: `Neste horário cabem no máximo ${maxEps} ${cat.rotulo_quantidade}.` }, 400);
+      }
+      if (maxHoras && Number(opcao.minutos) > 0 && Number(opcao.minutos) * quantidade > maxHoras * 60) {
+        return resposta({ erro: 'Isso passa do limite de horas deste horário. Escolha menos ou outro dia.' }, 400);
+      }
 
       // Cancela reservas antigas da própria pessoa neste horário e vê se alguém já pegou
       await db.from('patrocinios').update({ status: 'cancelado' })

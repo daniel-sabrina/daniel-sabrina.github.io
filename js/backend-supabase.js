@@ -66,7 +66,7 @@ export function criar(cfg) {
       const campos = { nome: nome.trim().slice(0, 40), confirmado: true };
       if (foto) {
         const caminho = `${usuarioAtual.id}/${Date.now()}.jpg`;
-        checar(await sb.storage.from('avatares').upload(caminho, foto, { contentType: 'image/jpeg', upsert: true }));
+        checar(await sb.storage.from('avatares').upload(caminho, foto, { contentType: 'image/jpeg' }));
         campos.foto_url = sb.storage.from('avatares').getPublicUrl(caminho).data.publicUrl;
       }
       return checar(await sb.from('perfis').update(campos).eq('id', usuarioAtual.id).select().single());
@@ -130,7 +130,8 @@ export function criar(cfg) {
     async definirDisponibilidade(lista, liberar) {
       if (!lista.length) return;
       if (liberar) {
-        checar(await sb.from('disponibilidade').upsert(lista, { onConflict: 'data,periodo', ignoreDuplicates: true }));
+        const comLimite = lista.some((x) => 'max_eps' in x || 'max_horas' in x);
+        checar(await sb.from('disponibilidade').upsert(lista, { onConflict: 'data,periodo', ignoreDuplicates: !comLimite }));
       } else {
         for (const { data, periodo } of lista) {
           checar(await sb.from('disponibilidade').delete().eq('data', data).eq('periodo', periodo));

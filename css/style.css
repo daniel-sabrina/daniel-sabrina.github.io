@@ -964,3 +964,11 @@ body.app { height: var(--altura, 100dvh); }
   .marca-texto strong { white-space: nowrap; }
 }
 @media (max-width: 860px) and (max-height: 600px) { .podio-vitrine { display: none; } }
+
+/* Limites do horário e botão do painel */
+.opcao:disabled { opacity: .38; cursor: not-allowed; text-decoration: line-through; }
+.aviso-lim { margin: 0; padding: 10px 12px; border-radius: 12px; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .35); color: #fde68a; font-size: 13.5px; }
+#conta { display: flex; align-items: center; gap: 8px; }
+.btn-painel { gap: 6px; padding-inline: 14px; }
+.btn-painel .ico { width: 18px; height: 18px; }
+@media (max-width: 520px) { .btn-painel span { display: none; } .btn-painel { padding-inline: 10px; } }

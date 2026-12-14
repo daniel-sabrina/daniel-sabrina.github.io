@@ -44,19 +44,19 @@ function semente() {
 
   const categorias = [
     { nome: 'Filmes', descricao: 'O preço depende da duração do filme.', imagem_url: 'img/categorias/filme.svg',
-      opcoes: [{ rotulo: 'Até 2h', valor: 30 }, { rotulo: 'De 2h a 2h30', valor: 35 }, { rotulo: 'De 2h30 a 3h', valor: 40 }, { rotulo: '3h ou mais', valor: 45 }],
+      opcoes: [{ rotulo: 'Até 2h', valor: 30, minutos: 120 }, { rotulo: 'De 2h a 2h30', valor: 35, minutos: 150 }, { rotulo: 'De 2h30 a 3h', valor: 40, minutos: 180 }, { rotulo: '3h ou mais', valor: 45, minutos: 240 }],
       usa_quantidade: false, rotulo_quantidade: 'filmes', max_quantidade: 1, dica_titulo: 'Nome do filme' },
     { nome: 'Séries', descricao: 'Preço por episódio. Escolha quantos episódios quer patrocinar.', imagem_url: 'img/categorias/serie.svg',
-      opcoes: [{ rotulo: 'Episódio de até 45 min', valor: 15 }, { rotulo: 'Episódio acima de 45 min', valor: 20 }],
+      opcoes: [{ rotulo: 'Episódio de até 45 min', valor: 15, minutos: 45 }, { rotulo: 'Episódio acima de 45 min', valor: 20, minutos: 60 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 6, dica_titulo: 'Nome da série e temporada' },
     { nome: 'Animes', descricao: 'R$ 5 por episódio de 25 min. Episódio duplo conta como 2, triplo como 3.', imagem_url: 'img/categorias/anime.svg',
-      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5 }],
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do anime e a partir de qual episódio' },
     { nome: 'Desenhos', descricao: 'Preço por episódio de desenho.', imagem_url: 'img/categorias/desenho.svg',
-      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5 }],
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do desenho' },
     { nome: 'Memes', descricao: 'Um bloco de vídeos e memes escolhidos por você.', imagem_url: 'img/categorias/memes.svg',
-      opcoes: [{ rotulo: 'Bloco de 30 min', valor: 10 }],
+      opcoes: [{ rotulo: 'Bloco de 30 min', valor: 10, minutos: 30 }],
       usa_quantidade: false, rotulo_quantidade: 'blocos', max_quantidade: 1, dica_titulo: 'Tema ou link da playlist' },
   ].map((c, i) => ({ id: 'c' + (i + 1), pede_titulo: true, ativo: true, ordem: i + 1, ...c }));
   const cat = Object.fromEntries(categorias.map((c) => [c.nome, c]));
@@ -266,7 +266,8 @@ export function criar() {
     async definirDisponibilidade(lista, liberar) {
       for (const it of lista) {
         const i = bd.disponibilidade.findIndex((x) => x.data === it.data && x.periodo === it.periodo);
-        if (liberar && i < 0) bd.disponibilidade.push({ data: it.data, periodo: it.periodo });
+        if (liberar && i < 0) bd.disponibilidade.push({ ...it });
+        else if (liberar && ('max_eps' in it || 'max_horas' in it)) Object.assign(bd.disponibilidade[i], it);
         if (!liberar && i >= 0) bd.disponibilidade.splice(i, 1);
       }
       salvar();
