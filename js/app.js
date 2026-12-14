@@ -753,7 +753,7 @@ function retomarPedidoPendente() {
 function confirmarPedido(pedido, resumo) {
   const m = abrirModal(`
     <h3>Confirmar patrocínio</h3>
-    <p class="sub">Você vai para o Mercado Pago e escolhe PIX ou cartão.</p>
+    <p class="sub">O Mercado Pago abre numa aba nova para você pagar com PIX ou cartão. Esta página fica esperando e confirma sozinha.</p>
     <div class="resumo-pedido"><img src="${esc(resumo.imagem || 'img/categorias/filme.svg')}" alt="">
       <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div></div>
     <div class="resumo-total" style="margin-top:14px"><div><small>Patrocinador</small>${esc(est.perfil?.nome || '')}</div><strong>${brl(resumo.valor)}</strong></div>
@@ -765,16 +765,81 @@ function confirmarPedido(pedido, resumo) {
   $('#c-pagar', m).onclick = async (e) => {
     const b = e.currentTarget;
     carregando(b, true, 'Preparando pagamento…');
+    // A aba nova precisa ser aberta já no clique (senão o navegador bloqueia).
+    const janela = modoDemo ? null : window.open('', '_blank');
+    if (janela) {
+      try { janela.document.write('<title>Abrindo o Mercado Pago…</title><body style="background:#0d0b14;color:#eee;font:18px system-ui;display:grid;place-items:center;height:100vh;margin:0">Abrindo o Mercado Pago…</body>'); } catch { /* ignora */ }
+    }
     try {
       const r = await api.pagar(pedido);
-      if (r.url) { location.href = r.url; return; }
+      if (r.url) {
+        if (janela) janela.location.href = r.url;
+        aguardarPagamento(r, resumo, janela, pedido);
+        return;
+      }
+      janela?.close();
       if (r.demo) checkoutDemo(r, resumo);
     } catch (err) {
+      janela?.close();
       aviso(err.message, 'erro', 6000);
       carregando(b, false);
       if (pedido.data) renderCalendario();
     }
   };
+}
+
+// Espera o pagamento feito na outra aba: confere sozinho até o Mercado Pago avisar.
+function aguardarPagamento(r, resumo, janela, pedido) {
+  const m = abrirModal(`
+    <div class="aguardando">
+      <div class="aguardando-anel" aria-hidden="true"></div>
+      <h3>Aguardando o pagamento</h3>
+      <p class="sub">Pague na aba do Mercado Pago (PIX ou cartão). Assim que for aprovado, esta página confirma sozinha. Pode deixar ela aberta.</p>
+      <div class="resumo-pedido"><img src="${esc(resumo.imagem || 'img/categorias/filme.svg')}" alt="">
+        <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div><strong>${brl(resumo.valor)}</strong></div>
+      <div class="modal-acoes">
+        <a class="btn btn-primario" id="a-abrir" href="${esc(r.url)}" target="_blank" rel="noopener">${janela ? 'Abrir o pagamento de novo' : 'Abrir o pagamento'}</a>
+        <button class="btn btn-vidro" id="a-fechar">Fechar</button>
+      </div>
+      <p class="dica" id="a-status" style="text-align:center">Conferindo…</p>
+    </div>`, { aoFechar: () => parar() });
+  let ativo = true, timer;
+  const limite = Date.now() + (est.site?.minutos_reserva || 30) * 60_000 + 10 * 60_000;
+  const parar = () => { ativo = false; clearTimeout(timer); document.removeEventListener('visibilitychange', conferir); };
+  const conferir = async () => {
+    if (!ativo) return;
+    clearTimeout(timer);
+    let st = null;
+    try { st = await api.statusPatrocinio(r.id); } catch { /* tenta de novo */ }
+    if (!ativo) return;
+    if (st === 'pago') {
+      parar();
+      try { janela?.close(); } catch { /* ignora */ }
+      fecharModal();
+      if (!$('#folha').hidden) fecharFolha();
+      abrirModal(`<div class="aprovado"><div class="aprovado-ok" aria-hidden="true">✓</div>
+        <h3>Pagamento aprovado! 💜</h3>
+        <p class="sub"><b>${esc(resumo.titulo)}</b> está garantido. Obrigado pelo patrocínio!</p>
+        <div class="modal-acoes"><button class="btn btn-primario btn-grande js-fechar">Ver na agenda</button></div></div>`);
+      est.metas = await api.metas();
+      renderOpcoes();
+      await Promise.all([renderSemana(), renderPodio()]);
+      return;
+    }
+    if (st === 'cancelado' || st === 'conflito' || Date.now() > limite) {
+      parar();
+      const s = $('#a-status', m);
+      if (s) s.textContent = st === 'conflito'
+        ? 'Pagamento recebido, mas o horário já tinha sido ocupado. A gente vai falar com você para remarcar ou devolver.'
+        : 'O pagamento não foi concluído. Se pagou agora há pouco, aguarde alguns minutos e recarregue a página.';
+      return;
+    }
+    timer = setTimeout(conferir, 4000);
+  };
+  $('#a-fechar', m).onclick = () => { parar(); fecharModal(); if (pedido.data) renderCalendario(); };
+  document.addEventListener('visibilitychange', conferir); // confere na hora em que a pessoa volta para a aba
+  $('#a-status', m).textContent = 'Esperando a confirmação do Mercado Pago…';
+  timer = setTimeout(conferir, 4000);
 }
 
 function checkoutDemo(r, resumo) {

@@ -89,6 +89,10 @@ export function criar(cfg) {
     },
 
     // ---------- Pagamento ----------
+    async statusPatrocinio(id) {
+      const { data } = await sb.from('patrocinios').select('status').eq('id', id).maybeSingle();
+      return data?.status || null;
+    },
     async pagar(pedido) {
       const { data, error } = await sb.functions.invoke('criar-pagamento', { body: pedido });
       if (error) {
