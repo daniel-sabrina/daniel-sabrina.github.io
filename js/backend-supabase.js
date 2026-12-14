@@ -78,7 +78,7 @@ export function criar(cfg) {
     async meusPatrocinios() {
       if (!usuarioAtual) return [];
       return checar(await sb.from('patrocinios').select('*').eq('user_id', usuarioAtual.id)
-        .neq('status', 'cancelado').order('criado_em', { ascending: false }).limit(50));
+        .in('status', ['pago', 'conflito']).order('criado_em', { ascending: false }).limit(50));
     },
 
     // ---------- Catálogo (TMDB pela função do servidor) ----------

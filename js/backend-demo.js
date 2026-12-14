@@ -207,7 +207,7 @@ export function criar() {
     },
     async souDono() { return !!bd.usuario; },
     async meusPatrocinios() {
-      return copia(bd.patrocinios.filter((p) => p.user_id === bd.usuario?.id && p.status !== 'cancelado')
+      return copia(bd.patrocinios.filter((p) => p.user_id === bd.usuario?.id && ['pago', 'conflito'].includes(p.status))
         .sort((a, b) => b.criado_em.localeCompare(a.criado_em)));
     },
 
