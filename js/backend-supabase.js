@@ -89,6 +89,9 @@ export function criar(cfg) {
     },
 
     // ---------- Pagamento ----------
+    async cancelarReserva(id) {
+      await sb.functions.invoke('cancelar-reserva', { body: { id } }).catch(() => {});
+    },
     async statusPatrocinio(id) {
       const { data } = await sb.from('patrocinios').select('status').eq('id', id).maybeSingle();
       return data?.status || null;

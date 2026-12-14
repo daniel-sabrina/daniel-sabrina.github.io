@@ -568,7 +568,7 @@ function renderPainelDia() {
         <div class="periodo-ocupado"><img class="c" src="${esc(o.capa_url || o.categoria_imagem || '')}" alt="">
         <div><b>${esc(o.titulo)}</b><span class="p-st">por ${esc(o.patrocinador_nome || '')}</span></div></div></div>`;
     }
-    const txt = st === 'reservado' ? 'Reservado (aguardando pagamento)' : st === 'passado' ? 'Já passou' : 'Indisponível';
+    const txt = st === 'reservado' ? `Reservado: libera em até ${est.site?.minutos_reserva || 30} min se não for pago` : st === 'passado' ? 'Já passou' : 'Indisponível';
     return `<div class="periodo indisp"><span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${txt}</span></div>`;
   }).join('');
 
@@ -799,7 +799,7 @@ function aguardarPagamento(r, resumo, janela, pedido) {
         <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div><strong>${brl(resumo.valor)}</strong></div>
       <div class="modal-acoes">
         <a class="btn btn-primario" id="a-abrir" href="${esc(r.url)}" target="_blank" rel="noopener">${janela ? 'Abrir o pagamento de novo' : 'Abrir o pagamento'}</a>
-        <button class="btn btn-vidro" id="a-fechar">Fechar</button>
+        <button class="btn btn-vidro" id="a-fechar">Desistir e liberar o horário</button>
       </div>
       <p class="dica" id="a-status" style="text-align:center">Conferindo…</p>
     </div>`, { aoFechar: () => parar() });
@@ -836,7 +836,18 @@ function aguardarPagamento(r, resumo, janela, pedido) {
     }
     timer = setTimeout(conferir, 4000);
   };
-  $('#a-fechar', m).onclick = () => { parar(); fecharModal(); if (pedido.data) renderCalendario(); };
+  $('#a-fechar', m).onclick = async (e) => {
+    carregando(e.currentTarget, true, 'Liberando…');
+    parar();
+    try { janela?.close(); } catch { /* ignora */ }
+    await api.cancelarReserva(r.id);
+    // se pagou um instante antes de desistir, o pagamento continua valendo
+    const st = await api.statusPatrocinio(r.id).catch(() => null);
+    fecharModal();
+    if (st === 'pago') { aviso('Seu pagamento já tinha sido aprovado. O patrocínio está garantido! 💜', 'ok', 7000); renderSemana(); renderPodio(); }
+    else aviso('Tudo bem! O horário foi liberado.', 'ok', 4000);
+    if (pedido.data) renderCalendario();
+  };
   document.addEventListener('visibilitychange', conferir); // confere na hora em que a pessoa volta para a aba
   $('#a-status', m).textContent = 'Esperando a confirmação do Mercado Pago…';
   timer = setTimeout(conferir, 4000);

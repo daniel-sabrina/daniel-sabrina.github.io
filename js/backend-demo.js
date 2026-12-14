@@ -213,6 +213,7 @@ export function criar() {
 
     async buscarCatalogo() { return []; },
     async statusPatrocinio() { return 'pendente'; },
+    async cancelarReserva() {},
 
     async pagar(pedido) {
       await espera(500);
