@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnlrcjx';
+import { api, modoDemo } from './api.js?v=mxnlwiy1';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras,
-} from './util.js?v=mxnlrcjx';
+} from './util.js?v=mxnlwiy1';
 
 const $ = (s, el = document) => el.querySelector(s);
 

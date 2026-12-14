@@ -1,13 +1,12 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxnlrcjx';
+import { api, modoDemo } from './api.js?v=mxnlwiy1';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras,
-} from './util.js?v=mxnlrcjx';
+} from './util.js?v=mxnlwiy1';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
-const CHAVE_TMDB = 'tmdb-chave';
 
 // =====================================================================
 //  Acesso
@@ -354,25 +353,11 @@ function editarPatrocinio(p) {
   };
 }
 
+// Busca no TMDB pelo servidor (a chave fica guardada no Supabase, nunca no navegador).
 async function buscarTmdb(termo) {
-  const chave = localStorage.getItem(CHAVE_TMDB);
-  if (!chave) throw new Error('Cadastre sua chave do TMDB na aba "Site" (ela fica só neste navegador).');
-  const longa = chave.length > 40; // token de leitura (v4) ou chave (v3)
-  const url = new URL('https://api.themoviedb.org/3/search/multi');
-  url.searchParams.set('query', termo);
-  url.searchParams.set('language', 'pt-BR');
-  url.searchParams.set('include_adult', 'false');
-  if (!longa) url.searchParams.set('api_key', chave);
-  const r = await fetch(url, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
-  if (r.status === 401) throw new Error('Chave do TMDB recusada. Confira na aba "Site".');
-  if (!r.ok) throw new Error('O TMDB não respondeu agora.');
-  const j = await r.json();
-  return (j.results || []).filter((x) => x.poster_path && (x.media_type === 'movie' || x.media_type === 'tv')).slice(0, 18)
-    .map((x) => ({
-      titulo: x.title || x.name,
-      ano: (x.release_date || x.first_air_date || '').slice(0, 4),
-      capa: `https://image.tmdb.org/t/p/w500${x.poster_path}`,
-    }));
+  const itens = await api.buscarCatalogo(termo);
+  if (!itens.length) return [];
+  return itens.map((x) => ({ titulo: x.titulo, ano: x.ano, capa: x.capa }));
 }
 
 // =====================================================================
@@ -558,13 +543,6 @@ async function abaSite() {
       </div>
       <div class="editor-rodape"><button class="btn btn-primario" type="submit">Salvar</button></div>
     </form>
-    <div class="cartao" style="margin-top:18px;padding:20px">
-      <h3 style="font-size:19px;margin-bottom:6px">Chave do TMDB (busca de capas)</h3>
-      <p class="sub" style="margin-bottom:12px">Fica guardada <b>só neste navegador</b>, nunca vai para o código do site nem para o banco. Aceita a "Chave da API" (v3) ou o "Token de leitura" (v4) da sua conta em themoviedb.org → Configurações → API.</p>
-      <div class="linha-botoes"><input class="campo" id="tmdb" type="password" autocomplete="off" placeholder="Cole aqui sua chave" value="${esc(localStorage.getItem(CHAVE_TMDB) || '')}" style="flex:1;min-width:200px">
-        <button class="btn btn-vidro" id="tmdb-salvar">Guardar</button><button class="btn btn-vidro" id="tmdb-testar">Testar</button></div>
-      <p class="atribuicao">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
-    </div>
     ${modoDemo ? `<div class="cartao" style="margin-top:18px;padding:20px"><h3 style="font-size:19px;margin-bottom:6px">Demonstração</h3>
       <p class="sub" style="margin-bottom:12px">Apaga os dados de teste deste navegador e volta aos exemplos.</p>
       <button class="btn btn-perigo" id="demo-zerar">Recomeçar a demonstração</button></div>` : ''}`;
@@ -590,16 +568,6 @@ async function abaSite() {
       aviso('Dados do site salvos!');
     } catch (err) { aviso(err.message, 'erro'); }
     carregando(b, false);
-  };
-  $('#tmdb-salvar').onclick = () => {
-    const k = $('#tmdb').value.trim();
-    if (k) localStorage.setItem(CHAVE_TMDB, k); else localStorage.removeItem(CHAVE_TMDB);
-    aviso(k ? 'Chave guardada neste navegador.' : 'Chave apagada deste navegador.');
-  };
-  $('#tmdb-testar').onclick = async () => {
-    $('#tmdb-salvar').click();
-    try { const r = await buscarTmdb('Interestelar'); aviso(r.length ? `Funcionou! Achei "${r[0].titulo}".` : 'A chave funciona, mas a busca veio vazia.'); }
-    catch (err) { aviso(err.message, 'erro'); }
   };
   $('#demo-zerar')?.addEventListener('click', () => api.reiniciarDemo());
 }
