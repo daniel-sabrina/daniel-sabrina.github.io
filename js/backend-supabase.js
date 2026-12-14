@@ -139,10 +139,13 @@ export function criar(cfg) {
       }
     },
     async patrocinios({ status = null } = {}) {
-      let q = sb.from('patrocinios').select('*, perfil:perfis(nome, foto_url)')
-        .order('criado_em', { ascending: false }).limit(300);
+      let q = sb.from('patrocinios').select('*').order('criado_em', { ascending: false }).limit(300);
       if (status) q = q.eq('status', status);
-      return checar(await q);
+      const lista = checar(await q);
+      const ids = [...new Set(lista.map((p) => p.user_id).filter(Boolean))];
+      const perfis = ids.length ? checar(await sb.from('perfis').select('id, nome, foto_url').in('id', ids)) : [];
+      const porId = new Map(perfis.map((x) => [x.id, x]));
+      return lista.map((p) => ({ ...p, perfil: porId.get(p.user_id) || null }));
     },
     async salvarPatrocinio(p) {
       const { id, perfil, ...campos } = p;
