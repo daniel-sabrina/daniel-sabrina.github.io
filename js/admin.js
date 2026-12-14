@@ -1,0 +1,553 @@
+// Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
+import { api, modoDemo } from './api.js';
+import {
+  PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
+  fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
+} from './util.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
+const CHAVE_TMDB = 'tmdb-chave';
+
+// =====================================================================
+//  Acesso
+// =====================================================================
+async function iniciar() {
+  if (modoDemo) {
+    const f = $('#faixa-demo');
+    f.hidden = false;
+    f.innerHTML = '<b>Modo demonstração:</b> qualquer pessoa que entrar vira dono aqui. No site real, só quem estiver na tabela <code>admins</code>.';
+  }
+  est.site = await api.site();
+  $('#site-nome').textContent = est.site.nome;
+  if (est.site.avatar_url) $('#site-avatar').src = est.site.avatar_url;
+
+  const usuario = await api.usuario();
+  if (!usuario) return telaAcesso('entrar');
+  if (!(await api.souDono())) return telaAcesso('negado', usuario);
+  $('#acesso').hidden = true;
+  $('#conteudo').hidden = false;
+  document.querySelector('.abas-painel').onclick = (e) => {
+    const b = e.target.closest('[data-aba]');
+    if (!b) return;
+    est.aba = b.dataset.aba;
+    document.querySelectorAll('.abas-painel button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    abrirAba();
+  };
+  abrirAba();
+}
+
+function telaAcesso(tipo, usuario) {
+  const el = $('#acesso');
+  el.hidden = false;
+  if (tipo === 'entrar') {
+    el.innerHTML = `<div class="cartao"><h2>Painel do dono</h2><p>Entre com a conta Google de quem administra o site.</p>
+      <button class="btn btn-google btn-grande" id="a-entrar">${ICONE_GOOGLE} Entrar com Google</button></div>`;
+    $('#a-entrar').onclick = async (e) => {
+      carregando(e.currentTarget, true, 'Abrindo…');
+      await api.entrar();
+      if (modoDemo) location.reload();
+    };
+  } else {
+    el.innerHTML = `<div class="cartao"><h2>Sem acesso</h2>
+      <p>Esta conta (${esc(usuario.email || '')}) ainda não é dona do site. Para liberar, rode no Supabase → SQL Editor:</p>
+      <code>insert into public.admins (user_id) values ('${esc(usuario.id)}');</code>
+      <button class="btn btn-vidro" id="a-sair">${icone('sair')} Sair e trocar de conta</button></div>`;
+    $('#a-sair').onclick = async () => { await api.sair(); location.reload(); };
+  }
+}
+
+function abrirAba() {
+  const fn = { dias: abaDias, patrocinios: abaPatrocinios, tipos: abaTipos, metas: abaMetas, site: abaSite }[est.aba];
+  $('#aba').innerHTML = '<div class="esqueleto" style="height:300px"></div>';
+  fn().catch((e) => { console.error(e); aviso(e.message, 'erro'); });
+}
+
+async function enviarArquivo(arquivo, pasta, maximo = 1280) {
+  const blob = await reduzirImagem(arquivo, maximo, 0.85);
+  return api.enviarImagem(blob, pasta);
+}
+function escolherArquivo() {
+  return new Promise((ok) => {
+    const i = document.createElement('input');
+    i.type = 'file';
+    i.accept = 'image/*';
+    i.onchange = () => ok(i.files[0] || null);
+    i.click();
+  });
+}
+
+// =====================================================================
+//  Dias liberados
+// =====================================================================
+async function abaDias() {
+  const m = est.mes;
+  const ini = inicioSemana(new Date(m.getFullYear(), m.getMonth(), 1));
+  const fim = somaDias(ini, 41);
+  const [disp, ag] = await Promise.all([api.disponibilidade(ymd(ini), ymd(fim)), api.agenda(ymd(ini), ymd(fim))]);
+  const on = new Set(disp.map((x) => `${x.data}|${x.periodo}`));
+  const oc = new Map(ag.map((x) => [`${x.data}|${x.periodo}`, x]));
+  const h = hoje();
+
+  let grade = DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const dt = somaDias(ini, i);
+    if (i === 35 && dt.getMonth() !== m.getMonth()) break;
+    const d = ymd(dt);
+    const fora = dt.getMonth() !== m.getMonth();
+    const passado = d < h;
+    grade += `<div class="dd ${fora ? 'fora' : ''} ${passado ? 'passado' : ''} ${d === h ? 'hoje' : ''}">
+      <button class="dd-num" data-dia="${d}" ${passado ? 'disabled' : ''} title="Liberar/bloquear o dia todo">${dt.getDate()}</button>
+      <div class="dd-pers">${PERIODOS.map((p) => {
+        const k = `${d}|${p.id}`;
+        const o = oc.get(k);
+        if (o) return `<button class="pt ocup" disabled title="${esc(o.titulo || 'Reservado')}${o.patrocinador_nome ? ' · ' + esc(o.patrocinador_nome) : ''}">${p.nome[0]}</button>`;
+        return `<button class="pt ${on.has(k) ? 'on' : ''}" data-dia="${d}" data-per="${p.id}" ${passado ? 'disabled' : ''} title="${p.nome}: ${on.has(k) ? 'liberado' : 'bloqueado'}">${p.nome[0]}</button>`;
+      }).join('')}</div></div>`;
+  }
+
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Dias liberados</h2>
+      <p class="sub">Toque em M (manhã), T (tarde) ou N (noite) para liberar ou bloquear. Toque no número para o dia todo.</p></div>
+      <div class="cal-nav"><button class="btn-icone" id="d-ant">${icone('esquerda')}</button>
+        <strong>${MESES[m.getMonth()]} ${m.getFullYear()}</strong>
+        <button class="btn-icone" id="d-prox">${icone('direita')}</button></div></div>
+    <div class="cartao" style="padding:14px"><div class="dias-grade">${grade}</div>
+      <div class="legenda"><span><i class="ponto livre"></i> Liberado</span><span><i class="ponto ocupado"></i> Já patrocinado</span><span><i class="ponto bloqueado"></i> Bloqueado</span></div></div>
+    <div class="cartao massa">
+      <strong>Em massa, neste mês:</strong>
+      <div class="grupo">${DIAS_CURTOS.map((d, i) => `<label class="chk"><input type="checkbox" name="ds" value="${(i + 1) % 7}" ${i < 5 ? 'checked' : ''}>${d}</label>`).join('')}</div>
+      <div class="grupo">${PERIODOS.map((p) => `<label class="chk"><input type="checkbox" name="pr" value="${p.id}" ${p.id === 'noite' ? 'checked' : ''}>${p.nome}</label>`).join('')}</div>
+      <div class="grupo"><button class="btn btn-primario btn-mini" id="m-lib">Liberar</button><button class="btn btn-vidro btn-mini" id="m-blo">Bloquear</button></div>
+    </div>`;
+
+  $('#d-ant').onclick = () => { est.mes = new Date(m.getFullYear(), m.getMonth() - 1, 1); abaDias(); };
+  $('#d-prox').onclick = () => { est.mes = new Date(m.getFullYear(), m.getMonth() + 1, 1); abaDias(); };
+  $('.dias-grade').onclick = async (e) => {
+    const b = e.target.closest('button[data-dia]');
+    if (!b || b.disabled) return;
+    const d = b.dataset.dia;
+    if (b.dataset.per) {
+      await api.definirDisponibilidade([{ data: d, periodo: b.dataset.per }], !b.classList.contains('on'));
+    } else {
+      const livres = PERIODOS.filter((p) => !oc.has(`${d}|${p.id}`));
+      const todosOn = livres.every((p) => on.has(`${d}|${p.id}`));
+      await api.definirDisponibilidade(livres.map((p) => ({ data: d, periodo: p.id })), !todosOn);
+    }
+    abaDias();
+  };
+  const emMassa = async (liberar) => {
+    const dows = [...document.querySelectorAll('input[name=ds]:checked')].map((x) => Number(x.value));
+    const pers = [...document.querySelectorAll('input[name=pr]:checked')].map((x) => x.value);
+    const lista = [];
+    for (let d = new Date(m.getFullYear(), m.getMonth(), 1); d.getMonth() === m.getMonth(); d = somaDias(d, 1)) {
+      const s = ymd(d);
+      if (s < h || !dows.includes(d.getDay())) continue;
+      pers.forEach((p) => { if (!oc.has(`${s}|${p}`)) lista.push({ data: s, periodo: p }); });
+    }
+    if (!lista.length) { aviso('Nada para mudar com essa seleção.', 'erro'); return; }
+    await api.definirDisponibilidade(lista, liberar);
+    aviso(`${lista.length} horário(s) ${liberar ? 'liberado(s)' : 'bloqueado(s)'}.`);
+    abaDias();
+  };
+  $('#m-lib').onclick = () => emMassa(true);
+  $('#m-blo').onclick = () => emMassa(false);
+}
+
+// =====================================================================
+//  Patrocínios
+// =====================================================================
+const NOMES_STATUS = { pago: 'Pago', pendente: 'Aguardando', conflito: 'Conflito', cancelado: 'Cancelado' };
+
+async function abaPatrocinios() {
+  est.categorias = await api.categorias({ todas: true });
+  est.metas = await api.metas({ todas: true });
+  const lista = await api.patrocinios({ status: est.filtro || null });
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Patrocínios</h2>
+      <p class="sub">Confira, troque a capa (busca no TMDB), ajuste ou lance um patrocínio recebido por fora (ex.: incentive.gg).</p></div>
+      <div class="linha-botoes">
+        <select class="campo" id="p-filtro" style="width:auto">
+          <option value="">Todos</option>${Object.entries(NOMES_STATUS).map(([k, v]) => `<option value="${k}" ${est.filtro === k ? 'selected' : ''}>${v}</option>`).join('')}
+        </select>
+        <button class="btn btn-primario" id="p-novo">${icone('mais')} Lançar manual</button></div></div>
+    <div class="lista-adm">${lista.length ? lista.map((p) => {
+      const nome = p.perfil?.nome || p.nome_livre || '—';
+      return `<div class="cartao linha-patro">
+        <img class="c" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
+        <div style="min-width:0"><h4>${esc(p.titulo || p.categoria_nome || '')}</h4>
+          <div class="meta-l">${esc(p.categoria_nome || '')}${p.quantidade > 1 ? ` × ${p.quantidade}` : ''} · ${brl(p.valor)} · por <b>${esc(nome)}</b></div>
+          <div class="meta-l">${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)}` : 'Meta coletiva'}${p.metodo ? ` · ${esc(p.metodo)}` : ''}${p.mp_payment_id ? ` · MP #${esc(p.mp_payment_id)}` : ''}</div>
+          ${p.mensagem ? `<div class="msg">“${esc(p.mensagem)}”</div>` : ''}</div>
+        <div class="acoes"><span class="status ${p.status}">${NOMES_STATUS[p.status] || p.status}</span>
+          <button class="btn btn-vidro btn-mini" data-ed="${esc(p.id)}">Editar</button></div></div>`;
+    }).join('') : '<div class="vazio">Nenhum patrocínio por aqui.</div>'}</div>`;
+
+  $('#p-filtro').onchange = (e) => { est.filtro = e.target.value; abaPatrocinios(); };
+  $('#p-novo').onclick = () => editarPatrocinio(null);
+  $('.lista-adm').onclick = (e) => {
+    const id = e.target.closest('[data-ed]')?.dataset.ed;
+    if (id) editarPatrocinio(lista.find((x) => String(x.id) === id));
+  };
+}
+
+function editarPatrocinio(p) {
+  const novo = !p;
+  p = p ? { ...p } : { status: 'pago', quantidade: 1, valor: 0, periodo: 'noite', data: hoje() };
+  const ehMeta = !!p.meta_id;
+  const m = abrirModal(`
+    <h3>${novo ? 'Lançar patrocínio manual' : 'Editar patrocínio'}</h3>
+    <p class="sub">${novo ? 'Para patrocínios pagos por fora (PIX direto, incentive.gg). Conta no pódio e nas metas.' : `Patrocinador: ${esc(p.perfil?.nome || p.nome_livre || '—')}`}</p>
+    <form id="fp" class="form-grid">
+      ${novo ? `<div class="inteiro"><span class="rotulo">Tipo</span><select class="campo" name="destino">
+        <option value="horario">Horário na agenda</option>${est.metas.map((x) => `<option value="meta:${esc(x.id)}">Meta: ${esc(x.titulo)}</option>`).join('')}</select></div>
+        <div><span class="rotulo">Nome do patrocinador</span><input class="campo" name="nome_livre" required maxlength="40"></div>
+        <div><span class="rotulo">Foto (opcional)</span><button type="button" class="btn btn-vidro btn-bloco" id="fp-foto">${icone('camera')} Escolher foto</button></div>` : ''}
+      <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}>
+        <span class="rotulo">Capa</span>
+        <div class="capa-ed"><img id="fp-capa" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
+          <div><div class="linha-botoes"><input class="campo" id="fp-busca" placeholder="Buscar no TMDB…" style="flex:1;min-width:140px">
+            <button type="button" class="btn btn-vidro" id="fp-buscar">${icone('busca')}</button>
+            <button type="button" class="btn btn-vidro" id="fp-enviar" title="Enviar imagem">${icone('imagem')}</button></div>
+            <div id="fp-res" class="tmdb-res"></div></div></div></div>
+      <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Título</span><input class="campo" name="titulo" maxlength="120" value="${esc(p.titulo || '')}"></div>
+      ${novo ? `<div class="campos-horario"><span class="rotulo">Tipo de patrocínio</span><select class="campo" name="categoria_id">${est.categorias.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></div>
+        <div class="campos-horario"><span class="rotulo">Quantidade</span><input class="campo" name="quantidade" type="number" min="1" value="1"></div>` : ''}
+      <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Dia</span><input class="campo" type="date" name="data" value="${esc(p.data || '')}"></div>
+      <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Período</span><select class="campo" name="periodo">${PERIODOS.map((x) => `<option value="${x.id}" ${p.periodo === x.id ? 'selected' : ''}>${x.nome}</option>`).join('')}</select></div>
+      <div><span class="rotulo">Valor (R$)</span><input class="campo" name="valor" type="number" min="0" step="0.01" value="${Number(p.valor || 0)}"></div>
+      <div><span class="rotulo">Situação</span><select class="campo" name="status">${Object.entries(NOMES_STATUS).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      <div class="inteiro"><span class="rotulo">Mensagem</span><textarea class="campo" name="mensagem" maxlength="300">${esc(p.mensagem || '')}</textarea></div>
+      <div class="inteiro linha-botoes" style="justify-content:space-between">
+        ${novo ? '<span></span>' : `<button type="button" class="btn btn-perigo" id="fp-excluir">${icone('lixo')} Excluir</button>`}
+        <button class="btn btn-primario" type="submit">Salvar</button></div>
+    </form>`, { classe: 'largo' });
+
+  const f = $('#fp', m);
+  let fotoLivre = null;
+  const destino = f.elements.destino;
+  if (destino) {
+    destino.onchange = () => {
+      const meta = destino.value.startsWith('meta:');
+      m.querySelectorAll('.campos-horario').forEach((x) => { x.hidden = meta; });
+    };
+  }
+  $('#fp-foto', m)?.addEventListener('click', async (e) => {
+    const arq = await escolherArquivo();
+    if (!arq) return;
+    carregando(e.currentTarget, true, 'Enviando…');
+    try { fotoLivre = await enviarArquivo(arq, 'patrocinadores', 320); e.currentTarget.innerHTML = `${icone('check')} Foto escolhida`; }
+    catch (err) { aviso(err.message, 'erro'); }
+    e.currentTarget.disabled = false;
+  });
+  $('#fp-enviar', m).onclick = async () => {
+    const arq = await escolherArquivo();
+    if (!arq) return;
+    try { p.capa_url = await enviarArquivo(arq, 'capas', 600); $('#fp-capa', m).src = p.capa_url; }
+    catch (err) { aviso(err.message, 'erro'); }
+  };
+  const buscar = async () => {
+    const termo = $('#fp-busca', m).value.trim() || f.elements.titulo.value.trim();
+    if (!termo) return;
+    const res = $('#fp-res', m);
+    res.innerHTML = '<span class="dica">Buscando…</span>';
+    try {
+      const itens = await buscarTmdb(termo);
+      res.innerHTML = itens.length ? itens.map((x, i) => `<button type="button" data-i="${i}"><img src="${esc(x.capa)}" alt="" loading="lazy"><span>${esc(x.titulo)}${x.ano ? ` (${x.ano})` : ''}</span></button>`).join('')
+        + '<p class="atribuicao" style="grid-column:1/-1">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
+        : '<span class="dica">Nada encontrado.</span>';
+      res.onclick = (e) => {
+        const b = e.target.closest('[data-i]');
+        if (!b) return;
+        const it = itens[Number(b.dataset.i)];
+        p.capa_url = it.capa;
+        $('#fp-capa', m).src = it.capa;
+        if (!f.elements.titulo.value.trim()) f.elements.titulo.value = it.titulo;
+      };
+    } catch (err) { res.innerHTML = `<span class="dica">${esc(err.message)}</span>`; }
+  };
+  $('#fp-buscar', m).onclick = buscar;
+  $('#fp-busca', m).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); buscar(); } };
+
+  $('#fp-excluir', m)?.addEventListener('click', async () => {
+    if (!confirm('Excluir este patrocínio de vez? Isso não pode ser desfeito. (Se foi pago, faça o reembolso no Mercado Pago.)')) return;
+    await api.excluirPatrocinio(p.id);
+    fecharModal(); aviso('Patrocínio excluído.'); abaPatrocinios();
+  });
+
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    const reg = { ...p, valor: Number(v.valor), status: v.status, mensagem: v.mensagem || null };
+    const meta = v.destino?.startsWith('meta:');
+    if (meta || ehMeta) {
+      if (novo) {
+        const mt = est.metas.find((x) => String(x.id) === v.destino.slice(5));
+        Object.assign(reg, { meta_id: mt.id, categoria_nome: 'Meta coletiva', titulo: mt.titulo, capa_url: mt.imagem_url, data: null, periodo: null });
+      }
+    } else {
+      Object.assign(reg, { titulo: v.titulo || null, data: v.data || null, periodo: v.periodo });
+      if (novo) {
+        const c = est.categorias.find((x) => String(x.id) === v.categoria_id);
+        Object.assign(reg, { categoria_id: c.id, categoria_nome: c.nome, quantidade: Number(v.quantidade) || 1 });
+      }
+    }
+    if (novo) Object.assign(reg, { nome_livre: v.nome_livre, foto_livre: fotoLivre, pago_em: v.status === 'pago' ? new Date().toISOString() : null });
+    else if (v.status === 'pago' && !p.pago_em) reg.pago_em = new Date().toISOString();
+    const b = e.submitter;
+    carregando(b, true, 'Salvando…');
+    try {
+      await api.salvarPatrocinio(reg);
+      fecharModal(); aviso('Salvo!'); abaPatrocinios();
+    } catch (err) {
+      aviso(/duplicate|unique/i.test(err.message) ? 'Já existe um patrocínio pago nesse dia e período.' : err.message, 'erro');
+      carregando(b, false);
+    }
+  };
+}
+
+async function buscarTmdb(termo) {
+  const chave = localStorage.getItem(CHAVE_TMDB);
+  if (!chave) throw new Error('Cadastre sua chave do TMDB na aba "Site" (ela fica só neste navegador).');
+  const longa = chave.length > 40; // token de leitura (v4) ou chave (v3)
+  const url = new URL('https://api.themoviedb.org/3/search/multi');
+  url.searchParams.set('query', termo);
+  url.searchParams.set('language', 'pt-BR');
+  url.searchParams.set('include_adult', 'false');
+  if (!longa) url.searchParams.set('api_key', chave);
+  const r = await fetch(url, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+  if (r.status === 401) throw new Error('Chave do TMDB recusada. Confira na aba "Site".');
+  if (!r.ok) throw new Error('O TMDB não respondeu agora.');
+  const j = await r.json();
+  return (j.results || []).filter((x) => x.poster_path && (x.media_type === 'movie' || x.media_type === 'tv')).slice(0, 18)
+    .map((x) => ({
+      titulo: x.title || x.name,
+      ano: (x.release_date || x.first_air_date || '').slice(0, 4),
+      capa: `https://image.tmdb.org/t/p/w500${x.poster_path}`,
+    }));
+}
+
+// =====================================================================
+//  Tipos e preços
+// =====================================================================
+async function abaTipos() {
+  est.categorias = await api.categorias({ todas: true });
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Tipos e preços</h2><p class="sub">Cada tipo tem sua imagem, sua tabela de preços e, se quiser, escolha de quantidade (episódios).</p></div>
+      <button class="btn btn-primario" id="t-novo">${icone('mais')} Novo tipo</button></div>
+    <div class="lista-adm" id="t-lista"></div>`;
+  const lista = $('#t-lista');
+  est.categorias.forEach((c) => lista.append(editorTipo(c)));
+  $('#t-novo').onclick = () => {
+    const el = editorTipo({ nome: '', descricao: '', imagem_url: '', opcoes: [{ rotulo: 'Sessão', valor: 10 }], usa_quantidade: false,
+      rotulo_quantidade: 'episódios', max_quantidade: 10, pede_titulo: true, dica_titulo: '', ativo: true, ordem: est.categorias.length + 1 });
+    lista.prepend(el);
+    el.querySelector('[name=nome]').focus();
+  };
+}
+
+function editorTipo(c) {
+  const el = document.createElement('form');
+  el.className = 'cartao editor';
+  let opcoes = (c.opcoes || []).map((o) => ({ ...o }));
+  let imagem = c.imagem_url;
+  const htmlOpcoes = () => opcoes.map((o, i) => `<div class="op">
+      <input class="campo" data-r="${i}" value="${esc(o.rotulo)}" placeholder="Ex.: Até 2h" required>
+      <input class="campo" data-v="${i}" type="number" min="0" step="0.01" value="${o.valor}" required>
+      <button type="button" class="btn-icone" data-x="${i}" title="Remover">${icone('lixo')}</button></div>`).join('');
+  el.innerHTML = `
+    <div class="editor-img"><img src="${esc(imagem || 'img/categorias/filme.svg')}" alt="">
+      <button type="button" class="btn btn-vidro btn-mini" data-img>${icone('imagem')} Trocar imagem</button>
+      <span class="dica">Ideal: 1280×720 (16:9).</span></div>
+    <div class="editor-campos">
+      <div><span class="rotulo">Nome</span><input class="campo" name="nome" required maxlength="40" value="${esc(c.nome)}"></div>
+      <div><span class="rotulo">Ordem</span><input class="campo" name="ordem" type="number" value="${c.ordem ?? 0}"></div>
+      <div class="inteiro"><span class="rotulo">Descrição (regras do preço)</span><textarea class="campo" name="descricao" maxlength="300">${esc(c.descricao || '')}</textarea></div>
+      <div class="inteiro"><span class="rotulo">Preços</span><div class="opcoes-ed">${htmlOpcoes()}</div>
+        <button type="button" class="btn btn-vidro btn-mini" data-add style="margin-top:6px">${icone('mais')} Adicionar faixa de preço</button></div>
+      <div><label class="chk"><input type="checkbox" name="usa_quantidade" ${c.usa_quantidade ? 'checked' : ''}> Pessoa escolhe a quantidade</label></div>
+      <div class="linha-botoes"><input class="campo" name="rotulo_quantidade" value="${esc(c.rotulo_quantidade || 'episódios')}" style="flex:1" title="Nome da quantidade">
+        <input class="campo" name="max_quantidade" type="number" min="1" value="${c.max_quantidade || 10}" style="width:90px" title="Máximo"></div>
+      <div><label class="chk"><input type="checkbox" name="pede_titulo" ${c.pede_titulo ? 'checked' : ''}> Pede o título</label></div>
+      <div><input class="campo" name="dica_titulo" placeholder="Dica do campo (ex.: Nome do filme)" value="${esc(c.dica_titulo || '')}"></div>
+      <div><label class="chk"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}> Aparece no site</label></div>
+    </div>
+    <div class="editor-rodape">
+      ${c.id ? `<button type="button" class="btn btn-perigo" data-del>${icone('lixo')} Excluir</button>` : ''}
+      <button class="btn btn-primario" type="submit">Salvar</button></div>`;
+  const redesenhar = () => { el.querySelector('.opcoes-ed').innerHTML = htmlOpcoes(); };
+  el.addEventListener('input', (e) => {
+    if (e.target.dataset.r) opcoes[e.target.dataset.r].rotulo = e.target.value;
+    if (e.target.dataset.v) opcoes[e.target.dataset.v].valor = Number(e.target.value);
+  });
+  el.addEventListener('click', async (e) => {
+    const x = e.target.closest('[data-x]');
+    if (x) { if (opcoes.length > 1) { opcoes.splice(Number(x.dataset.x), 1); redesenhar(); } return; }
+    if (e.target.closest('[data-add]')) { opcoes.push({ rotulo: '', valor: 0 }); redesenhar(); return; }
+    if (e.target.closest('[data-img]')) {
+      const arq = await escolherArquivo();
+      if (!arq) return;
+      try { imagem = await enviarArquivo(arq, 'tipos'); el.querySelector('.editor-img img').src = imagem; aviso('Imagem enviada. Clique em Salvar.'); }
+      catch (err) { aviso(err.message, 'erro'); }
+      return;
+    }
+    if (e.target.closest('[data-del]')) {
+      if (!confirm(`Excluir o tipo "${c.nome}"? Os patrocínios antigos continuam guardados.`)) return;
+      await api.excluirCategoria(c.id); aviso('Tipo excluído.'); abaTipos();
+    }
+  });
+  el.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = new FormData(el);
+    const reg = {
+      ...(c.id ? { id: c.id } : {}),
+      nome: v.get('nome').trim(), descricao: v.get('descricao').trim() || null, imagem_url: imagem || null,
+      opcoes: opcoes.filter((o) => o.rotulo.trim()).map((o) => ({ rotulo: o.rotulo.trim(), valor: Number(o.valor) })),
+      usa_quantidade: !!v.get('usa_quantidade'), rotulo_quantidade: v.get('rotulo_quantidade').trim() || 'episódios',
+      max_quantidade: Number(v.get('max_quantidade')) || 1, pede_titulo: !!v.get('pede_titulo'),
+      dica_titulo: v.get('dica_titulo').trim() || null, ativo: !!v.get('ativo'), ordem: Number(v.get('ordem')) || 0,
+    };
+    if (!reg.opcoes.length) { aviso('Coloque pelo menos uma faixa de preço.', 'erro'); return; }
+    const b = e.submitter;
+    carregando(b, true, 'Salvando…');
+    try { await api.salvarCategoria(reg); aviso(`"${reg.nome}" salvo!`); abaTipos(); }
+    catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+  };
+  return el;
+}
+
+// =====================================================================
+//  Metas
+// =====================================================================
+async function abaMetas() {
+  est.metas = await api.metas({ todas: true });
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Metas coletivas</h2><p class="sub">Uma temporada ou série inteira, com barra de progresso. Cada pessoa doa o valor que quiser.</p></div>
+      <button class="btn btn-primario" id="mt-nova">${icone('mais')} Nova meta</button></div>
+    <div class="lista-adm" id="mt-lista"></div>`;
+  const lista = $('#mt-lista');
+  est.metas.forEach((m) => lista.append(editorMeta(m)));
+  $('#mt-nova').onclick = () => {
+    const el = editorMeta({ titulo: '', descricao: '', imagem_url: '', valor_meta: 100, valor_minimo: 1, ativo: true, ordem: est.metas.length + 1 });
+    lista.prepend(el);
+    el.querySelector('[name=titulo]').focus();
+  };
+}
+
+function editorMeta(mt) {
+  const el = document.createElement('form');
+  el.className = 'cartao editor';
+  let imagem = mt.imagem_url;
+  const pct = mt.id ? Math.min(100, (Number(mt.arrecadado) / Number(mt.valor_meta)) * 100) : 0;
+  el.innerHTML = `
+    <div class="editor-img"><img src="${esc(imagem || 'img/meta.svg')}" alt="">
+      <button type="button" class="btn btn-vidro btn-mini" data-img>${icone('imagem')} Trocar imagem</button>
+      ${mt.id ? `<div class="meta-numeros"><span><b>${brl(mt.arrecadado)}</b> de ${brl(mt.valor_meta)}</span><span>${Math.floor(pct)}%</span></div>
+        <div class="barra"><i style="width:${pct}%"></i></div><span class="dica">${mt.apoiadores || 0} apoiador(es)</span>` : ''}</div>
+    <div class="editor-campos">
+      <div class="inteiro"><span class="rotulo">Título</span><input class="campo" name="titulo" required maxlength="80" value="${esc(mt.titulo)}"></div>
+      <div class="inteiro"><span class="rotulo">Descrição</span><textarea class="campo" name="descricao" maxlength="300">${esc(mt.descricao || '')}</textarea></div>
+      <div><span class="rotulo">Meta (R$)</span><input class="campo" name="valor_meta" type="number" min="1" step="0.01" required value="${mt.valor_meta}"></div>
+      <div><span class="rotulo">Valor mínimo por apoio (R$)</span><input class="campo" name="valor_minimo" type="number" min="1" step="0.01" value="${mt.valor_minimo}"></div>
+      <div><span class="rotulo">Ordem</span><input class="campo" name="ordem" type="number" value="${mt.ordem ?? 0}"></div>
+      <div style="align-self:end"><label class="chk"><input type="checkbox" name="ativo" ${mt.ativo ? 'checked' : ''}> Aberta no site</label></div>
+    </div>
+    <div class="editor-rodape">
+      ${mt.id ? `<button type="button" class="btn btn-perigo" data-del>${icone('lixo')} Excluir</button>` : ''}
+      <button class="btn btn-primario" type="submit">Salvar</button></div>`;
+  el.addEventListener('click', async (e) => {
+    if (e.target.closest('[data-img]')) {
+      const arq = await escolherArquivo();
+      if (!arq) return;
+      try { imagem = await enviarArquivo(arq, 'metas'); el.querySelector('.editor-img img').src = imagem; aviso('Imagem enviada. Clique em Salvar.'); }
+      catch (err) { aviso(err.message, 'erro'); }
+    }
+    if (e.target.closest('[data-del]')) {
+      if (!confirm(`Excluir a meta "${mt.titulo}"? Os apoios já pagos continuam registrados, mas a barra some do site.`)) return;
+      await api.excluirMeta(mt.id); aviso('Meta excluída.'); abaMetas();
+    }
+  });
+  el.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = new FormData(el);
+    const reg = {
+      ...(mt.id ? { id: mt.id } : {}),
+      titulo: v.get('titulo').trim(), descricao: v.get('descricao').trim() || null, imagem_url: imagem || null,
+      valor_meta: Number(v.get('valor_meta')), valor_minimo: Number(v.get('valor_minimo')) || 1,
+      ordem: Number(v.get('ordem')) || 0, ativo: !!v.get('ativo'),
+    };
+    const b = e.submitter;
+    carregando(b, true, 'Salvando…');
+    try { await api.salvarMeta(reg); aviso('Meta salva!'); abaMetas(); }
+    catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+  };
+  return el;
+}
+
+// =====================================================================
+//  Site
+// =====================================================================
+async function abaSite() {
+  const s = est.site = await api.site();
+  let avatar = s.avatar_url;
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Dados do site</h2><p class="sub">Nome, foto e textos que aparecem no topo da página.</p></div></div>
+    <form class="cartao editor" id="fs">
+      <div class="editor-img foto-edicao" style="align-items:center">
+        <img src="${esc(fotoOu(avatar, s.nome))}" alt="" style="width:140px;height:140px;aspect-ratio:1;border-radius:50%">
+        <button type="button" class="btn btn-vidro btn-mini" data-img>${icone('camera')} Trocar foto</button></div>
+      <div class="editor-campos">
+        <div class="inteiro"><span class="rotulo">Nome do canal</span><input class="campo" name="nome" required maxlength="60" value="${esc(s.nome)}"></div>
+        <div class="inteiro"><span class="rotulo">Descrição</span><textarea class="campo" name="descricao" maxlength="200">${esc(s.descricao || '')}</textarea></div>
+        <div class="inteiro"><span class="rotulo">Link da Twitch (ou outro canal)</span><input class="campo" name="twitch_url" type="url" value="${esc(s.twitch_url || '')}" placeholder="https://www.twitch.tv/seu_canal"></div>
+        <div><span class="rotulo">Minutos de reserva enquanto a pessoa paga</span><input class="campo" name="minutos_reserva" type="number" min="5" max="120" value="${s.minutos_reserva}"></div>
+        <div style="align-self:end"><label class="chk"><input type="checkbox" name="mostrar_valores_podio" ${s.mostrar_valores_podio ? 'checked' : ''}> Mostrar valores no pódio</label></div>
+      </div>
+      <div class="editor-rodape"><button class="btn btn-primario" type="submit">Salvar</button></div>
+    </form>
+    <div class="cartao" style="margin-top:18px;padding:20px">
+      <h3 style="font-size:19px;margin-bottom:6px">Chave do TMDB (busca de capas)</h3>
+      <p class="sub" style="margin-bottom:12px">Fica guardada <b>só neste navegador</b>, nunca vai para o código do site nem para o banco. Aceita a "Chave da API" (v3) ou o "Token de leitura" (v4) da sua conta em themoviedb.org → Configurações → API.</p>
+      <div class="linha-botoes"><input class="campo" id="tmdb" type="password" autocomplete="off" placeholder="Cole aqui sua chave" value="${esc(localStorage.getItem(CHAVE_TMDB) || '')}" style="flex:1;min-width:200px">
+        <button class="btn btn-vidro" id="tmdb-salvar">Guardar</button><button class="btn btn-vidro" id="tmdb-testar">Testar</button></div>
+      <p class="atribuicao">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+    </div>
+    ${modoDemo ? `<div class="cartao" style="margin-top:18px;padding:20px"><h3 style="font-size:19px;margin-bottom:6px">Demonstração</h3>
+      <p class="sub" style="margin-bottom:12px">Apaga os dados de teste deste navegador e volta aos exemplos.</p>
+      <button class="btn btn-perigo" id="demo-zerar">Recomeçar a demonstração</button></div>` : ''}`;
+  const f = $('#fs');
+  f.querySelector('[data-img]').onclick = async () => {
+    const arq = await escolherArquivo();
+    if (!arq) return;
+    try { avatar = await enviarArquivo(arq, 'site', 400); f.querySelector('img').src = avatar; aviso('Foto enviada. Clique em Salvar.'); }
+    catch (err) { aviso(err.message, 'erro'); }
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = new FormData(f);
+    const b = e.submitter;
+    carregando(b, true, 'Salvando…');
+    try {
+      est.site = await api.salvarSite({
+        nome: v.get('nome').trim(), descricao: v.get('descricao').trim() || null, twitch_url: v.get('twitch_url').trim() || null,
+        avatar_url: avatar || null, minutos_reserva: Number(v.get('minutos_reserva')) || 30,
+        mostrar_valores_podio: !!v.get('mostrar_valores_podio'),
+      });
+      aviso('Dados do site salvos!');
+    } catch (err) { aviso(err.message, 'erro'); }
+    carregando(b, false);
+  };
+  $('#tmdb-salvar').onclick = () => {
+    const k = $('#tmdb').value.trim();
+    if (k) localStorage.setItem(CHAVE_TMDB, k); else localStorage.removeItem(CHAVE_TMDB);
+    aviso(k ? 'Chave guardada neste navegador.' : 'Chave apagada deste navegador.');
+  };
+  $('#tmdb-testar').onclick = async () => {
+    $('#tmdb-salvar').click();
+    try { const r = await buscarTmdb('Interestelar'); aviso(r.length ? `Funcionou! Achei "${r[0].titulo}".` : 'A chave funciona, mas a busca veio vazia.'); }
+    catch (err) { aviso(err.message, 'erro'); }
+  };
+  $('#demo-zerar')?.addEventListener('click', () => api.reiniciarDemo());
+}
+
+iniciar().catch((e) => { console.error(e); aviso('Não foi possível carregar o painel: ' + e.message, 'erro', 10000); });

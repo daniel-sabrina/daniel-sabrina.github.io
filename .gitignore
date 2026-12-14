@@ -1,0 +1,8 @@
+# Segredos e arquivos locais: nunca vão para o GitHub
+.env
+.env.*
+supabase/.temp/
+supabase/.branches/
+node_modules/
+.DS_Store
+Thumbs.db

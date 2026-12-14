@@ -1,0 +1,147 @@
+// Dados vindos do Supabase (site publicado).
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+function checar({ data, error }) {
+  if (error) throw new Error(error.message || 'Erro ao falar com o servidor.');
+  return data;
+}
+
+export function criar(cfg) {
+  const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  let usuarioAtual = null;
+
+  const api = {
+    demo: false,
+
+    // ---------- Público ----------
+    async site() {
+      return checar(await sb.from('site').select('*').eq('id', 1).single());
+    },
+    async categorias({ todas = false } = {}) {
+      let q = sb.from('categorias').select('*').order('ordem').order('nome');
+      if (!todas) q = q.eq('ativo', true);
+      return checar(await q);
+    },
+    async metas({ todas = false } = {}) {
+      let q = sb.from('metas_publicas').select('*').order('ordem').order('criado_em');
+      if (!todas) q = q.eq('ativo', true);
+      return checar(await q);
+    },
+    async agenda(de, ate) {
+      return checar(await sb.from('agenda_publica').select('*').gte('data', de).lte('data', ate)
+        .order('data'));
+    },
+    async disponibilidade(de, ate) {
+      return checar(await sb.from('disponibilidade').select('*').gte('data', de).lte('data', ate));
+    },
+    async podio(mes = null) {
+      return checar(await sb.rpc('podio', { p_mes: mes }));
+    },
+
+    // ---------- Conta ----------
+    async usuario() {
+      const { data } = await sb.auth.getSession();
+      usuarioAtual = data.session?.user ?? null;
+      return usuarioAtual;
+    },
+    aoMudarLogin(cb) {
+      sb.auth.onAuthStateChange((_ev, sessao) => {
+        const novo = sessao?.user ?? null;
+        if (novo?.id !== usuarioAtual?.id) { usuarioAtual = novo; cb(novo); }
+      });
+    },
+    async entrar() {
+      const volta = location.href.split('#')[0].split('?')[0];
+      checar(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: volta } }));
+    },
+    async sair() {
+      await sb.auth.signOut();
+    },
+    async perfil() {
+      if (!usuarioAtual) return null;
+      return checar(await sb.from('perfis').select('*').eq('id', usuarioAtual.id).maybeSingle());
+    },
+    async salvarPerfil({ nome, foto }) {
+      if (!usuarioAtual) throw new Error('Entre com sua conta primeiro.');
+      const campos = { nome: nome.trim().slice(0, 40), confirmado: true };
+      if (foto) {
+        const caminho = `${usuarioAtual.id}/${Date.now()}.jpg`;
+        checar(await sb.storage.from('avatares').upload(caminho, foto, { contentType: 'image/jpeg', upsert: true }));
+        campos.foto_url = sb.storage.from('avatares').getPublicUrl(caminho).data.publicUrl;
+      }
+      return checar(await sb.from('perfis').update(campos).eq('id', usuarioAtual.id).select().single());
+    },
+    async souDono() {
+      if (!usuarioAtual) return false;
+      return !!checar(await sb.rpc('sou_dono'));
+    },
+    async meusPatrocinios() {
+      if (!usuarioAtual) return [];
+      return checar(await sb.from('patrocinios').select('*').eq('user_id', usuarioAtual.id)
+        .neq('status', 'cancelado').order('criado_em', { ascending: false }).limit(50));
+    },
+
+    // ---------- Pagamento ----------
+    async pagar(pedido) {
+      const { data, error } = await sb.functions.invoke('criar-pagamento', { body: pedido });
+      if (error) {
+        let msg = error.message;
+        try { msg = (await error.context.json()).erro || msg; } catch { /* sem corpo */ }
+        throw new Error(msg);
+      }
+      if (data?.erro) throw new Error(data.erro);
+      return data; // { id, url }
+    },
+
+    // ---------- Painel do dono ----------
+    async salvarSite(campos) {
+      return checar(await sb.from('site').update(campos).eq('id', 1).select().single());
+    },
+    async salvarCategoria(c) {
+      const { id, ...campos } = c;
+      if (id) return checar(await sb.from('categorias').update(campos).eq('id', id).select().single());
+      return checar(await sb.from('categorias').insert(campos).select().single());
+    },
+    async excluirCategoria(id) {
+      checar(await sb.from('categorias').delete().eq('id', id));
+    },
+    async salvarMeta(m) {
+      const { id, arrecadado, apoiadores, criado_em, ...campos } = m;
+      if (id) return checar(await sb.from('metas').update(campos).eq('id', id).select().single());
+      return checar(await sb.from('metas').insert(campos).select().single());
+    },
+    async excluirMeta(id) {
+      checar(await sb.from('metas').delete().eq('id', id));
+    },
+    async definirDisponibilidade(lista, liberar) {
+      if (!lista.length) return;
+      if (liberar) {
+        checar(await sb.from('disponibilidade').upsert(lista, { onConflict: 'data,periodo', ignoreDuplicates: true }));
+      } else {
+        for (const { data, periodo } of lista) {
+          checar(await sb.from('disponibilidade').delete().eq('data', data).eq('periodo', periodo));
+        }
+      }
+    },
+    async patrocinios({ status = null } = {}) {
+      let q = sb.from('patrocinios').select('*, perfil:perfis(nome, foto_url)')
+        .order('criado_em', { ascending: false }).limit(300);
+      if (status) q = q.eq('status', status);
+      return checar(await q);
+    },
+    async salvarPatrocinio(p) {
+      const { id, perfil, ...campos } = p;
+      if (id) return checar(await sb.from('patrocinios').update(campos).eq('id', id).select().single());
+      return checar(await sb.from('patrocinios').insert(campos).select().single());
+    },
+    async excluirPatrocinio(id) {
+      checar(await sb.from('patrocinios').delete().eq('id', id));
+    },
+    async enviarImagem(blob, pasta = 'geral') {
+      const caminho = `${pasta}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+      checar(await sb.storage.from('imagens').upload(caminho, blob, { contentType: 'image/jpeg' }));
+      return sb.storage.from('imagens').getPublicUrl(caminho).data.publicUrl;
+    },
+  };
+  return api;
+}

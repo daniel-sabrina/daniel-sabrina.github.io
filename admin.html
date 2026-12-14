@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Painel do dono · Patrocínios</title>
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#08070f">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body class="admin">
+  <div class="fundo-luz" aria-hidden="true"></div>
+  <div id="faixa-demo" class="faixa-demo" hidden></div>
+  <header class="topo">
+    <div class="topo-in">
+      <a class="marca" href="index.html">
+        <img id="site-avatar" class="marca-foto" src="img/avatar.svg" alt="">
+        <span class="marca-texto"><strong>Painel do dono</strong><small id="site-nome">Patrocínios</small></span>
+      </a>
+      <a class="btn btn-vidro btn-mini" href="index.html" style="margin-left:auto">Ver o site</a>
+    </div>
+  </header>
+
+  <main class="painel">
+    <div id="acesso" class="acesso" hidden></div>
+    <div id="conteudo" hidden>
+      <nav class="abas-painel" role="tablist">
+        <button data-aba="dias" aria-selected="true">Dias liberados</button>
+        <button data-aba="patrocinios">Patrocínios</button>
+        <button data-aba="tipos">Tipos e preços</button>
+        <button data-aba="metas">Metas</button>
+        <button data-aba="site">Site</button>
+      </nav>
+      <section id="aba" class="aba"></section>
+    </div>
+  </main>
+
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,732 @@
+// Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
+import { api, modoDemo } from './api.js';
+import {
+  PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
+  fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
+} from './util.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+
+const est = {
+  site: null,
+  categorias: [],
+  metas: [],
+  usuario: null,
+  perfil: null,
+  dono: false,
+  vista: matchMedia('(max-width: 640px)').matches ? 'semana' : 'mes',
+  ref: new Date(),
+  dia: null,          // dia escolhido (AAAA-MM-DD)
+  periodo: null,      // período escolhido
+  categoria: null,    // tipo escolhido
+  form: { opcao: 0, quantidade: 1, titulo: '', mensagem: '' },
+  disp: new Set(),    // "data|periodo" liberados
+  ocup: new Map(),    // "data|periodo" -> item da agenda
+};
+
+const chave = (d, p) => `${d}|${p}`;
+
+// =====================================================================
+//  Início
+// =====================================================================
+async function iniciar() {
+  if (modoDemo) mostrarFaixaDemo();
+  tratarRetornoPagamento();
+
+  est.usuario = await api.usuario();
+  api.aoMudarLogin(async (u) => { est.usuario = u; await carregarConta(); });
+
+  const [site, categorias, metas] = await Promise.all([api.site(), api.categorias(), api.metas()]);
+  est.site = site; est.categorias = categorias; est.metas = metas;
+  aplicarSite();
+  renderPrecos();
+  renderMetas();
+
+  await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
+  retomarPedidoPendente();
+}
+
+function mostrarFaixaDemo() {
+  const f = $('#faixa-demo');
+  f.hidden = false;
+  f.innerHTML = `<b>Modo demonstração:</b> dados de exemplo salvos só neste navegador. Nenhum pagamento é real.
+    <button id="demo-reiniciar">Recomeçar a demonstração</button>`;
+  $('#demo-reiniciar').onclick = () => api.reiniciarDemo?.();
+}
+
+function aplicarSite() {
+  const s = est.site;
+  document.title = `${s.nome} · Patrocínios da live`;
+  $('#site-nome').textContent = s.nome;
+  if (s.descricao) $('#site-descricao').textContent = s.descricao;
+  if (s.avatar_url) $('#site-avatar').src = s.avatar_url;
+  if (s.twitch_url) { const l = $('#link-twitch'); l.href = s.twitch_url; l.hidden = false; }
+}
+
+function tratarRetornoPagamento() {
+  const q = new URLSearchParams(location.search);
+  const r = q.get('pagamento');
+  if (!r) return;
+  if (r === 'sucesso') aviso('Pagamento aprovado! Obrigado pelo patrocínio 💜 Ele aparece na agenda em instantes.', 'ok', 8000);
+  else if (r === 'pendente') aviso('Pagamento em análise ou PIX aguardando. Assim que for confirmado, seu horário aparece na agenda.', 'ok', 9000);
+  else aviso('O pagamento não foi concluído. O horário fica livre de novo em alguns minutos.', 'erro', 8000);
+  q.delete('pagamento'); q.delete('collection_id'); q.delete('collection_status'); q.delete('payment_id');
+  q.delete('status'); q.delete('external_reference'); q.delete('payment_type'); q.delete('merchant_order_id');
+  q.delete('preference_id'); q.delete('site_id'); q.delete('processing_mode'); q.delete('merchant_account_id');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+}
+
+// =====================================================================
+//  Conta (login com Google, perfil)
+// =====================================================================
+async function carregarConta() {
+  est.perfil = est.usuario ? await api.perfil() : null;
+  est.dono = est.usuario ? await api.souDono().catch(() => false) : false;
+  renderConta();
+}
+
+function renderConta() {
+  const el = $('#conta');
+  if (!est.usuario) {
+    el.innerHTML = `<button class="btn btn-vidro" id="btn-entrar">${ICONE_GOOGLE} Entrar</button>`;
+    $('#btn-entrar').onclick = () => abrirLogin();
+    return;
+  }
+  const nome = est.perfil?.nome || 'Minha conta';
+  el.innerHTML = `
+    <button class="chip-conta" id="btn-conta" aria-haspopup="menu" aria-expanded="false">
+      <img src="${esc(fotoOu(est.perfil?.foto_url, nome))}" alt=""><span>${esc(nome)}</span>
+    </button>
+    <div class="menu-conta" id="menu-conta" role="menu" hidden>
+      <button data-acao="perfil">${icone('usuario')} Editar nome e foto</button>
+      <button data-acao="meus">${icone('lista')} Meus patrocínios</button>
+      ${est.dono ? `<a href="admin.html">${icone('engrenagem')} Painel do dono</a>` : ''}
+      <button data-acao="sair">${icone('sair')} Sair</button>
+    </div>`;
+  const menu = $('#menu-conta');
+  const botao = $('#btn-conta');
+  botao.onclick = (e) => {
+    e.stopPropagation();
+    menu.hidden = !menu.hidden;
+    botao.setAttribute('aria-expanded', String(!menu.hidden));
+  };
+  menu.onclick = async (e) => {
+    const a = e.target.closest('[data-acao]')?.dataset.acao;
+    menu.hidden = true;
+    if (a === 'perfil') abrirPerfil();
+    if (a === 'meus') abrirMeus();
+    if (a === 'sair') { await api.sair(); est.usuario = null; await carregarConta(); aviso('Você saiu da conta.'); }
+  };
+}
+
+function abrirLogin(motivo = '') {
+  const m = abrirModal(`
+    <h3>Entre para patrocinar</h3>
+    <p class="sub">${motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.'}</p>
+    <div class="modal-acoes">
+      <button class="btn btn-google btn-grande" id="m-google">${ICONE_GOOGLE} Continuar com Google</button>
+    </div>
+    <p class="dica" style="text-align:center">Usamos só seu nome, foto e e-mail (para o recibo do pagamento).</p>`);
+  $('#m-google', m).onclick = async (e) => {
+    carregando(e.currentTarget, true, 'Abrindo o Google…');
+    try {
+      await api.entrar();
+      if (modoDemo) { fecharModal(); est.usuario = await api.usuario(); await carregarConta(); retomarPedidoPendente(); }
+    } catch (err) { aviso(err.message, 'erro'); carregando(e.currentTarget, false); }
+  };
+}
+
+function abrirPerfil({ obrigatorio = false } = {}) {
+  return new Promise((resolver) => {
+    const nomeAtual = est.perfil?.nome || '';
+    let fotoNova = null;
+    const m = abrirModal(`
+      <h3>${obrigatorio ? 'Como você quer aparecer?' : 'Seu perfil'}</h3>
+      <p class="sub">${obrigatorio ? 'Só desta vez. Seu nome e sua foto aparecem na agenda e no pódio.' : 'Nome e foto que aparecem na agenda e no pódio.'}</p>
+      <form id="f-perfil">
+        <div class="foto-edicao">
+          <label title="Trocar foto">
+            <img id="p-foto" src="${esc(fotoOu(est.perfil?.foto_url, nomeAtual))}" alt="Sua foto">
+            <span class="troca">${icone('camera')}</span>
+            <input type="file" id="p-arquivo" accept="image/*">
+          </label>
+          <span class="dica">Toque na foto para trocar</span>
+        </div>
+        <label class="rotulo" for="p-nome">Nome de exibição</label>
+        <input class="campo" id="p-nome" maxlength="40" required value="${esc(nomeAtual)}" placeholder="Como te chamam na live">
+        <div class="modal-acoes"><button class="btn btn-primario btn-grande" type="submit">Salvar</button></div>
+      </form>`, { aoFechar: () => resolver(!!est.perfil?.confirmado) });
+    $('#p-arquivo', m).onchange = async (e) => {
+      const arq = e.target.files[0];
+      if (!arq) return;
+      try {
+        fotoNova = await reduzirImagem(arq, 320);
+        $('#p-foto', m).src = URL.createObjectURL(fotoNova);
+      } catch (err) { aviso(err.message, 'erro'); }
+    };
+    $('#f-perfil', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const nome = $('#p-nome', m).value.trim();
+      if (nome.length < 2) { aviso('Escreva um nome com pelo menos 2 letras.', 'erro'); return; }
+      const b = e.submitter || $('button[type=submit]', m);
+      carregando(b, true, 'Salvando…');
+      try {
+        est.perfil = await api.salvarPerfil({ nome, foto: fotoNova });
+        renderConta();
+        aviso('Perfil salvo!');
+        fecharModal();
+      } catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+    };
+  });
+}
+
+async function abrirMeus() {
+  const m = abrirModal(`<h3>Meus patrocínios</h3><p class="sub">Os últimos que você fez.</p><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul>`, { classe: 'largo' });
+  const lista = await api.meusPatrocinios();
+  const nomes = { pago: 'Confirmado', pendente: 'Aguardando pagamento', conflito: 'Em análise', cancelado: 'Cancelado' };
+  $('#l-meus', m).innerHTML = lista.length ? lista.map((p) => `
+    <li><div><b>${esc(p.titulo || p.categoria_nome)}</b>
+      <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')} · ${brl(p.valor)}</small></div>
+      <span class="status ${p.status}">${nomes[p.status] ?? p.status}</span></li>`).join('')
+    : '<li>Você ainda não patrocinou nada. Que tal escolher um dia? 😉</li>';
+}
+
+// =====================================================================
+//  Agenda da semana
+// =====================================================================
+async function renderSemana() {
+  const ini = inicioSemana(new Date());
+  const fim = somaDias(ini, 6);
+  $('#semana-intervalo').textContent =
+    `${ini.getDate()} de ${MESES[ini.getMonth()].toLowerCase()} a ${fim.getDate()} de ${MESES[fim.getMonth()].toLowerCase()}`;
+  const itens = (await api.agenda(ymd(ini), ymd(fim))).filter((i) => i.status === 'pago');
+  const ordemP = Object.fromEntries(PERIODOS.map((p, i) => [p.id, i]));
+  itens.sort((a, b) => a.data.localeCompare(b.data) || ordemP[a.periodo] - ordemP[b.periodo]);
+  const lista = $('#lista-semana');
+  if (!itens.length) {
+    lista.innerHTML = `<li class="vazio"><h3>Nada marcado ainda nesta semana</h3>
+      Seja a primeira pessoa a escolher o que a gente assiste!<br>
+      <a class="btn btn-primario" href="#calendario">Patrocinar um dia</a></li>`;
+    return;
+  }
+  const h = hoje();
+  let html = '';
+  let diaAnterior = '';
+  for (const i of itens) {
+    if (i.data !== diaAnterior) {
+      diaAnterior = i.data;
+      html += `<li class="dia-sep">${esc(fmtDia(i.data, { weekday: 'long', day: 'numeric', month: 'short' }))}${i.data === h ? '<span class="tag-hoje">Hoje</span>' : ''}</li>`;
+    }
+    const per = PERIODOS.find((p) => p.id === i.periodo);
+    const qtd = i.quantidade > 1 ? ` · ${i.quantidade} ep.` : '';
+    html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}">
+      <img class="capa" src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
+      <div class="item-info">
+        <div class="etiquetas"><span class="etiqueta cat">${esc(i.categoria_nome || '')}${qtd}</span>
+          <span class="etiqueta so-celular">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span></div>
+        <h3 title="${esc(i.titulo)}">${esc(i.titulo)}</h3>
+        <div class="patrocinador"><img src="${esc(fotoOu(i.patrocinador_foto, i.patrocinador_nome))}" alt="">
+          <span>por <b>${esc(i.patrocinador_nome || 'Anônimo')}</b></span></div>
+      </div>
+      <span class="etiqueta">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>
+    </li>`;
+  }
+  lista.innerHTML = html;
+}
+
+// =====================================================================
+//  Pódio do mês
+// =====================================================================
+async function renderPodio() {
+  const agora = new Date();
+  $('#podio-mes').textContent = `${MESES[agora.getMonth()]} de ${agora.getFullYear()}`;
+  const top = await api.podio();
+  const titulos = ['Lendário', 'Campeão', 'Mestre'];
+  const lugar = (pos) => {
+    const p = top.find((x) => x.posicao === pos);
+    const nome = p?.nome || 'Vaga aberta';
+    const foto = p ? fotoOu(p.foto_url, p.nome) : 'img/avatar-vago.svg';
+    return `<div class="lugar l${pos} ${p ? '' : 'vago'}">
+      <div class="lugar-pessoa">
+        ${pos === 1 ? `<div class="coroa">${icone('coroa')}</div>` : ''}
+        <div class="anel">
+          ${pos === 1 && p ? '<i class="faisca"></i><i class="faisca"></i><i class="faisca"></i><i class="faisca"></i>' : ''}
+          <img src="${esc(foto)}" alt="">
+        </div>
+        <div class="lugar-nome" title="${esc(nome)}">${esc(nome)}</div>
+        <div class="titulo-rank">${titulos[pos - 1]}</div>
+        ${p?.total != null ? `<div class="lugar-total">${brl(p.total)}</div>` : ''}
+      </div>
+      <div class="pedestal">${pos}</div>
+    </div>`;
+  };
+  $('#podio-palco').innerHTML = lugar(2) + lugar(1) + lugar(3);
+}
+
+// =====================================================================
+//  Metas coletivas
+// =====================================================================
+function renderMetas() {
+  const el = $('#lista-metas');
+  $('#metas').hidden = !est.metas.length;
+  el.innerHTML = est.metas.map((m) => {
+    const pct = Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100);
+    const completa = pct >= 100;
+    return `<article class="cartao meta ${completa ? 'completa' : ''}">
+      <img class="meta-img" src="${esc(m.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
+      <div class="meta-corpo">
+        <h3>${esc(m.titulo)}</h3>
+        ${m.descricao ? `<p>${esc(m.descricao)}</p>` : ''}
+        <div class="meta-numeros"><span><b>${brl(m.arrecadado)}</b> de ${brl(m.valor_meta)}</span><span>${Math.floor(pct)}%</span></div>
+        <div class="barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(pct)}"><i style="width:0%" data-pct="${pct}"></i></div>
+        <div class="meta-numeros"><span>${m.apoiadores || 0} ${m.apoiadores === 1 ? 'apoiador' : 'apoiadores'}</span>
+          <span>${completa ? '🎉 Meta batida!' : `faltam ${brl(m.valor_meta - m.arrecadado)}`}</span></div>
+        <button class="btn btn-primario" data-meta="${esc(m.id)}">${completa ? 'Apoiar mesmo assim' : 'Apoiar esta meta'}</button>
+      </div>
+    </article>`;
+  }).join('');
+  requestAnimationFrame(() => setTimeout(() => {
+    el.querySelectorAll('.barra i').forEach((i) => { i.style.width = i.dataset.pct + '%'; });
+  }, 80));
+  el.onclick = (e) => {
+    const id = e.target.closest('[data-meta]')?.dataset.meta;
+    if (id) abrirApoioMeta(est.metas.find((m) => String(m.id) === id));
+  };
+}
+
+function abrirApoioMeta(meta) {
+  const minimo = Number(meta.valor_minimo || 1);
+  let valor = Math.max(10, minimo);
+  const m = abrirModal(`
+    <h3>${esc(meta.titulo)}</h3>
+    <p class="sub">Qualquer valor a partir de ${brl(minimo)} ajuda a bater a meta.</p>
+    <label class="rotulo">Valor</label>
+    <div class="valores-rapidos">${[5, 10, 20, 50, 100].filter((v) => v >= minimo).map((v) => `<button type="button" data-v="${v}">${brl(v)}</button>`).join('')}</div>
+    <div class="campo-valor"><span>R$</span><input class="campo" id="mv-valor" inputmode="decimal" value="${valor.toFixed(2).replace('.', ',')}"></div>
+    <label class="rotulo" for="mv-msg" style="margin-top:16px">Mensagem (opcional)</label>
+    <textarea class="campo" id="mv-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live"></textarea>
+    <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="mv-ok">Apoiar com ${brl(valor)}</button>
+      <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Mercado Pago</span></div></div>`);
+  const entrada = $('#mv-valor', m);
+  const botao = $('#mv-ok', m);
+  const ler = () => Number(entrada.value.replace(/\./g, '').replace(',', '.')) || 0;
+  const atualizar = () => {
+    valor = ler();
+    botao.innerHTML = `Apoiar com ${brl(valor)}`;
+    m.querySelectorAll('[data-v]').forEach((b) => b.setAttribute('aria-pressed', String(Number(b.dataset.v) === valor)));
+  };
+  m.querySelector('.valores-rapidos').onclick = (e) => {
+    const v = e.target.closest('[data-v]')?.dataset.v;
+    if (v) { entrada.value = Number(v).toFixed(2).replace('.', ','); atualizar(); }
+  };
+  entrada.oninput = atualizar;
+  atualizar();
+  botao.onclick = () => {
+    if (!(valor >= minimo)) { aviso(`O valor mínimo é ${brl(minimo)}.`, 'erro'); return; }
+    patrocinar({ meta_id: meta.id, valor, mensagem: $('#mv-msg', m).value.trim() },
+      { titulo: meta.titulo, imagem: meta.imagem_url, detalhe: 'Meta coletiva', valor });
+  };
+}
+
+// =====================================================================
+//  Tabela de preços
+// =====================================================================
+const menorPreco = (c) => Math.min(...(c.opcoes || []).map((o) => Number(o.valor)));
+
+function renderPrecos() {
+  $('#lista-precos').innerHTML = est.categorias.map((c) => `
+    <article class="cartao preco">
+      <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
+      <div class="preco-corpo">
+        <h3>${esc(c.nome)}</h3>
+        ${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}
+        <ul class="tabela">${(c.opcoes || []).map((o) => `<li><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></li>`).join('')}</ul>
+      </div>
+    </article>`).join('');
+}
+
+// =====================================================================
+//  Calendário
+// =====================================================================
+function intervaloVisivel() {
+  const r = est.ref;
+  if (est.vista === 'semana') { const i = inicioSemana(r); return [i, somaDias(i, 6)]; }
+  if (est.vista === 'mes') {
+    const i = inicioSemana(new Date(r.getFullYear(), r.getMonth(), 1));
+    return [i, somaDias(i, 41)];
+  }
+  return [new Date(r.getFullYear(), 0, 1), new Date(r.getFullYear(), 11, 31)];
+}
+
+async function carregarIntervalo(de, ate) {
+  const [disp, ag] = await Promise.all([api.disponibilidade(ymd(de), ymd(ate)), api.agenda(ymd(de), ymd(ate))]);
+  for (let d = new Date(de); d <= ate; d = somaDias(d, 1)) {
+    for (const p of PERIODOS) { est.disp.delete(chave(ymd(d), p.id)); est.ocup.delete(chave(ymd(d), p.id)); }
+  }
+  disp.forEach((x) => est.disp.add(chave(x.data, x.periodo)));
+  ag.forEach((x) => est.ocup.set(chave(x.data, x.periodo), x));
+}
+
+function estadoSlot(d, p) {
+  const o = est.ocup.get(chave(d, p));
+  if (o) return o.status === 'pago' ? 'ocupado' : 'reservado';
+  if (d < hoje()) return 'passado';
+  return est.disp.has(chave(d, p)) ? 'livre' : 'bloqueado';
+}
+function resumoDia(d) {
+  const st = PERIODOS.map((p) => estadoSlot(d, p.id));
+  return {
+    st,
+    livre: st.includes('livre'),
+    ocupado: st.some((s) => s === 'ocupado' || s === 'reservado'),
+  };
+}
+
+let renderId = 0;
+async function renderCalendario() {
+  const meu = ++renderId;
+  document.querySelectorAll('.abas button').forEach((b) =>
+    b.setAttribute('aria-selected', String(b.dataset.vista === est.vista)));
+  const [de, ate] = intervaloVisivel();
+  const r = est.ref;
+  if (est.vista === 'semana') {
+    const mesmo = de.getMonth() === ate.getMonth();
+    $('#cal-rotulo').textContent = `${de.getDate()}${mesmo ? '' : ' ' + MESES[de.getMonth()].slice(0, 3).toLowerCase()} – ${ate.getDate()} ${MESES[ate.getMonth()].slice(0, 3).toLowerCase()} ${ate.getFullYear()}`;
+  } else if (est.vista === 'mes') $('#cal-rotulo').textContent = `${MESES[r.getMonth()]} ${r.getFullYear()}`;
+  else $('#cal-rotulo').textContent = String(r.getFullYear());
+
+  await carregarIntervalo(de, ate);
+  if (meu !== renderId) return;
+  const corpo = $('#cal-corpo');
+  if (est.vista === 'semana') corpo.innerHTML = htmlSemana(de);
+  else if (est.vista === 'mes') corpo.innerHTML = htmlMes(de);
+  else corpo.innerHTML = htmlAno();
+  if (est.dia) renderPainelDia();
+}
+
+function htmlSlot(d, p) {
+  const st = estadoSlot(d, p.id);
+  const o = est.ocup.get(chave(d, p.id));
+  const sel = est.dia === d && est.periodo === p.id ? ' selecionado' : '';
+  const per = `<span class="per">${icone(p.icone)} ${p.nome}</span>`;
+  if (st === 'livre') return `<button class="slot livre${sel}" data-dia="${d}" data-per="${p.id}" aria-label="${p.nome} de ${fmtDia(d)}: livre">${per}<span class="st">Livre</span></button>`;
+  if (st === 'ocupado') return `<button class="slot ocupado" data-dia="${d}" title="${esc(o.titulo)} · por ${esc(o.patrocinador_nome || '')}"><span class="bg" style="background-image:url('${esc(o.capa_url || o.categoria_imagem || '')}')"></span>${per}<span class="st">${esc(o.titulo)}</span></button>`;
+  if (st === 'reservado') return `<div class="slot reservado">${per}<span class="st">Reservado</span></div>`;
+  return `<div class="slot ${st}">${per}<span class="st">${st === 'passado' ? '—' : 'Indisponível'}</span></div>`;
+}
+
+function htmlSemana(ini) {
+  const h = hoje();
+  let html = '<div class="cal-semana">';
+  for (let i = 0; i < 7; i++) {
+    const d = ymd(somaDias(ini, i));
+    html += `<div class="cs-dia ${d === h ? 'hoje' : ''}"><div class="cs-cab"><span>${DIAS_CURTOS[i]}</span><b>${deYmd(d).getDate()}</b></div>
+      ${PERIODOS.map((p) => htmlSlot(d, p)).join('')}</div>`;
+  }
+  return html + '</div>';
+}
+
+function htmlMes(ini) {
+  const mes = est.ref.getMonth();
+  const h = hoje();
+  let html = '<div class="cal-mes">' + DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
+  for (let i = 0; i < 42; i++) {
+    const dt = somaDias(ini, i);
+    if (i === 35 && dt.getMonth() !== mes) break; // não mostra a 6ª linha se ela for toda do mês seguinte
+    const d = ymd(dt);
+    const r = resumoDia(d);
+    const fora = dt.getMonth() !== mes;
+    const clicavel = (r.livre || r.ocupado) && !fora;
+    const classes = ['cm-dia', fora && 'fora', d === h && 'hoje', r.livre && !fora && 'tem-livre',
+      !r.livre && r.ocupado && !fora && 'so-ocupado', est.dia === d && 'selecionado'].filter(Boolean).join(' ');
+    const livres = r.st.filter((s) => s === 'livre').length;
+    const pontos = r.st.map((s) => (['livre', 'ocupado', 'reservado'].includes(s) ? `<i class="ponto ${s}"></i>` : '')).join('');
+    html += `<button class="${classes}" data-dia="${d}" ${clicavel ? '' : 'disabled'} aria-label="${fmtDia(d)}${r.livre ? ', tem horário livre' : ''}">
+      <span class="num">${dt.getDate()}</span>
+      ${!fora && (r.livre || r.ocupado) ? `<span class="resumo">${r.livre ? `${livres} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}</span>` : ''}
+      <span class="pontos">${fora ? '' : pontos}</span></button>`;
+  }
+  return html + '</div>';
+}
+
+function htmlAno() {
+  const ano = est.ref.getFullYear();
+  const h = hoje();
+  let html = '<div class="cal-ano">';
+  for (let m = 0; m < 12; m++) {
+    const primeiro = new Date(ano, m, 1);
+    const vazios = (primeiro.getDay() + 6) % 7;
+    const dias = new Date(ano, m + 1, 0).getDate();
+    let livres = 0;
+    let grade = DIAS_CURTOS.map((d) => `<span class="dsem">${d[0]}</span>`).join('') + '<span></span>'.repeat(vazios);
+    for (let n = 1; n <= dias; n++) {
+      const d = ymd(new Date(ano, m, n));
+      const r = resumoDia(d);
+      if (r.livre) livres++;
+      const cls = [r.livre && 'tem-livre', !r.livre && r.ocupado && 'so-ocupado', d === h && 'hoje'].filter(Boolean).join(' ');
+      grade += `<button class="${cls}" data-dia="${d}" ${r.livre || r.ocupado ? '' : 'disabled'}>${n}</button>`;
+    }
+    html += `<div class="ca-mes"><h4><button data-mes="${m}">${MESES[m]}</button>${livres ? `<small>${livres} dia${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}</small>` : ''}</h4><div class="ca-grade">${grade}</div></div>`;
+  }
+  return html + '</div>';
+}
+
+function ligarCalendario() {
+  document.querySelector('.abas').onclick = (e) => {
+    const v = e.target.closest('[data-vista]')?.dataset.vista;
+    if (v && v !== est.vista) { est.vista = v; if (est.dia) est.ref = deYmd(est.dia); renderCalendario(); }
+  };
+  $('#cal-ant').innerHTML = icone('esquerda');
+  $('#cal-prox').innerHTML = icone('direita');
+  const mover = (n) => {
+    const r = est.ref;
+    if (est.vista === 'semana') est.ref = somaDias(r, 7 * n);
+    else if (est.vista === 'mes') est.ref = new Date(r.getFullYear(), r.getMonth() + n, 1);
+    else est.ref = new Date(r.getFullYear() + n, 0, 1);
+    renderCalendario();
+  };
+  $('#cal-ant').onclick = () => mover(-1);
+  $('#cal-prox').onclick = () => mover(1);
+  $('#cal-hoje').onclick = () => { est.ref = new Date(); renderCalendario(); };
+  $('#cal-corpo').onclick = (e) => {
+    const mes = e.target.closest('[data-mes]');
+    if (mes) { est.vista = 'mes'; est.ref = new Date(est.ref.getFullYear(), Number(mes.dataset.mes), 1); renderCalendario(); return; }
+    const b = e.target.closest('[data-dia]');
+    if (!b || b.disabled) return;
+    const d = b.dataset.dia;
+    if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
+    escolherDia(d, b.dataset.per || null);
+  };
+}
+
+function escolherDia(d, periodo = null) {
+  if (est.dia !== d) est.categoria = null;
+  est.dia = d;
+  if (!periodo) {
+    // escolhe sozinho se só houver um período livre
+    const livres = PERIODOS.filter((p) => estadoSlot(d, p.id) === 'livre');
+    periodo = livres.length === 1 ? livres[0].id : (est.periodo && estadoSlot(d, est.periodo) === 'livre' ? est.periodo : null);
+  }
+  est.periodo = periodo;
+  renderCalendario();
+  setTimeout(() => $('#painel-dia').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+}
+
+// =====================================================================
+//  Painel do dia escolhido + formulário de patrocínio
+// =====================================================================
+function renderPainelDia() {
+  const el = $('#painel-dia');
+  const d = est.dia;
+  el.hidden = false;
+  const periodos = PERIODOS.map((p) => {
+    const st = estadoSlot(d, p.id);
+    const o = est.ocup.get(chave(d, p.id));
+    if (st === 'livre') {
+      return `<button class="periodo livre ${est.periodo === p.id ? 'escolhido' : ''}" data-per="${p.id}">
+        <span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${est.periodo === p.id ? '✓ Escolhido' : 'Livre: toque para escolher'}</span></button>`;
+    }
+    if (st === 'ocupado') {
+      return `<div class="periodo"><span class="p-cab">${icone(p.icone)} ${p.nome}</span>
+        <div class="periodo-ocupado"><img class="c" src="${esc(o.capa_url || o.categoria_imagem || '')}" alt="">
+        <div><b>${esc(o.titulo)}</b><span class="p-st">por ${esc(o.patrocinador_nome || '')}</span></div></div></div>`;
+    }
+    const txt = st === 'reservado' ? 'Reservado (aguardando pagamento)' : st === 'passado' ? 'Já passou' : 'Indisponível';
+    return `<div class="periodo indisp"><span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${txt}</span></div>`;
+  }).join('');
+
+  let passo2 = '';
+  if (est.periodo && estadoSlot(d, est.periodo) === 'livre') {
+    passo2 = est.categoria ? htmlFormulario() : `
+      <div class="pd-passo"><h4><span class="n">2</span> O que vamos assistir?</h4>
+        <div class="grade-tipos">${est.categorias.map((c) => `
+          <button class="tipo" data-cat="${esc(c.id)}">
+            <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
+            <div class="tipo-corpo"><h5>${esc(c.nome)}</h5><span>a partir de <b>${brl(menorPreco(c))}</b></span></div>
+          </button>`).join('')}</div></div>`;
+  } else if (PERIODOS.some((p) => estadoSlot(d, p.id) === 'livre')) {
+    passo2 = '<p class="sub" style="margin-top:16px">Escolha um período livre para continuar.</p>';
+  }
+
+  el.innerHTML = `
+    <div class="pd-cab"><h3>${esc(fmtDia(d))}</h3>
+      <button class="btn-icone" id="pd-fechar" aria-label="Fechar">${icone('fechar')}</button></div>
+    <div class="pd-passo" style="margin-top:0"><h4><span class="n">1</span> Período</h4>
+      <div class="pd-periodos">${periodos}</div></div>
+    ${passo2}`;
+
+  $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = null; el.hidden = true; renderCalendario(); };
+  el.querySelectorAll('[data-per]').forEach((b) => {
+    b.onclick = () => { est.periodo = b.dataset.per; renderCalendario(); };
+  });
+  el.querySelectorAll('[data-cat]').forEach((b) => {
+    b.onclick = () => {
+      est.categoria = est.categorias.find((c) => String(c.id) === b.dataset.cat);
+      est.form = { opcao: 0, quantidade: 1, titulo: '', mensagem: '' };
+      renderPainelDia();
+      el.querySelector('.form-patro')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+  });
+  if (est.categoria) ligarFormulario();
+}
+
+function totalAtual() {
+  const c = est.categoria;
+  const o = c.opcoes[est.form.opcao] || c.opcoes[0];
+  return Number(o?.valor || 0) * (c.usa_quantidade ? est.form.quantidade : 1);
+}
+
+function htmlFormulario() {
+  const c = est.categoria;
+  const f = est.form;
+  const opcoes = c.opcoes.length > 1
+    ? `<div><span class="rotulo">Opção</span><div class="opcoes">${c.opcoes.map((o, i) => `
+        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}"><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
+    : `<div><span class="rotulo">Valor</span><div class="opcoes"><div class="opcao" aria-pressed="true"><span>${esc(c.opcoes[0]?.rotulo || '')}</span><b>${brl(c.opcoes[0]?.valor)}</b></div></div></div>`;
+  const qtd = c.usa_quantidade ? `
+    <div><span class="rotulo">Quantos ${esc(c.rotulo_quantidade)}?</span>
+      <div class="contador"><button type="button" class="btn-icone" data-q="-1" aria-label="Menos">${icone('menos')}</button>
+      <output id="f-qtd">${f.quantidade}</output>
+      <button type="button" class="btn-icone" data-q="1" aria-label="Mais">${icone('mais')}</button></div>
+      <p class="dica">Até ${c.max_quantidade} por sessão.</p></div>` : '';
+  return `<div class="pd-passo"><h4><span class="n">3</span> Detalhes</h4>
+    <div class="form-patro">
+      <div class="fp-img"><img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
+      <form class="fp-campos" id="f-patro">
+        <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4></div>
+        ${opcoes}${qtd}
+        ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
+          <input class="campo" id="f-titulo" maxlength="120" required placeholder="${esc(c.dica_titulo || 'Nome do título')}" value="${esc(f.titulo)}"></div>` : ''}
+        <div><label class="rotulo" for="f-msg">Mensagem (opcional)</label>
+          <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
+        <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
+          <strong id="f-total">${brl(totalAtual())}</strong></div>
+        <button class="btn btn-primario btn-grande btn-bloco" type="submit">Patrocinar</button>
+        <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
+      </form>
+    </div></div>`;
+}
+
+function ligarFormulario() {
+  const f = $('#f-patro');
+  const c = est.categoria;
+  const atualizarTotal = () => { $('#f-total').textContent = brl(totalAtual()); };
+  $('#f-voltar').onclick = () => { est.categoria = null; renderPainelDia(); };
+  f.querySelectorAll('[data-op]').forEach((b) => {
+    b.onclick = () => {
+      est.form.opcao = Number(b.dataset.op);
+      f.querySelectorAll('[data-op]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      atualizarTotal();
+    };
+  });
+  f.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => {
+      est.form.quantidade = Math.min(Math.max(est.form.quantidade + Number(b.dataset.q), 1), c.max_quantidade);
+      $('#f-qtd').textContent = est.form.quantidade;
+      atualizarTotal();
+    };
+  });
+  $('#f-titulo')?.addEventListener('input', (e) => { est.form.titulo = e.target.value; });
+  $('#f-msg').addEventListener('input', (e) => { est.form.mensagem = e.target.value; });
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    if (c.pede_titulo && !est.form.titulo.trim()) { $('#f-titulo').focus(); return; }
+    const o = c.opcoes[est.form.opcao];
+    const qtd = c.usa_quantidade ? est.form.quantidade : 1;
+    patrocinar({
+      categoria_id: c.id, opcao: est.form.opcao, quantidade: qtd,
+      titulo: est.form.titulo.trim(), mensagem: est.form.mensagem.trim(), data: est.dia, periodo: est.periodo,
+    }, {
+      titulo: est.form.titulo.trim() || c.nome, imagem: c.imagem_url,
+      detalhe: `${c.nome} · ${o.rotulo}${qtd > 1 ? ` × ${qtd}` : ''} · ${fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nomePeriodo(est.periodo).toLowerCase()}`,
+      valor: totalAtual(),
+    });
+  };
+}
+
+// =====================================================================
+//  Pagamento
+// =====================================================================
+const CHAVE_PENDENTE = 'pedido-pendente';
+
+async function patrocinar(pedido, resumo) {
+  if (!est.usuario) {
+    sessionStorage.setItem(CHAVE_PENDENTE, JSON.stringify({ pedido, resumo }));
+    abrirLogin('Para patrocinar, entre com sua conta Google. Depois você volta direto para este pedido.');
+    return;
+  }
+  if (!est.perfil?.confirmado) {
+    const ok = await abrirPerfil({ obrigatorio: true });
+    if (!ok) return;
+  }
+  confirmarPedido(pedido, resumo);
+}
+
+function retomarPedidoPendente() {
+  const salvo = sessionStorage.getItem(CHAVE_PENDENTE);
+  if (!salvo || !est.usuario) return;
+  sessionStorage.removeItem(CHAVE_PENDENTE);
+  try {
+    const { pedido, resumo } = JSON.parse(salvo);
+    if (pedido.data) { est.dia = pedido.data; est.periodo = pedido.periodo; est.ref = deYmd(pedido.data); renderCalendario(); }
+    patrocinar(pedido, resumo);
+  } catch { /* pedido inválido: ignora */ }
+}
+
+function confirmarPedido(pedido, resumo) {
+  const m = abrirModal(`
+    <h3>Confirmar patrocínio</h3>
+    <p class="sub">Você vai para o Mercado Pago e escolhe PIX ou cartão.</p>
+    <div class="resumo-pedido"><img src="${esc(resumo.imagem || 'img/categorias/filme.svg')}" alt="">
+      <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div></div>
+    <div class="resumo-total" style="margin-top:14px"><div><small>Patrocinador</small>${esc(est.perfil?.nome || '')}</div><strong>${brl(resumo.valor)}</strong></div>
+    <div class="modal-acoes">
+      <button class="btn btn-primario btn-grande" id="c-pagar">Ir para o pagamento</button>
+      <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Mercado Pago</span></div>
+    </div>
+    <p class="dica" style="text-align:center">O horário fica reservado para você por ${est.site?.minutos_reserva || 30} minutos enquanto paga.</p>`);
+  $('#c-pagar', m).onclick = async (e) => {
+    const b = e.currentTarget;
+    carregando(b, true, 'Preparando pagamento…');
+    try {
+      const r = await api.pagar(pedido);
+      if (r.url) { location.href = r.url; return; }
+      if (r.demo) checkoutDemo(r, resumo);
+    } catch (err) {
+      aviso(err.message, 'erro', 6000);
+      carregando(b, false);
+      if (pedido.data) renderCalendario();
+    }
+  };
+}
+
+function checkoutDemo(r, resumo) {
+  const m = abrirModal(`
+    <div class="checkout-demo">
+      <h3>Pagamento (simulação)</h3>
+      <p class="sub">No site de verdade, aqui abre o Mercado Pago com o QR Code do PIX ou o formulário do cartão.</p>
+      <div class="qr-falso" aria-hidden="true"></div>
+      <strong style="font-size:26px;font-family:var(--fonte-titulo)">${brl(r.valor)}</strong>
+      <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="d-ok">Simular pagamento aprovado</button>
+        <button class="btn btn-vidro js-fechar">Desistir</button></div>
+    </div>`);
+  $('#d-ok', m).onclick = async (e) => {
+    carregando(e.currentTarget, true, 'Confirmando…');
+    await api.confirmarDemo(r.id);
+    fecharModal();
+    aviso(`Patrocínio confirmado: ${resumo.titulo}. Obrigado! 💜`, 'ok', 6000);
+    est.categoria = null;
+    est.metas = await api.metas();
+    renderMetas();
+    await Promise.all([renderSemana(), renderPodio(), renderCalendario()]);
+  };
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#conta')) { const m = $('#menu-conta'); if (m) m.hidden = true; }
+});
+ligarCalendario();
+iniciar().catch((e) => {
+  console.error(e);
+  aviso('Não foi possível carregar o site agora. Tente recarregar a página.', 'erro', 10000);
+});

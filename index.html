@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Daniel e Sabrina · Patrocínios da live</title>
+  <meta name="description" content="Escolha o que a gente vai assistir ao vivo: filmes, séries, animes e desenhos patrocinados por você.">
+  <meta name="theme-color" content="#08070f">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="fundo-luz" aria-hidden="true"></div>
+
+  <div id="faixa-demo" class="faixa-demo" hidden></div>
+
+  <header class="topo">
+    <div class="topo-in">
+      <a class="marca" href="#inicio">
+        <img id="site-avatar" class="marca-foto" src="img/avatar.svg" alt="">
+        <span class="marca-texto">
+          <strong id="site-nome">Daniel e Sabrina</strong>
+          <small>Patrocínios da live</small>
+        </span>
+      </a>
+      <nav class="topo-nav" aria-label="Seções">
+        <a href="#agenda">Agenda</a>
+        <a href="#metas">Metas</a>
+        <a href="#calendario">Calendário</a>
+        <a href="#precos">Preços</a>
+      </nav>
+      <div id="conta" class="conta"></div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <section class="hero">
+      <div class="hero-in">
+        <div class="hero-texto">
+          <span class="selo-live"><i></i> Ao vivo toda semana</span>
+          <h1>Você escolhe. <span class="grad">A gente assiste ao vivo.</span></h1>
+          <p id="site-descricao">Filmes, séries, animes e desenhos ao vivo, escolhidos por vocês.</p>
+        </div>
+        <div class="hero-acoes">
+          <a class="btn btn-primario btn-grande" href="#calendario">Escolher um dia</a>
+          <a id="link-twitch" class="btn btn-vidro btn-grande" href="#" target="_blank" rel="noopener" hidden>Assistir na Twitch</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="agenda" class="destaque">
+      <div class="cartao semana">
+        <div class="cartao-cab">
+          <div>
+            <h2>Esta semana</h2>
+            <p id="semana-intervalo" class="sub"></p>
+          </div>
+          <a class="link-sutil" href="#calendario">Ver calendário →</a>
+        </div>
+        <ol id="lista-semana" class="lista-semana">
+          <li class="esqueleto"></li><li class="esqueleto"></li><li class="esqueleto"></li>
+        </ol>
+      </div>
+
+      <aside class="cartao podio" aria-labelledby="podio-titulo">
+        <div class="podio-brilho" aria-hidden="true"></div>
+        <div class="cartao-cab cab-centro">
+          <div>
+            <h2 id="podio-titulo">Pódio do mês</h2>
+            <p id="podio-mes" class="sub"></p>
+          </div>
+        </div>
+        <div id="podio-palco" class="podio-palco"></div>
+        <p class="podio-nota">Quem mais patrocinar no mês sobe no pódio. Ele zera todo dia 1º.</p>
+      </aside>
+    </section>
+
+    <section id="metas" class="secao">
+      <div class="secao-cab">
+        <h2>Metas coletivas</h2>
+        <p class="sub">Uma temporada ou série inteira, bancada pela galera. Qualquer valor ajuda!</p>
+      </div>
+      <div id="lista-metas" class="grade-metas"></div>
+    </section>
+
+    <section id="calendario" class="secao">
+      <div class="secao-cab">
+        <h2>Calendário</h2>
+        <p class="sub">Escolha um dia liberado e um período livre para patrocinar.</p>
+      </div>
+      <div class="cartao cal">
+        <div class="cal-barra">
+          <div class="abas" role="tablist">
+            <button role="tab" data-vista="semana">Semana</button>
+            <button role="tab" data-vista="mes">Mês</button>
+            <button role="tab" data-vista="ano">Ano</button>
+          </div>
+          <div class="cal-nav">
+            <button class="btn-icone" id="cal-ant" aria-label="Anterior"></button>
+            <strong id="cal-rotulo"></strong>
+            <button class="btn-icone" id="cal-prox" aria-label="Próximo"></button>
+            <button class="btn btn-vidro btn-mini" id="cal-hoje">Hoje</button>
+          </div>
+        </div>
+        <div id="cal-corpo" class="cal-corpo"></div>
+        <div class="legenda">
+          <span><i class="ponto livre"></i> Livre</span>
+          <span><i class="ponto ocupado"></i> Patrocinado</span>
+          <span><i class="ponto reservado"></i> Reservado</span>
+          <span><i class="ponto bloqueado"></i> Indisponível</span>
+        </div>
+      </div>
+      <div id="painel-dia" class="painel-dia" hidden></div>
+    </section>
+
+    <section id="precos" class="secao">
+      <div class="secao-cab">
+        <h2>Tipos de patrocínio</h2>
+        <p class="sub">Valores por sessão. Escolha o dia no calendário para patrocinar.</p>
+      </div>
+      <div id="lista-precos" class="grade-precos"></div>
+    </section>
+  </main>
+
+  <footer class="rodape">
+    <p>Pagamento por PIX ou cartão, processado pelo Mercado Pago.</p>
+    <p><a href="admin.html">Painel do dono</a></p>
+  </footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

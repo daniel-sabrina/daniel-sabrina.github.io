@@ -1,0 +1,8 @@
+# Configuração usada pelo `supabase functions deploy`.
+# O webhook do Mercado Pago chega sem login, por isso não exige JWT.
+# (A segurança dele vem da assinatura MP_WEBHOOK_SECRET e da consulta direta ao Mercado Pago.)
+[functions.mp-webhook]
+verify_jwt = false
+
+[functions.criar-pagamento]
+verify_jwt = true

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720"><defs>
+<radialGradient id="b" cx=".3" cy=".2" r="1"><stop offset="0" stop-color="#1e3a8a"/><stop offset=".55" stop-color="#0f172a"/><stop offset="1" stop-color="#05050c"/></radialGradient>
+<linearGradient id="t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".5" stop-color="#6366f1"/><stop offset="1" stop-color="#ec4899"/></linearGradient>
+<radialGradient id="g" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#6366f1" stop-opacity=".5"/><stop offset="1" stop-color="#6366f1" stop-opacity="0"/></radialGradient></defs>
+<rect width="1280" height="720" fill="url(#b)"/>
+<circle cx="640" cy="350" r="420" fill="url(#g)"/>
+<g transform="translate(330 120)">
+<rect x="0" y="0" width="620" height="380" rx="28" fill="#0b0b14" stroke="#334155" stroke-width="10"/>
+<rect x="24" y="24" width="572" height="332" rx="14" fill="url(#t)" opacity=".9"/>
+<g fill="#fff" opacity=".18"><rect x="24" y="80" width="572" height="4"/><rect x="24" y="160" width="572" height="4"/><rect x="24" y="240" width="572" height="4"/></g>
+<circle cx="310" cy="190" r="70" fill="#fff" fill-opacity=".92"/><path d="M290 155l60 35-60 35z" fill="#4f46e5"/>
+<rect x="250" y="380" width="120" height="50" fill="#1e293b"/><rect x="170" y="420" width="280" height="22" rx="11" fill="#334155"/></g>
+<g font-family="Outfit,Arial,sans-serif" font-weight="800" fill="#fff">
+<g transform="translate(120 560)"><rect width="150" height="60" rx="14" fill="#fff" fill-opacity=".08" stroke="#22d3ee" stroke-opacity=".5" stroke-width="2"/><text x="75" y="40" font-size="26" text-anchor="middle">EP 01</text></g>
+<g transform="translate(1010 560)"><rect width="150" height="60" rx="14" fill="#fff" fill-opacity=".08" stroke="#ec4899" stroke-opacity=".5" stroke-width="2"/><text x="75" y="40" font-size="26" text-anchor="middle">EP 02</text></g></g>
+</svg>

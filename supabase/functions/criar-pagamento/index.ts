@@ -1,0 +1,161 @@
+// Função de servidor: confere o pedido, calcula o preço (nunca confia no valor
+// que vem do navegador), reserva o horário e cria o pagamento no Mercado Pago.
+// Segredos usados (configure com `supabase secrets set`): MP_ACCESS_TOKEN, SITE_URL.
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const resposta = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+const PERIODOS = ['manha', 'tarde', 'noite'];
+const NOME_PERIODO: Record<string, string> = { manha: 'manhã', tarde: 'tarde', noite: 'noite' };
+
+function hojeSaoPaulo(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+const centavos = (v: number) => Math.round(v * 100) / 100;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return resposta({ erro: 'Use POST.' }, 405);
+
+  try {
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const chaveServidor = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
+    const chaveAnon = Deno.env.get('SUPABASE_ANON_KEY')!;
+    const tokenMP = Deno.env.get('MP_ACCESS_TOKEN');
+    const siteUrl = (Deno.env.get('SITE_URL') ?? '').replace(/\/+$/, '');
+    if (!tokenMP || !siteUrl) return resposta({ erro: 'O pagamento ainda não foi configurado pelo dono do site.' }, 500);
+
+    // Quem está pedindo?
+    const comoUsuario = createClient(url, chaveAnon, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    });
+    const { data: { user } } = await comoUsuario.auth.getUser();
+    if (!user) return resposta({ erro: 'Entre com sua conta para patrocinar.' }, 401);
+
+    const db = createClient(url, chaveServidor);
+    const pedido = await req.json().catch(() => ({}));
+    const { data: site } = await db.from('site').select('*').eq('id', 1).single();
+    const minutosReserva = Number(site?.minutos_reserva ?? 30);
+
+    let registro: Record<string, unknown>;
+    let descricao: string;
+
+    if (pedido.meta_id) {
+      // ----- Apoio a uma meta coletiva -----
+      const { data: meta } = await db.from('metas').select('*')
+        .eq('id', pedido.meta_id).eq('ativo', true).maybeSingle();
+      if (!meta) return resposta({ erro: 'Essa meta não está mais aberta.' }, 400);
+      const valor = centavos(Number(pedido.valor));
+      const minimo = Number(meta.valor_minimo ?? 1);
+      if (!Number.isFinite(valor) || valor < minimo) {
+        return resposta({ erro: `O valor mínimo é R$ ${minimo.toFixed(2).replace('.', ',')}.` }, 400);
+      }
+      if (valor > 5000) return resposta({ erro: 'Valor acima do limite.' }, 400);
+      registro = {
+        user_id: user.id, meta_id: meta.id, categoria_nome: 'Meta coletiva',
+        titulo: meta.titulo, capa_url: meta.imagem_url, valor,
+        mensagem: texto(pedido.mensagem, 300) || null,
+      };
+      descricao = `Meta: ${meta.titulo}`;
+    } else {
+      // ----- Patrocínio de um horário -----
+      const { data: cat } = await db.from('categorias').select('*')
+        .eq('id', pedido.categoria_id).eq('ativo', true).maybeSingle();
+      if (!cat) return resposta({ erro: 'Esse tipo de patrocínio não está disponível.' }, 400);
+      const opcoes = Array.isArray(cat.opcoes) ? cat.opcoes : [];
+      const opcao = opcoes[Number(pedido.opcao)];
+      if (!opcao) return resposta({ erro: 'Escolha uma opção de preço.' }, 400);
+      const quantidade = cat.usa_quantidade
+        ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1)
+        : 1;
+      const valor = centavos(Number(opcao.valor) * quantidade);
+      if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
+
+      const data = String(pedido.data ?? '');
+      const periodo = String(pedido.periodo ?? '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !PERIODOS.includes(periodo)) {
+        return resposta({ erro: 'Escolha um dia e um período.' }, 400);
+      }
+      if (data < hojeSaoPaulo()) return resposta({ erro: 'Esse dia já passou.' }, 400);
+
+      const { data: livre } = await db.from('disponibilidade').select('data')
+        .eq('data', data).eq('periodo', periodo).maybeSingle();
+      if (!livre) return resposta({ erro: 'Esse horário não está liberado.' }, 409);
+
+      // Cancela reservas antigas da própria pessoa neste horário e vê se alguém já pegou
+      await db.from('patrocinios').update({ status: 'cancelado' })
+        .eq('data', data).eq('periodo', periodo).eq('status', 'pendente').eq('user_id', user.id);
+      const limite = new Date(Date.now() - minutosReserva * 60_000).toISOString();
+      const { data: ocupado } = await db.from('patrocinios').select('id')
+        .eq('data', data).eq('periodo', periodo)
+        .or(`status.eq.pago,and(status.eq.pendente,criado_em.gt."${limite}")`)
+        .limit(1);
+      if (ocupado && ocupado.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+
+      const titulo = texto(pedido.titulo, 120);
+      if (cat.pede_titulo && !titulo) return resposta({ erro: 'Diga o que vamos assistir.' }, 400);
+
+      registro = {
+        user_id: user.id, categoria_id: cat.id, categoria_nome: cat.nome,
+        opcao_rotulo: String(opcao.rotulo ?? ''), quantidade, valor,
+        titulo: titulo || cat.nome, mensagem: texto(pedido.mensagem, 300) || null,
+        data, periodo,
+      };
+      const [a, m, d] = data.split('-');
+      descricao = `${cat.nome}: ${titulo || cat.nome} (${d}/${m}/${a}, ${NOME_PERIODO[periodo]})`;
+    }
+
+    const { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
+    if (erroInsert) return resposta({ erro: 'Não foi possível reservar: ' + erroInsert.message }, 500);
+
+    // ----- Mercado Pago: Checkout Pro (PIX e cartão) -----
+    const expira = new Date(Date.now() + minutosReserva * 60_000).toISOString();
+    const preferencia = {
+      items: [{
+        id: criado.id, title: descricao.slice(0, 250), quantity: 1,
+        unit_price: Number(registro.valor), currency_id: 'BRL',
+      }],
+      payer: { email: user.email },
+      external_reference: criado.id,
+      notification_url: `${url}/functions/v1/mp-webhook`,
+      back_urls: {
+        success: `${siteUrl}/?pagamento=sucesso`,
+        pending: `${siteUrl}/?pagamento=pendente`,
+        failure: `${siteUrl}/?pagamento=falha`,
+      },
+      auto_return: 'approved',
+      payment_methods: { excluded_payment_types: [{ id: 'ticket' }], installments: 1 },
+      statement_descriptor: 'PATROCINIO LIVE',
+      expires: true,
+      expiration_date_to: expira,
+    };
+    const r = await fetch('https://api.mercadopago.com/checkout/preferences', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokenMP}`,
+        'Content-Type': 'application/json',
+        'X-Idempotency-Key': criado.id,
+      },
+      body: JSON.stringify(preferencia),
+    });
+    const pref = await r.json().catch(() => ({}));
+    if (!r.ok || !pref.init_point) {
+      await db.from('patrocinios').update({ status: 'cancelado' }).eq('id', criado.id);
+      console.error('Mercado Pago recusou a preferência', r.status, pref);
+      return resposta({ erro: 'O Mercado Pago não aceitou o pedido agora. Tente de novo em instantes.' }, 502);
+    }
+    await db.from('patrocinios').update({ mp_preference_id: pref.id }).eq('id', criado.id);
+
+    return resposta({ id: criado.id, url: pref.init_point });
+  } catch (e) {
+    console.error(e);
+    return resposta({ erro: 'Erro inesperado. Tente de novo.' }, 500);
+  }
+});

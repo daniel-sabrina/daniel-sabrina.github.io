@@ -1,0 +1,289 @@
+// MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
+// Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js';
+
+const CHAVE = 'patrocinios-demo-v1';
+const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
+const novoId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now() + Math.random()));
+const copia = (x) => JSON.parse(JSON.stringify(x));
+
+/** Capa de exemplo (pôster com o título escrito). */
+function capaExemplo(titulo, matiz) {
+  const linhas = [];
+  let atual = '';
+  for (const p of titulo.split(' ')) {
+    if ((atual + ' ' + p).trim().length > 13) { if (atual) linhas.push(atual); atual = p; } else atual = (atual + ' ' + p).trim();
+  }
+  if (atual) linhas.push(atual);
+  const y0 = 330 - (linhas.length - 1) * 22;
+  const texto = linhas.slice(0, 4).map((l, i) =>
+    `<text x="24" y="${y0 + i * 44}" font-family="Outfit,Arial,sans-serif" font-size="38" font-weight="800" fill="#fff">${esc(l)}</text>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 450"><defs>
+<linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${matiz},70%,38%)"/><stop offset="1" stop-color="hsl(${(matiz + 50) % 360},80%,12%)"/></linearGradient>
+<radialGradient id="b" cx=".75" cy=".2" r=".7"><stop offset="0" stop-color="hsl(${(matiz + 20) % 360},100%,70%)" stop-opacity=".75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".75"/></linearGradient></defs>
+<rect width="300" height="450" fill="url(#a)"/><rect width="300" height="450" fill="url(#b)"/>
+<circle cx="230" cy="120" r="70" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="2"/>
+<circle cx="230" cy="120" r="110" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2"/>
+<rect width="300" height="450" fill="url(#c)"/>${texto}
+<rect x="24" y="400" width="60" height="4" rx="2" fill="#fff" opacity=".7"/></svg>`;
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+}
+
+function semente() {
+  const hojeD = new Date();
+  const seg = inicioSemana(hojeD);
+  const d = (n) => ymd(somaDias(seg, n));
+  const agora = Date.now();
+  const iniMes = new Date(hojeD.getFullYear(), hojeD.getMonth(), 1);
+
+  const pessoas = [
+    ['u1', 'Lucas Martins'], ['u2', 'Bia Souza'], ['u3', 'Rafa Gamer'],
+    ['u4', 'Ju Andrade'], ['u5', 'Pedro Henrique'], ['u6', 'Carol Teixeira'],
+  ].map(([id, nome]) => ({ id, nome, foto_url: avatarPadrao(nome), confirmado: true }));
+
+  const categorias = [
+    { nome: 'Filmes', descricao: 'O preço depende da duração do filme.', imagem_url: 'img/categorias/filme.svg',
+      opcoes: [{ rotulo: 'Até 2h', valor: 30 }, { rotulo: 'De 2h a 2h30', valor: 35 }, { rotulo: 'De 2h30 a 3h', valor: 40 }, { rotulo: '3h ou mais', valor: 45 }],
+      usa_quantidade: false, rotulo_quantidade: 'filmes', max_quantidade: 1, dica_titulo: 'Nome do filme' },
+    { nome: 'Séries', descricao: 'Preço por episódio. Escolha quantos episódios quer patrocinar.', imagem_url: 'img/categorias/serie.svg',
+      opcoes: [{ rotulo: 'Episódio de até 45 min', valor: 15 }, { rotulo: 'Episódio acima de 45 min', valor: 20 }],
+      usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 6, dica_titulo: 'Nome da série e temporada' },
+    { nome: 'Animes', descricao: 'R$ 5 por episódio de 25 min. Episódio duplo conta como 2, triplo como 3.', imagem_url: 'img/categorias/anime.svg',
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5 }],
+      usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do anime e a partir de qual episódio' },
+    { nome: 'Desenhos', descricao: 'Preço por episódio de desenho.', imagem_url: 'img/categorias/desenho.svg',
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5 }],
+      usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do desenho' },
+    { nome: 'Memes', descricao: 'Um bloco de vídeos e memes escolhidos por você.', imagem_url: 'img/categorias/memes.svg',
+      opcoes: [{ rotulo: 'Bloco de 30 min', valor: 10 }],
+      usa_quantidade: false, rotulo_quantidade: 'blocos', max_quantidade: 1, dica_titulo: 'Tema ou link da playlist' },
+  ].map((c, i) => ({ id: 'c' + (i + 1), pede_titulo: true, ativo: true, ordem: i + 1, ...c }));
+  const cat = Object.fromEntries(categorias.map((c) => [c.nome, c]));
+
+  const metas = [{
+    id: 'm1', titulo: 'Dragon Ball (clássico)', descricao: 'Total: 153 episódios. Quando a meta fechar, a gente assiste tudo ao vivo!',
+    imagem_url: 'img/meta.svg', valor_meta: 700, valor_minimo: 1, ativo: true, ordem: 1, criado_em: new Date().toISOString(),
+  }, {
+    id: 'm2', titulo: 'Maratona de terror de Halloween', descricao: '5 filmes de terror numa noite só, escolhidos pela galera.',
+    imagem_url: 'img/categorias/filme.svg', valor_meta: 200, valor_minimo: 5, ativo: true, ordem: 2, criado_em: new Date().toISOString(),
+  }];
+
+  // Disponibilidade: do início do mês até ~75 dias à frente
+  const disponibilidade = [];
+  for (let x = new Date(iniMes); x <= somaDias(hojeD, 75); x = somaDias(x, 1)) {
+    const dow = x.getDay(); // 0 = domingo
+    const dia = ymd(x);
+    if (dow === 3 && x > somaDias(seg, 6)) continue; // quartas de folga (fora desta semana)
+    if (x.getDate() % 11 === 0) continue;             // alguns dias bloqueados
+    disponibilidade.push({ data: dia, periodo: 'noite' });
+    if (dow === 0 || dow === 6 || dow === 3) disponibilidade.push({ data: dia, periodo: 'tarde' });
+    if (dow === 6) disponibilidade.push({ data: dia, periodo: 'manha' });
+  }
+
+  const pago = (dias) => new Date(agora - dias * 86400000).toISOString();
+  const P = (user_id, c, opc, qtd, titulo, data, periodo, matiz, quando = 1) => {
+    const o = c.opcoes[opc];
+    return { id: novoId(), user_id, categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd,
+      valor: o.valor * qtd, titulo, capa_url: capaExemplo(titulo, matiz), mensagem: null, data, periodo,
+      status: 'pago', criado_em: pago(quando), pago_em: pago(quando) };
+  };
+  const patrocinios = [
+    P('u1', cat.Filmes, 0, 1, 'Interestelar', d(0), 'noite', 220),
+    P('u2', cat.Animes, 0, 4, 'Frieren ep. 5 a 8', d(1), 'noite', 280),
+    P('u3', cat['Séries'], 0, 2, 'The Office T3 ep. 1 e 2', d(2), 'tarde', 30),
+    P('u4', cat.Desenhos, 0, 3, 'Hora de Aventura', d(3), 'noite', 160),
+    P('u5', cat.Filmes, 2, 1, 'Duna: Parte Dois', d(4), 'noite', 35),
+    P('u6', cat.Memes, 0, 1, 'Memes de gatos', d(5), 'tarde', 320),
+    P('u1', cat.Filmes, 1, 1, 'O Senhor dos Anéis', d(5), 'noite', 120),
+    P('u2', cat['Séries'], 1, 3, 'Breaking Bad T1', d(9), 'noite', 90),
+  ];
+  // Patrocínios mais antigos deste mês (contam para o pódio)
+  const antigos = [['u1', 45], ['u3', 40], ['u2', 15], ['u5', 30], ['u1', 30], ['u6', 10]];
+  antigos.forEach(([u, v], i) => {
+    const quando = Math.min(hojeD.getDate() - 1, i + 2);
+    if (quando < 1) return;
+    patrocinios.push({ id: novoId(), user_id: u, categoria_id: 'c1', categoria_nome: 'Filmes', opcao_rotulo: '', quantidade: 1,
+      valor: v, titulo: 'Sessão anterior', capa_url: null, mensagem: null, data: ymd(somaDias(hojeD, -quando)), periodo: i % 2 ? 'tarde' : 'noite',
+      status: 'pago', criado_em: pago(quando), pago_em: pago(quando) });
+  });
+  [['u2', 50], ['u4', 20], ['u1', 100], ['u6', 30], ['u3', 36]].forEach(([u, v], i) => {
+    patrocinios.push({ id: novoId(), user_id: u, meta_id: 'm1', categoria_nome: 'Meta coletiva', valor: v, quantidade: 1,
+      titulo: 'Dragon Ball (clássico)', status: 'pago', criado_em: pago(i + 1), pago_em: pago(i + 1) });
+  });
+  patrocinios.push({ id: novoId(), user_id: 'u5', meta_id: 'm2', categoria_nome: 'Meta coletiva', valor: 60, quantidade: 1,
+    titulo: 'Maratona de terror', status: 'pago', criado_em: pago(3), pago_em: pago(3) });
+  // Um horário reservado (aguardando pagamento)
+  patrocinios.push({ id: novoId(), user_id: 'u4', categoria_id: 'c3', categoria_nome: 'Animes', valor: 10, quantidade: 2,
+    titulo: 'Reservado', data: d(6), periodo: 'noite', status: 'pendente', criado_em: new Date(agora + 20 * 3600000).toISOString() });
+
+  return {
+    site: { id: 1, nome: 'Daniel e Sabrina', descricao: 'Filmes, séries, animes e desenhos ao vivo, escolhidos por vocês.',
+      avatar_url: null, twitch_url: 'https://www.twitch.tv/', mostrar_valores_podio: false, minutos_reserva: 30 },
+    perfis: pessoas, categorias, metas, disponibilidade, patrocinios,
+    usuario: null,
+  };
+}
+
+export function criar() {
+  let bd;
+  try { bd = JSON.parse(localStorage.getItem(CHAVE)); } catch { bd = null; }
+  if (!bd) bd = semente();
+  const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(bd));
+  salvar();
+  const ouvintes = [];
+  const avisar = () => ouvintes.forEach((cb) => cb(bd.usuario));
+  const perfilDe = (id) => bd.perfis.find((p) => p.id === id);
+  const ativo = (p) => p.status === 'pago' ||
+    (p.status === 'pendente' && new Date(p.criado_em) > new Date(Date.now() - bd.site.minutos_reserva * 60000));
+
+  const api = {
+    demo: true,
+    reiniciarDemo() { localStorage.removeItem(CHAVE); location.reload(); },
+
+    async site() { await espera(); return copia(bd.site); },
+    async categorias({ todas = false } = {}) {
+      await espera();
+      return copia(bd.categorias.filter((c) => todas || c.ativo).sort((a, b) => a.ordem - b.ordem));
+    },
+    async metas({ todas = false } = {}) {
+      await espera();
+      return copia(bd.metas.filter((m) => todas || m.ativo).sort((a, b) => a.ordem - b.ordem).map((m) => {
+        const pagos = bd.patrocinios.filter((p) => p.meta_id === m.id && p.status === 'pago');
+        return { ...m, arrecadado: pagos.reduce((s, p) => s + p.valor, 0), apoiadores: new Set(pagos.map((p) => p.user_id || p.nome_livre)).size };
+      }));
+    },
+    async agenda(de, ate) {
+      await espera();
+      return copia(bd.patrocinios.filter((p) => p.data && p.data >= de && p.data <= ate && ativo(p)).map((p) => {
+        const pf = perfilDe(p.user_id);
+        const c = bd.categorias.find((x) => x.id === p.categoria_id);
+        const pg = p.status === 'pago';
+        return { id: p.id, data: p.data, periodo: p.periodo, titulo: p.titulo, capa_url: p.capa_url, quantidade: p.quantidade,
+          opcao_rotulo: p.opcao_rotulo, categoria_nome: p.categoria_nome, categoria_imagem: c?.imagem_url, status: p.status,
+          patrocinador_nome: pg ? (pf?.nome ?? p.nome_livre) : null, patrocinador_foto: pg ? (pf?.foto_url ?? p.foto_livre) : null };
+      }).sort((a, b) => a.data.localeCompare(b.data)));
+    },
+    async disponibilidade(de, ate) {
+      await espera(60);
+      return copia(bd.disponibilidade.filter((x) => x.data >= de && x.data <= ate));
+    },
+    async podio(mes = null) {
+      await espera();
+      const ref = mes ? new Date(mes + 'T12:00') : new Date();
+      const soma = new Map();
+      for (const p of bd.patrocinios) {
+        if (p.status !== 'pago') continue;
+        const q = new Date(p.pago_em || p.criado_em);
+        if (q.getFullYear() !== ref.getFullYear() || q.getMonth() !== ref.getMonth()) continue;
+        const chave = p.user_id || 'livre:' + (p.nome_livre || '').toLowerCase();
+        const pf = perfilDe(p.user_id);
+        const atual = soma.get(chave) || { nome: pf?.nome ?? p.nome_livre, foto_url: pf?.foto_url ?? p.foto_livre, total: 0 };
+        atual.total += Number(p.valor);
+        soma.set(chave, atual);
+      }
+      return [...soma.values()].sort((a, b) => b.total - a.total).slice(0, 3)
+        .map((x, i) => ({ ...x, posicao: i + 1, total: bd.site.mostrar_valores_podio ? x.total : null }));
+    },
+
+    async usuario() { return bd.usuario; },
+    aoMudarLogin(cb) { ouvintes.push(cb); },
+    async entrar() {
+      await espera(400);
+      bd.usuario = { id: 'voce', email: 'voce@exemplo.com' };
+      if (!perfilDe('voce')) bd.perfis.push({ id: 'voce', nome: 'Visitante de Teste', foto_url: null, confirmado: false });
+      salvar(); avisar();
+    },
+    async sair() { bd.usuario = null; salvar(); avisar(); },
+    async perfil() { return bd.usuario ? copia(perfilDe(bd.usuario.id)) : null; },
+    async salvarPerfil({ nome, foto }) {
+      await espera(300);
+      const pf = perfilDe(bd.usuario.id);
+      pf.nome = nome.trim().slice(0, 40);
+      pf.confirmado = true;
+      if (foto) pf.foto_url = await blobParaDataUrl(foto);
+      salvar();
+      return copia(pf);
+    },
+    async souDono() { return !!bd.usuario; },
+    async meusPatrocinios() {
+      return copia(bd.patrocinios.filter((p) => p.user_id === bd.usuario?.id && p.status !== 'cancelado')
+        .sort((a, b) => b.criado_em.localeCompare(a.criado_em)));
+    },
+
+    async pagar(pedido) {
+      await espera(500);
+      if (!bd.usuario) throw new Error('Entre com sua conta para patrocinar.');
+      let reg;
+      if (pedido.meta_id) {
+        const m = bd.metas.find((x) => x.id === pedido.meta_id);
+        const valor = Math.round(Number(pedido.valor) * 100) / 100;
+        if (!(valor >= m.valor_minimo)) throw new Error(`O valor mínimo é R$ ${m.valor_minimo}.`);
+        reg = { meta_id: m.id, categoria_nome: 'Meta coletiva', titulo: m.titulo, capa_url: m.imagem_url, valor, quantidade: 1 };
+      } else {
+        const c = bd.categorias.find((x) => x.id === pedido.categoria_id);
+        const o = c.opcoes[pedido.opcao];
+        const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
+        if (!bd.disponibilidade.some((x) => x.data === pedido.data && x.periodo === pedido.periodo)) throw new Error('Esse horário não está liberado.');
+        if (bd.patrocinios.some((p) => p.data === pedido.data && p.periodo === pedido.periodo && ativo(p) && p.user_id !== bd.usuario.id)) {
+          throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
+        }
+        bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente') p.status = 'cancelado'; });
+        const titulo = (pedido.titulo || c.nome).slice(0, 120);
+        reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: o.valor * qtd,
+          titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo };
+      }
+      const p = { id: novoId(), user_id: bd.usuario.id, mensagem: pedido.mensagem || null, status: 'pendente', criado_em: new Date().toISOString(), ...reg };
+      bd.patrocinios.push(p);
+      salvar();
+      return { id: p.id, demo: true, valor: p.valor, descricao: p.titulo };
+    },
+    async confirmarDemo(id) {
+      await espera(700);
+      const p = bd.patrocinios.find((x) => x.id === id);
+      p.status = 'pago'; p.pago_em = new Date().toISOString(); p.metodo = 'pix';
+      salvar();
+    },
+
+    async salvarSite(campos) { Object.assign(bd.site, campos); salvar(); return copia(bd.site); },
+    async salvarCategoria(c) {
+      if (c.id) Object.assign(bd.categorias.find((x) => x.id === c.id), c);
+      else { c = { ...c, id: novoId() }; bd.categorias.push(c); }
+      salvar(); return copia(c);
+    },
+    async excluirCategoria(id) { bd.categorias = bd.categorias.filter((x) => x.id !== id); salvar(); },
+    async salvarMeta(m) {
+      const { arrecadado, apoiadores, ...campos } = m;
+      if (campos.id) Object.assign(bd.metas.find((x) => x.id === campos.id), campos);
+      else bd.metas.push({ ...campos, id: novoId(), criado_em: new Date().toISOString() });
+      salvar();
+    },
+    async excluirMeta(id) { bd.metas = bd.metas.filter((x) => x.id !== id); salvar(); },
+    async definirDisponibilidade(lista, liberar) {
+      for (const it of lista) {
+        const i = bd.disponibilidade.findIndex((x) => x.data === it.data && x.periodo === it.periodo);
+        if (liberar && i < 0) bd.disponibilidade.push({ data: it.data, periodo: it.periodo });
+        if (!liberar && i >= 0) bd.disponibilidade.splice(i, 1);
+      }
+      salvar();
+    },
+    async patrocinios({ status = null } = {}) {
+      await espera();
+      return copia(bd.patrocinios.filter((p) => !status || p.status === status)
+        .sort((a, b) => b.criado_em.localeCompare(a.criado_em))
+        .map((p) => ({ ...p, perfil: perfilDe(p.user_id) ? { nome: perfilDe(p.user_id).nome, foto_url: perfilDe(p.user_id).foto_url } : null })));
+    },
+    async salvarPatrocinio(p) {
+      const { perfil, ...campos } = p;
+      if (campos.status === 'pago' && campos.data && bd.patrocinios.some((x) => x.id !== campos.id && x.status === 'pago' && x.data === campos.data && x.periodo === campos.periodo)) {
+        throw new Error('Já existe um patrocínio pago nesse dia e período.');
+      }
+      if (campos.id) Object.assign(bd.patrocinios.find((x) => x.id === campos.id), campos);
+      else bd.patrocinios.push({ ...campos, id: novoId(), criado_em: new Date().toISOString() });
+      salvar();
+    },
+    async excluirPatrocinio(id) { bd.patrocinios = bd.patrocinios.filter((x) => x.id !== id); salvar(); },
+    async enviarImagem(blob) { return blobParaDataUrl(blob); },
+  };
+  return api;
+}

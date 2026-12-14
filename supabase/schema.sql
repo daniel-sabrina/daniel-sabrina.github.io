@@ -1,0 +1,273 @@
+-- =====================================================================
+--  Site de patrocínios — estrutura do banco (Supabase / Postgres)
+--  Cole este arquivo inteiro em: Supabase → SQL Editor → New query → Run
+--  Pode rodar de novo sem medo: ele só cria o que ainda não existe.
+-- =====================================================================
+
+-- ---------- Configurações gerais do site (uma linha só) ----------
+create table if not exists public.site (
+  id int primary key default 1 check (id = 1),
+  nome text not null default 'Daniel e Sabrina',
+  descricao text default 'Filmes, séries, animes e desenhos ao vivo, escolhidos por vocês.',
+  avatar_url text,
+  twitch_url text,
+  mostrar_valores_podio boolean not null default false,
+  minutos_reserva int not null default 30
+);
+insert into public.site (id) values (1) on conflict do nothing;
+
+-- ---------- Donos do site (quem acessa o painel) ----------
+create table if not exists public.admins (
+  user_id uuid primary key references auth.users on delete cascade
+);
+
+create or replace function public.sou_dono() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
+-- ---------- Perfis (nome e foto de quem patrocina) ----------
+create table if not exists public.perfis (
+  id uuid primary key references auth.users on delete cascade,
+  nome text not null default '',
+  foto_url text,
+  confirmado boolean not null default false,
+  criado_em timestamptz not null default now()
+);
+
+create or replace function public.criar_perfil() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.perfis (id, nome, foto_url)
+  values (
+    new.id,
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', split_part(new.email, '@', 1)),
+    coalesce(new.raw_user_meta_data->>'avatar_url', new.raw_user_meta_data->>'picture')
+  )
+  on conflict (id) do nothing;
+  return new;
+end $$;
+
+drop trigger if exists ao_criar_usuario on auth.users;
+create trigger ao_criar_usuario after insert on auth.users
+  for each row execute function public.criar_perfil();
+
+-- ---------- Tipos de patrocínio (Filme, Série, Anime...) ----------
+-- opcoes: lista de preços, ex.: [{"rotulo":"Até 2h","valor":30},{"rotulo":"De 2h a 2h30","valor":35}]
+create table if not exists public.categorias (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  descricao text,
+  imagem_url text,
+  opcoes jsonb not null default '[]',
+  usa_quantidade boolean not null default false,
+  rotulo_quantidade text not null default 'episódios',
+  max_quantidade int not null default 10,
+  pede_titulo boolean not null default true,
+  dica_titulo text,
+  ativo boolean not null default true,
+  ordem int not null default 0
+);
+
+-- ---------- Metas coletivas (temporada ou série inteira) ----------
+create table if not exists public.metas (
+  id uuid primary key default gen_random_uuid(),
+  titulo text not null,
+  descricao text,
+  imagem_url text,
+  valor_meta numeric(10,2) not null check (valor_meta > 0),
+  valor_minimo numeric(10,2) not null default 1,
+  ativo boolean not null default true,
+  ordem int not null default 0,
+  criado_em timestamptz not null default now()
+);
+
+-- ---------- Dias e períodos liberados pelo dono ----------
+create table if not exists public.disponibilidade (
+  data date not null,
+  periodo text not null check (periodo in ('manha', 'tarde', 'noite')),
+  primary key (data, periodo)
+);
+
+-- ---------- Patrocínios ----------
+create table if not exists public.patrocinios (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references auth.users on delete set null,
+  nome_livre text,             -- para patrocínios lançados à mão no painel
+  foto_livre text,
+  categoria_id uuid references public.categorias on delete set null,
+  meta_id uuid references public.metas on delete set null,
+  categoria_nome text,
+  opcao_rotulo text,
+  quantidade int not null default 1,
+  valor numeric(10,2) not null check (valor >= 0),
+  titulo text,
+  capa_url text,
+  mensagem text,
+  data date,
+  periodo text check (periodo in ('manha', 'tarde', 'noite')),
+  status text not null default 'pendente'
+    check (status in ('pendente', 'pago', 'cancelado', 'conflito')),
+  mp_preference_id text,
+  mp_payment_id text,
+  metodo text,
+  criado_em timestamptz not null default now(),
+  pago_em timestamptz
+);
+
+-- Um horário só pode ter um patrocínio pago
+create unique index if not exists patrocinios_horario_pago
+  on public.patrocinios (data, periodo) where status = 'pago' and data is not null;
+create index if not exists patrocinios_data on public.patrocinios (data);
+create index if not exists patrocinios_meta on public.patrocinios (meta_id);
+
+-- ---------- Visões públicas (só o que pode aparecer no site) ----------
+create or replace view public.agenda_publica as
+select
+  p.id, p.data, p.periodo, p.titulo, p.capa_url, p.quantidade, p.opcao_rotulo,
+  p.categoria_nome, c.imagem_url as categoria_imagem, p.status,
+  case when p.status = 'pago' then coalesce(pf.nome, p.nome_livre) end as patrocinador_nome,
+  case when p.status = 'pago' then coalesce(pf.foto_url, p.foto_livre) end as patrocinador_foto
+from public.patrocinios p
+left join public.perfis pf on pf.id = p.user_id
+left join public.categorias c on c.id = p.categoria_id
+where p.data is not null
+  and (p.status = 'pago'
+       or (p.status = 'pendente'
+           and p.criado_em > now() - make_interval(mins => (select minutos_reserva from public.site where id = 1))));
+
+create or replace view public.metas_publicas as
+select
+  m.*,
+  coalesce((select sum(p.valor) from public.patrocinios p where p.meta_id = m.id and p.status = 'pago'), 0) as arrecadado,
+  (select count(distinct coalesce(p.user_id::text, lower(p.nome_livre)))
+     from public.patrocinios p where p.meta_id = m.id and p.status = 'pago') as apoiadores
+from public.metas m;
+
+-- ---------- Pódio do mês ----------
+create or replace function public.podio(p_mes date default null)
+returns table (posicao int, nome text, foto_url text, total numeric)
+language sql stable security definer set search_path = public as $$
+  with base as (
+    select
+      coalesce(p.user_id::text, 'livre:' || lower(trim(p.nome_livre))) as chave,
+      coalesce(pf.nome, p.nome_livre) as nome,
+      coalesce(pf.foto_url, p.foto_livre) as foto_url,
+      p.valor
+    from public.patrocinios p
+    left join public.perfis pf on pf.id = p.user_id
+    where p.status = 'pago'
+      and date_trunc('month', (coalesce(p.pago_em, p.criado_em) at time zone 'America/Sao_Paulo'))::date
+        = date_trunc('month', coalesce(p_mes, (now() at time zone 'America/Sao_Paulo')::date)::timestamp)::date
+  )
+  select
+    (row_number() over (order by sum(valor) desc, max(nome)))::int,
+    max(nome),
+    max(foto_url),
+    case when (select mostrar_valores_podio from public.site where id = 1) then sum(valor) end
+  from base
+  group by chave
+  order by sum(valor) desc, max(nome)
+  limit 3;
+$$;
+
+-- ---------- Regras de acesso (RLS) ----------
+alter table public.site enable row level security;
+alter table public.admins enable row level security;
+alter table public.perfis enable row level security;
+alter table public.categorias enable row level security;
+alter table public.metas enable row level security;
+alter table public.disponibilidade enable row level security;
+alter table public.patrocinios enable row level security;
+
+drop policy if exists "site: todos leem" on public.site;
+create policy "site: todos leem" on public.site for select using (true);
+drop policy if exists "site: dono edita" on public.site;
+create policy "site: dono edita" on public.site for update using (public.sou_dono());
+
+drop policy if exists "perfis: todos leem" on public.perfis;
+create policy "perfis: todos leem" on public.perfis for select using (true);
+drop policy if exists "perfis: dono do perfil edita" on public.perfis;
+create policy "perfis: dono do perfil edita" on public.perfis for update
+  using (id = auth.uid()) with check (id = auth.uid());
+
+drop policy if exists "categorias: todos leem" on public.categorias;
+create policy "categorias: todos leem" on public.categorias for select using (true);
+drop policy if exists "categorias: dono edita" on public.categorias;
+create policy "categorias: dono edita" on public.categorias for all
+  using (public.sou_dono()) with check (public.sou_dono());
+
+drop policy if exists "metas: todos leem" on public.metas;
+create policy "metas: todos leem" on public.metas for select using (true);
+drop policy if exists "metas: dono edita" on public.metas;
+create policy "metas: dono edita" on public.metas for all
+  using (public.sou_dono()) with check (public.sou_dono());
+
+drop policy if exists "disponibilidade: todos leem" on public.disponibilidade;
+create policy "disponibilidade: todos leem" on public.disponibilidade for select using (true);
+drop policy if exists "disponibilidade: dono edita" on public.disponibilidade;
+create policy "disponibilidade: dono edita" on public.disponibilidade for all
+  using (public.sou_dono()) with check (public.sou_dono());
+
+-- Patrocínios: cada um vê os seus; o dono vê e edita todos.
+-- Quem cria o patrocínio é a função "criar-pagamento", com a chave de servidor.
+drop policy if exists "patrocinios: ver os meus" on public.patrocinios;
+create policy "patrocinios: ver os meus" on public.patrocinios for select
+  using (user_id = auth.uid() or public.sou_dono());
+drop policy if exists "patrocinios: dono edita" on public.patrocinios;
+create policy "patrocinios: dono edita" on public.patrocinios for all
+  using (public.sou_dono()) with check (public.sou_dono());
+
+grant select on public.agenda_publica, public.metas_publicas to anon, authenticated;
+grant execute on function public.podio(date), public.sou_dono() to anon, authenticated;
+
+-- ---------- Armazenamento de imagens ----------
+insert into storage.buckets (id, name, public) values ('imagens', 'imagens', true)
+  on conflict (id) do nothing;
+insert into storage.buckets (id, name, public) values ('avatares', 'avatares', true)
+  on conflict (id) do nothing;
+
+drop policy if exists "imagens: dono envia" on storage.objects;
+create policy "imagens: dono envia" on storage.objects for insert to authenticated
+  with check (bucket_id = 'imagens' and public.sou_dono());
+drop policy if exists "imagens: dono troca" on storage.objects;
+create policy "imagens: dono troca" on storage.objects for update to authenticated
+  using (bucket_id = 'imagens' and public.sou_dono());
+drop policy if exists "imagens: dono apaga" on storage.objects;
+create policy "imagens: dono apaga" on storage.objects for delete to authenticated
+  using (bucket_id = 'imagens' and public.sou_dono());
+
+drop policy if exists "avatares: envia a própria" on storage.objects;
+create policy "avatares: envia a própria" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "avatares: troca a própria" on storage.objects;
+create policy "avatares: troca a própria" on storage.objects for update to authenticated
+  using (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text);
+drop policy if exists "avatares: apaga a própria" on storage.objects;
+create policy "avatares: apaga a própria" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatares' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Dados iniciais (só entram se as tabelas estiverem vazias) ----------
+insert into public.categorias (nome, descricao, imagem_url, opcoes, usa_quantidade, rotulo_quantidade, max_quantidade, dica_titulo, ordem)
+select * from (values
+  ('Filmes', 'O preço depende da duração do filme.', 'img/categorias/filme.svg',
+   '[{"rotulo":"Até 2h","valor":30},{"rotulo":"De 2h a 2h30","valor":35},{"rotulo":"De 2h30 a 3h","valor":40},{"rotulo":"3h ou mais","valor":45}]'::jsonb,
+   false, 'filmes', 1, 'Nome do filme', 1),
+  ('Séries', 'Preço por episódio. Escolha quantos episódios quer patrocinar.', 'img/categorias/serie.svg',
+   '[{"rotulo":"Episódio de até 45 min","valor":15},{"rotulo":"Episódio acima de 45 min","valor":20}]'::jsonb,
+   true, 'episódios', 6, 'Nome da série e temporada', 2),
+  ('Animes', 'R$ 5 por episódio de 25 min. Episódio duplo conta como 2, triplo como 3.', 'img/categorias/anime.svg',
+   '[{"rotulo":"Episódio de até 25 min","valor":5}]'::jsonb,
+   true, 'episódios', 12, 'Nome do anime e a partir de qual episódio', 3),
+  ('Desenhos', 'Preço por episódio de desenho.', 'img/categorias/desenho.svg',
+   '[{"rotulo":"Episódio de até 25 min","valor":5}]'::jsonb,
+   true, 'episódios', 12, 'Nome do desenho', 4),
+  ('Memes', 'Um bloco de vídeos e memes escolhidos por você.', 'img/categorias/memes.svg',
+   '[{"rotulo":"Bloco de 30 min","valor":10}]'::jsonb,
+   false, 'blocos', 1, 'Tema ou link da playlist', 5)
+) v
+where not exists (select 1 from public.categorias);
+
+insert into public.metas (titulo, descricao, imagem_url, valor_meta, ordem)
+select 'Dragon Ball (clássico)', 'Total: 153 episódios. Quando a meta fechar, a gente assiste tudo ao vivo!', 'img/meta.svg', 700, 1
+where not exists (select 1 from public.metas);
