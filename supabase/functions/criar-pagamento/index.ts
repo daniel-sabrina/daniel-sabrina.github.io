@@ -20,6 +20,24 @@ function hojeSaoPaulo(): string {
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const centavos = (v: number) => Math.round(v * 100) / 100;
 
+// Duração (minutos) do filme ou do episódio no TMDB; null se não der para saber
+async function duracaoCatalogo(c: any): Promise<number | null> {
+  try {
+    const chave = Deno.env.get('TMDB_KEY');
+    const id = parseInt(String(c?.id), 10);
+    if (!chave || !(id > 0)) return null;
+    const tv = c?.midia === 'tv';
+    const longa = chave.length > 40;
+    const u = new URL(`https://api.themoviedb.org/3/${tv ? 'tv' : 'movie'}/${id}`);
+    if (!longa) u.searchParams.set('api_key', chave);
+    const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const m = Number(tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime);
+    return m > 0 ? m : null;
+  } catch { return null; }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return resposta({ erro: 'Use POST.' }, 405);
@@ -77,6 +95,16 @@ Deno.serve(async (req) => {
         : 1;
       const valor = centavos(Number(opcao.valor) * quantidade);
       if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
+
+      // Título do catálogo: a faixa de preço não pode ser menor que a duração real
+      if (pedido.catalogo && opcoes.filter((o: any) => Number(o.minutos) > 0).length > 1) {
+        const min = await duracaoCatalogo(pedido.catalogo);
+        const faixas = opcoes.map((o: any) => Number(o.minutos) || 0).filter((m: number) => m > 0).sort((x: number, y: number) => x - y);
+        const exigida = min ? (faixas.find((m: number) => min <= m) ?? faixas[faixas.length - 1]) : 0;
+        if (exigida && Number(opcao.minutos) > 0 && Number(opcao.minutos) < exigida) {
+          return resposta({ erro: 'Esse título é mais longo que a faixa escolhida. Escolha a faixa da duração dele.' }, 400);
+        }
+      }
 
       const data = String(pedido.data ?? '');
       const periodo = String(pedido.periodo ?? '');

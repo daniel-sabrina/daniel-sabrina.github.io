@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnpvcqe';
+import { api, modoDemo } from './api.js?v=mxnq01jg';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps,
-} from './util.js?v=mxnpvcqe';
+} from './util.js?v=mxnq01jg';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -720,15 +720,28 @@ function totalAtual() {
 
 const textoDuracao = (min, cabe) => `⏱ <b>${textoHoras(min)}</b>${est.categoria.usa_quantidade ? ' por ep.' : ''} ${cabe ? '· pelo catálogo' : `· não cabe${limAtual().minutos ? ` (limite ${textoHoras(limAtual().minutos)})` : ''}`}`;
 
+// Faixa que o título exige pela duração: as mais baratas que ela ficam travadas.
+function faixaMinima(c, min) {
+  const ops = c.opcoes.map((o, i) => ({ i, m: Number(o.minutos) || 0 })).filter((o) => o.m > 0).sort((a, b) => a.m - b.m);
+  if (!ops.length || !min) return null;
+  return ops.find((o) => min <= o.m) || ops[ops.length - 1];
+}
+const abaixoDaFaixa = (c, o, min) => { const fx = faixaMinima(c, min); return !!fx && Number(o.minutos) > 0 && Number(o.minutos) < fx.m; };
+
 // O catálogo diz quanto dura (filme ou episódio): já escolhe a faixa de preço certa.
 function ajustarDuracao(min) {
   est.form.duracao = min;
-  const ops = est.categoria.opcoes.map((o, i) => ({ i, m: Number(o.minutos) || 0 })).filter((o) => o.m > 0).sort((a, b) => a.m - b.m);
-  if (!ops.length) return;
-  const alvo = (ops.find((o) => min <= o.m) || ops[ops.length - 1]).i;
+  const fx = faixaMinima(est.categoria, min);
+  if (!fx) return;
+  const alvo = fx.i;
+  document.querySelectorAll('#f-patro [data-op]').forEach((b) => {
+    const baixa = abaixoDaFaixa(est.categoria, est.categoria.opcoes[b.dataset.op], min);
+    b.classList.toggle('abaixo', baixa);
+    if (baixa) { b.disabled = true; b.title = `Este título tem ${textoHoras(min)}: use a faixa de ${est.categoria.opcoes[alvo].rotulo}`; }
+  });
   const btn = document.querySelector(`#f-patro [data-op="${alvo}"]`);
   const aviso = $('#f-dur');
-  const cabe = btn && !btn.disabled;
+  const cabe = btn && !btn.disabled && !btn.classList.contains('abaixo');
   if (cabe) btn.click();
   if (aviso) { aviso.innerHTML = textoDuracao(min, cabe); aviso.hidden = false; aviso.classList.toggle('ruim', !cabe); }
   $('#f-lim')?.toggleAttribute('hidden', true);
@@ -756,6 +769,7 @@ function ligarBuscaCatalogo() {
     trocarCapa(r.capa);
     fechar();
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
+    est.form.catalogo = r.id ? { id: r.id, midia: r.midia } : null;
     est.form.duracao = null;
     if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
       const titulo = r.titulo;
@@ -776,7 +790,11 @@ function ligarBuscaCatalogo() {
   };
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
-    est.form.capa = ''; est.form.duracao = null;
+    est.form.capa = ''; est.form.duracao = null; est.form.catalogo = null;
+    document.querySelectorAll('#f-patro [data-op].abaixo').forEach((b) => {
+      b.classList.remove('abaixo'); b.title = est.categoria.opcoes[b.dataset.op].rotulo;
+      b.disabled = maxQtdPermitida(est.categoria, est.categoria.opcoes[b.dataset.op], limAtual()) < 1;
+    });
     const dur = $('#f-dur'); if (dur) dur.hidden = true;
     $('#f-lim')?.removeAttribute('hidden');
     const env = $('#f-patro .fp-enviar'); if (env && !env.dataset.nenhuma) env.disabled = false;
@@ -849,12 +867,13 @@ function htmlFormulario() {
   const f = est.form;
   const lim = limAtual();
   const cabe = c.opcoes.map((o) => maxQtdPermitida(c, o, lim) >= 1);
+  const baixa = c.opcoes.map((o) => abaixoDaFaixa(c, o, f.duracao));
   if (!cabe[f.opcao]) f.opcao = Math.max(cabe.indexOf(true), 0);
   const nenhuma = !cabe.includes(true);
   f.quantidade = Math.max(1, Math.min(f.quantidade, maxAtual() || 1));
   const opcoes = c.opcoes.length > 1
     ? `<div class="fp-valor"><div class="fp-valor-cab"><span class="rotulo">Duração</span><span class="dica-dur" id="f-dur" ${f.duracao ? '' : 'hidden'}>${f.duracao ? textoDuracao(f.duracao, true) : ''}</span></div><div class="opcoes">${c.opcoes.map((o, i) => `
-        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
+        <button type="button" class="opcao${baixa[i] ? ' abaixo' : ''}" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] && !baixa[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
     : '';
   const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b>${brl(c.opcoes[0]?.valor)}</b><small>${esc(c.usa_quantidade ? `por ${(c.opcoes[0]?.rotulo || '').replace(/^\p{Lu}/u, (l) => l.toLowerCase())}` : (c.opcoes[0]?.rotulo || ''))}</small></span>`;
   const qtd = c.usa_quantidade ? '' : (lim.minutos ? `<p class="dica" id="f-lim">Limite de ${textoHoras(lim.minutos)} neste horário.</p>` : '');
@@ -931,6 +950,7 @@ function ligarFormulario() {
     patrocinar({
       categoria_id: c.id, opcao: est.form.opcao, quantidade: qtd,
       ...(c.usa_quantidade ? { temporada: est.form.temporada, ep_inicio: est.form.ep } : {}),
+      ...(est.form.catalogo ? { catalogo: est.form.catalogo } : {}),
       titulo: est.form.titulo.trim(), capa_url: est.form.capa || null, mensagem: est.form.mensagem.trim(), data: est.dia, periodo: est.periodo,
     }, {
       titulo: est.form.titulo.trim() || c.nome, imagem: est.form.capa || c.imagem_url,
