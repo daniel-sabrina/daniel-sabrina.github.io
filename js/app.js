@@ -264,6 +264,53 @@ async function renderPodio() {
     </div>`;
   };
   $('#podio-palco').innerHTML = lugar(2) + lugar(1) + lugar(3);
+  renderVitrine(top, agora).catch(() => { $('#podio-vitrine').innerHTML = ''; });
+}
+
+// Embaixo de cada lugar do pódio: as capas do que a pessoa patrocinou no mês, trocando em loop.
+let timerVitrine = null;
+async function renderVitrine(top, agora) {
+  const el = $('#podio-vitrine');
+  clearInterval(timerVitrine);
+  const de = ymd(new Date(agora.getFullYear(), agora.getMonth(), 1));
+  const ate = ymd(new Date(agora.getFullYear(), agora.getMonth() + 1, 0));
+  const itens = (await api.agenda(de, ate)).filter((i) => i.status === 'pago' && i.patrocinador_nome);
+  const porNome = new Map();
+  for (const i of itens) {
+    const k = i.patrocinador_nome.trim().toLowerCase();
+    if (!porNome.has(k)) porNome.set(k, []);
+    porNome.get(k).push(i);
+  }
+  const detalhe = (i) => {
+    const q = Number(i.quantidade) || 1;
+    return `${i.categoria_nome || ''}${q > 1 ? ` · ${q} eps` : ''}`;
+  };
+  const coluna = (pos) => {
+    const p = top.find((x) => x.posicao === pos);
+    const lista = p ? (porNome.get(String(p.nome || '').trim().toLowerCase()) || []) : [];
+    if (!lista.length) return `<div class="vitrine v${pos} vazia"></div>`;
+    return `<div class="vitrine v${pos}" data-n="${lista.length}">
+      ${lista.map((i, n) => `<figure class="vitrine-item ${n === 0 ? 'ativo' : ''}">
+        <img src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
+        <figcaption><b title="${esc(i.titulo)}">${esc(i.titulo)}</b><small>${esc(detalhe(i))}</small></figcaption>
+      </figure>`).join('')}
+      ${lista.length > 1 ? `<div class="vitrine-pontos">${lista.map((_, n) => `<i class="${n === 0 ? 'ativo' : ''}"></i>`).join('')}</div>` : ''}
+    </div>`;
+  };
+  el.innerHTML = coluna(2) + coluna(1) + coluna(3);
+  el.classList.toggle('sem-itens', !itens.length);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let passo = 0;
+  timerVitrine = setInterval(() => {
+    passo++;
+    el.querySelectorAll('.vitrine[data-n]').forEach((v) => {
+      const n = Number(v.dataset.n);
+      if (n < 2) return;
+      const atual = passo % n;
+      v.querySelectorAll('.vitrine-item').forEach((f, k) => f.classList.toggle('ativo', k === atual));
+      v.querySelectorAll('.vitrine-pontos i').forEach((f, k) => f.classList.toggle('ativo', k === atual));
+    });
+  }, 3200);
 }
 
 // =====================================================================
