@@ -88,6 +88,12 @@ export function criar(cfg) {
       return data.resultados || [];
     },
 
+    async buscarTemporadas(id) {
+      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { temporadas: id } });
+      if (error || data?.erro) return [];
+      return data.temporadas || [];
+    },
+
     // ---------- Pagamento ----------
     async cancelarReserva(id) {
       await sb.functions.invoke('cancelar-reserva', { body: { id } }).catch(() => {});

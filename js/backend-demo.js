@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxnlwiy1';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxnms1e2';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -212,6 +212,7 @@ export function criar() {
     },
 
     async buscarCatalogo() { return []; },
+    async buscarTemporadas() { return []; },
     async statusPatrocinio() { return 'pendente'; },
     async cancelarReserva() {},
 
@@ -235,7 +236,8 @@ export function criar() {
         bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente') p.status = 'cancelado'; });
         const titulo = (pedido.titulo || c.nome).slice(0, 120);
         reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: o.valor * qtd,
-          titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo };
+          titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo,
+          temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null };
       }
       const p = { id: novoId(), user_id: bd.usuario.id, mensagem: pedido.mensagem || null, status: 'pendente', criado_em: new Date().toISOString(), ...reg };
       bd.patrocinios.push(p);

@@ -197,3 +197,11 @@ export function textoHoras(min) {
   const h = Math.floor(min / 60), m = min % 60;
   return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
 }
+
+// "T1 · EP 5–7" (ou "3 episódios" quando não informaram o episódio)
+export function textoEps(o) {
+  const q = Number(o?.quantidade) || 1;
+  const a = Number(o?.ep_inicio) || 0;
+  if (a) return `${o.temporada ? `T${o.temporada} · ` : ''}EP ${a}${q > 1 ? `–${a + q - 1}` : ''}`;
+  return q > 1 ? `${q} episódios` : '';
+}

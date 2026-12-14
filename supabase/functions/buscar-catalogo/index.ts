@@ -15,13 +15,30 @@ const resposta = (corpo: unknown, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    const { q } = await req.json().catch(() => ({}));
-    const termo = String(q ?? '').trim().slice(0, 80);
-    if (termo.length < 2) return resposta({ resultados: [] });
-
+    const { q, temporadas } = await req.json().catch(() => ({}));
     const chave = Deno.env.get('TMDB_KEY');
     if (!chave) return resposta({ erro: 'Busca indisponível no momento.' }, 503);
     const longa = chave.length > 40; // token de leitura (v4) ou chave (v3)
+
+    // Temporadas de uma série/anime/desenho (número, nome e quantos episódios)
+    if (temporadas) {
+      const id = parseInt(String(temporadas), 10);
+      if (!(id > 0)) return resposta({ temporadas: [] });
+      const u = new URL(`https://api.themoviedb.org/3/tv/${id}`);
+      u.searchParams.set('language', 'pt-BR');
+      if (!longa) u.searchParams.set('api_key', chave);
+      const rt = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+      if (!rt.ok) return resposta({ temporadas: [] });
+      const t = await rt.json();
+      const lista = (t.seasons || [])
+        .filter((x: any) => x.episode_count > 0)
+        .map((x: any) => ({ numero: x.season_number, nome: x.name || `Temporada ${x.season_number}`, episodios: x.episode_count }))
+        .sort((a: any, b: any) => (a.numero || 999) - (b.numero || 999)); // especiais (0) por último
+      return resposta({ temporadas: lista });
+    }
+
+    const termo = String(q ?? '').trim().slice(0, 80);
+    if (termo.length < 2) return resposta({ resultados: [] });
     const url = new URL('https://api.themoviedb.org/3/search/multi');
     url.searchParams.set('query', termo);
     url.searchParams.set('language', 'pt-BR');
@@ -34,6 +51,8 @@ Deno.serve(async (req) => {
       .filter((x: any) => x.poster_path && (x.media_type === 'movie' || x.media_type === 'tv'))
       .slice(0, 8)
       .map((x: any) => ({
+        id: x.id,
+        midia: x.media_type,
         titulo: x.title || x.name,
         ano: (x.release_date || x.first_air_date || '').slice(0, 4),
         tipo: x.media_type === 'movie' ? 'Filme' : 'Série',

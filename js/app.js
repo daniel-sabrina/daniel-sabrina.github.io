@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnlwiy1';
+import { api, modoDemo } from './api.js?v=mxnms1e2';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
-  limitesHorario, maxQtdPermitida, textoHoras,
-} from './util.js?v=mxnlwiy1';
+  limitesHorario, maxQtdPermitida, textoHoras, textoEps,
+} from './util.js?v=mxnms1e2';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -20,7 +20,7 @@ const est = {
   dia: null,          // dia escolhido (AAAA-MM-DD)
   periodo: null,      // período escolhido
   categoria: null,    // tipo escolhido
-  form: { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' },
+  form: { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '', tmdb: null, temporadas: [], temporada: 1, ep: 1 },
   disp: new Set(),    // "data|periodo" liberados
   ocup: new Map(),    // "data|periodo" -> item da agenda
 };
@@ -190,7 +190,7 @@ async function abrirMeus() {
   const nomes = { pago: 'Confirmado', pendente: 'Aguardando pagamento', conflito: 'Em análise', cancelado: 'Cancelado' };
   $('#l-meus', m).innerHTML = lista.length ? lista.map((p) => `
     <li><div><b>${esc(p.titulo || p.categoria_nome)}</b>
-      <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')} · ${brl(p.valor)}</small></div>
+      <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${textoEps(p)}` : ''} · ${brl(p.valor)}</small></div>
       <span class="status ${p.status}">${nomes[p.status] ?? p.status}</span></li>`).join('')
     : '<li>Você ainda não patrocinou nada. Que tal escolher um dia? 😉</li>';
 }
@@ -222,7 +222,7 @@ async function renderSemana() {
       html += `<li class="dia-sep">${esc(fmtDia(i.data, { weekday: 'long', day: 'numeric', month: 'short' }))}${i.data === h ? '<span class="tag-hoje">Hoje</span>' : ''}</li>`;
     }
     const per = PERIODOS.find((p) => p.id === i.periodo);
-    const qtd = i.quantidade > 1 ? ` · ${i.quantidade} ep.` : '';
+    const qtd = textoEps(i) ? ` · ${textoEps(i)}` : '';
     html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}">
       <img class="capa" src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
       <div class="item-info">
@@ -241,10 +241,24 @@ async function renderSemana() {
 // =====================================================================
 //  Pódio do mês
 // =====================================================================
+// Pódio com histórico: setas para ver os meses e anos anteriores
 async function renderPodio() {
-  const agora = new Date();
+  const hojeD = new Date();
+  const atual = new Date(hojeD.getFullYear(), hojeD.getMonth(), 1);
+  est.podioMes ||= atual;
+  const agora = est.podioMes;
+  const ehAtual = agora.getTime() === atual.getTime();
   $('#podio-mes').textContent = `${MESES[agora.getMonth()]} de ${agora.getFullYear()}`;
-  const top = await api.podio();
+  $('#podio-titulo').textContent = ehAtual ? 'Pódio do mês' : 'Pódio';
+  const ant = $('#podio-ant'), prox = $('#podio-prox');
+  if (!ant.innerHTML) {
+    ant.innerHTML = icone('esquerda'); prox.innerHTML = icone('direita');
+    ant.onclick = () => { est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() - 1, 1); renderPodio(); };
+    prox.onclick = () => { est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() + 1, 1); renderPodio(); };
+  }
+  prox.disabled = ehAtual;
+  ant.disabled = agora.getFullYear() < 2026 || (agora.getFullYear() === 2026 && agora.getMonth() === 0);
+  const top = await api.podio(ymd(agora));
   const titulos = ['Lendário', 'Campeão', 'Mestre'];
   const lugar = (pos) => {
     const p = top.find((x) => x.posicao === pos);
@@ -284,7 +298,7 @@ async function renderVitrine(top, agora) {
   }
   const detalhe = (i) => {
     const q = Number(i.quantidade) || 1;
-    return `${i.categoria_nome || ''}${q > 1 ? ` · ${q} eps` : ''}`;
+    return `${i.categoria_nome || ''}${textoEps(i) ? ` · ${textoEps(i)}` : ''}`;
   };
   const coluna = (pos) => {
     const p = top.find((x) => x.posicao === pos);
@@ -574,7 +588,7 @@ function mostrarPasso(passo) {
 function abrirFolha(categoria = null) {
   est.catFixa = categoria;
   est.categoria = categoria;
-  est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' };
+  est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '', tmdb: null, temporadas: [], temporada: 1, ep: 1 };
   $('#folha-titulo').textContent = categoria ? `Patrocinar ${categoria.nome}` : 'Escolha o dia';
   $('#folha-sub').textContent = categoria
     ? `${categoria.descricao ? categoria.descricao + ' ' : ''}Escolha um dia liberado e um período livre.`
@@ -657,7 +671,7 @@ function renderPainelDia() {
       <div class="destaque-info">
         <span class="destaque-per">${icone(p.icone)} ${p.nome}</span>
         <h4>${esc(o.titulo || o.categoria_nome || '')}</h4>
-        <span class="destaque-tipo">${esc(o.categoria_nome || '')}${q > 1 ? ` · ${q} episódios` : ''}</span>
+        <span class="destaque-tipo">${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</span>
         <div class="destaque-por"><img src="${esc(fotoOu(o.patrocinador_foto, nome))}" alt=""><span><small>Patrocinado por</small><b>${esc(nome)}</b></span></div>
       </div></article>`;
   }).join('')}</div>` : '';
@@ -676,7 +690,7 @@ function renderPainelDia() {
   }
 
   el.innerHTML = `
-    <div class="pd-cab"><h3>${esc(fmtDia(d))}</h3>
+    <div class="pd-cab"><h3><span class="dia-longo">${esc(fmtDia(d))}</span><span class="dia-curto">${esc(fmtDia(d, { weekday: 'short', day: 'numeric', month: 'short' }).replace(/^\p{Ll}/u, (l) => l.toUpperCase()))}</span></h3>
       <button class="btn btn-vidro" id="pd-fechar">${icone('voltar')} Ver calendário</button></div>
     <div class="pd-passo" style="margin-top:0"><h4><span class="n">1</span> Período</h4>
       <div class="pd-periodos">${periodos}</div></div>
@@ -690,7 +704,7 @@ function renderPainelDia() {
   el.querySelectorAll('[data-cat]').forEach((b) => {
     b.onclick = () => {
       est.categoria = est.categorias.find((c) => String(c.id) === b.dataset.cat);
-      est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '' };
+      est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '', tmdb: null, temporadas: [], temporada: 1, ep: 1 };
       renderPainelDia();
       el.querySelector('.form-patro')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
@@ -718,8 +732,22 @@ function ligarBuscaCatalogo() {
     campo.value = r.titulo;
     $('#f-capa').src = r.capa;
     fechar();
+    est.form.tmdb = r.midia === 'tv' ? r.id : null;
+    est.form.temporadas = [];
+    est.form.temporada = 1; est.form.ep = 1;
+    if (est.form.tmdb && est.categoria.usa_quantidade) {
+      const id = est.form.tmdb;
+      api.buscarTemporadas(id).then((ts) => {
+        if (est.form.tmdb !== id) return;
+        est.form.temporadas = ts;
+        est.form.temporada = (ts.find((t) => t.numero > 0) || ts[0])?.numero ?? 1;
+        redesenharEps();
+      });
+    }
+    redesenharEps();
   };
   campo.addEventListener('input', () => {
+    if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
     est.form.capa = '';
     $('#f-capa').src = est.categoria.imagem_url || 'img/categorias/filme.svg';
     clearTimeout(timer);
@@ -752,6 +780,39 @@ function textoLimite() {
   return partes.join(' · ');
 }
 
+function htmlEps() {
+  const c = est.categoria, f = est.form;
+  if (!c.usa_quantidade) return '';
+  const temp = f.temporadas.find((t) => t.numero === f.temporada);
+  const max = temp?.episodios || 9999;
+  return `<div class="fp-eps" id="f-eps">
+    <div class="fp-eps-campo"><label class="rotulo" for="f-temp">Temporada</label>
+      ${f.temporadas.length
+        ? `<select class="campo" id="f-temp">${f.temporadas.map((t) => `<option value="${t.numero}" ${t.numero === f.temporada ? 'selected' : ''}>${t.numero === 0 ? 'Especiais' : `Temp. ${t.numero}`}</option>`).join('')}</select>`
+        : `<input class="campo" id="f-temp" type="number" min="0" max="300" inputmode="numeric" value="${f.temporada}">`}</div>
+    <div class="fp-eps-campo"><label class="rotulo" for="f-ep">Do episódio</label>
+      <div class="contador contador-ep"><button type="button" class="btn-icone" data-e="-1" aria-label="Episódio anterior">${icone('menos')}</button>
+        <input id="f-ep" type="number" min="1" max="${max}" inputmode="numeric" value="${f.ep}">
+        <button type="button" class="btn-icone" data-e="1" aria-label="Próximo episódio">${icone('mais')}</button></div></div>
+    <div class="fp-eps-campo"><span class="rotulo">Quantos</span>
+      <div class="contador contador-ep"><button type="button" class="btn-icone" data-q="-1" aria-label="Menos episódios">${icone('menos')}</button>
+        <output id="f-qtd">${f.quantidade}</output>
+        <button type="button" class="btn-icone" data-q="1" aria-label="Mais episódios">${icone('mais')}</button></div></div>
+    <p class="eps-resumo" id="f-eps-resumo">${htmlResumoEps()}</p>
+  </div>`;
+}
+function htmlResumoEps() {
+  const f = est.form;
+  const temp = f.temporadas.find((t) => t.numero === f.temporada);
+  const ate = f.ep + f.quantidade - 1;
+  return `Vamos assistir: <b>${f.temporada ? `T${f.temporada} · ` : ''}EP ${f.ep}${f.quantidade > 1 ? ` ao ${ate}` : ''}</b>`
+    + (temp && ate > temp.episodios ? ' <span>(continua na próxima temporada)</span>' : '')
+    + `<small>${temp ? `${temp.numero ? `T${temp.numero}` : 'Especiais'}: ${temp.episodios} episódios · ` : ''}máx. ${maxAtual()} neste horário${limAtual().minutos ? ` (${textoHoras(limAtual().minutos)})` : ''}</small>`;
+}
+
+// "Episódio de até 45 min" -> "Até 45 min" (o nome completo fica no título do botão)
+const rotuloCurto = (r) => String(r || '').replace(/^epis[óo]dios?\s+(de\s+)?/i, '').replace(/^\p{Ll}/u, (l) => l.toUpperCase());
+
 function htmlFormulario() {
   const c = est.categoria;
   const f = est.form;
@@ -761,24 +822,21 @@ function htmlFormulario() {
   const nenhuma = !cabe.includes(true);
   f.quantidade = Math.max(1, Math.min(f.quantidade, maxAtual() || 1));
   const opcoes = c.opcoes.length > 1
-    ? `<div class="fp-valor"><span class="rotulo">Opção</span><div class="opcoes">${c.opcoes.map((o, i) => `
-        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}" ${cabe[i] ? '' : 'disabled title="Não cabe neste horário"'}><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
-    : `<div class="fp-valor"><span class="rotulo">Valor</span><div class="opcoes"><div class="opcao" aria-pressed="true"><span>${esc(c.opcoes[0]?.rotulo || '')}</span><b>${brl(c.opcoes[0]?.valor)}</b></div></div></div>`;
-  const qtd = c.usa_quantidade ? `
-    <div class="fp-qtd"><span class="rotulo">Quantos ${esc(c.rotulo_quantidade)}?</span>
-      <div class="contador"><button type="button" class="btn-icone" data-q="-1" aria-label="Menos">${icone('menos')}</button>
-      <output id="f-qtd">${f.quantidade}</output>
-      <button type="button" class="btn-icone" data-q="1" aria-label="Mais">${icone('mais')}</button></div>
-      <p class="dica" id="f-lim">${textoLimite()}</p></div>` : (lim.minutos ? `<p class="dica" id="f-lim">Limite de ${textoHoras(lim.minutos)} neste horário.</p>` : '');
+    ? `<div class="fp-valor"><span class="rotulo">Duração</span><div class="opcoes">${c.opcoes.map((o, i) => `
+        <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
+    : '';
+  const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b>${brl(c.opcoes[0]?.valor)}</b><small>${esc(c.usa_quantidade ? `por ${(c.opcoes[0]?.rotulo || '').replace(/^\p{Lu}/u, (l) => l.toLowerCase())}` : (c.opcoes[0]?.rotulo || ''))}</small></span>`;
+  const qtd = c.usa_quantidade ? '' : (lim.minutos ? `<p class="dica" id="f-lim">Limite de ${textoHoras(lim.minutos)} neste horário.</p>` : '');
   return `<div class="pd-passo"><h4><span class="n">3</span> Detalhes</h4>
     <div class="form-patro">
       <div class="fp-img"><img id="f-capa" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
       <form class="fp-campos" id="f-patro">
-        <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4></div>
+        <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4>${precoTopo}</div>
         ${opcoes}${qtd}
         ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
           <div class="busca-cat"><input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
           ${usaCatalogo(c) ? '<div class="busca-res" id="f-res" hidden></div>' : ''}</div></div>` : ''}
+        ${htmlEps()}
         <div><label class="rotulo" for="f-msg">Mensagem (opcional)</label>
           <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
@@ -788,6 +846,30 @@ function htmlFormulario() {
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
+}
+
+function redesenharEps() {
+  const el = $('#f-eps');
+  if (!el) return;
+  el.outerHTML = htmlEps();
+  ligarEps();
+}
+function ligarEps() {
+  const el = $('#f-eps');
+  if (!el) return;
+  const f = est.form;
+  const atualizar = () => { $('#f-eps-resumo').innerHTML = htmlResumoEps(); $('#f-qtd').textContent = f.quantidade; $('#f-total').textContent = brl(totalAtual()); };
+  el.querySelectorAll('[data-q]').forEach((b) => {
+    b.onclick = () => { f.quantidade = Math.min(Math.max(f.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1)); atualizar(); };
+  });
+  const maxEp = () => f.temporadas.find((t) => t.numero === f.temporada)?.episodios || 9999;
+  $('#f-temp', el).onchange = (e) => { f.temporada = Math.max(0, parseInt(e.target.value, 10) || 0); f.ep = Math.min(f.ep, maxEp()); $('#f-ep', el).max = maxEp(); $('#f-ep', el).value = f.ep; atualizar(); };
+  $('#f-ep', el).oninput = (e) => { const v = parseInt(e.target.value, 10); if (v >= 1) { f.ep = Math.min(v, maxEp()); atualizar(); } };
+  $('#f-ep', el).onblur = (e) => { e.target.value = f.ep; };
+  el.querySelectorAll('[data-e]').forEach((b) => {
+    b.onclick = () => { f.ep = Math.min(Math.max(f.ep + Number(b.dataset.e), 1), maxEp()); $('#f-ep', el).value = f.ep; atualizar(); };
+  });
+  est.atualizarEps = atualizar;
 }
 
 function ligarFormulario() {
@@ -801,21 +883,14 @@ function ligarFormulario() {
       f.querySelectorAll('[data-op]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
       if (c.usa_quantidade) {
         est.form.quantidade = Math.max(1, Math.min(est.form.quantidade, maxAtual() || 1));
-        $('#f-qtd').textContent = est.form.quantidade;
-        if ($('#f-lim')) $('#f-lim').textContent = textoLimite();
+        est.atualizarEps?.();
       }
-      atualizarTotal();
-    };
-  });
-  f.querySelectorAll('[data-q]').forEach((b) => {
-    b.onclick = () => {
-      est.form.quantidade = Math.min(Math.max(est.form.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1));
-      $('#f-qtd').textContent = est.form.quantidade;
       atualizarTotal();
     };
   });
   $('#f-titulo')?.addEventListener('input', (e) => { est.form.titulo = e.target.value; });
   ligarBuscaCatalogo();
+  ligarEps();
   $('#f-msg').addEventListener('input', (e) => { est.form.mensagem = e.target.value; });
   f.onsubmit = (e) => {
     e.preventDefault();
@@ -824,10 +899,11 @@ function ligarFormulario() {
     const qtd = c.usa_quantidade ? est.form.quantidade : 1;
     patrocinar({
       categoria_id: c.id, opcao: est.form.opcao, quantidade: qtd,
+      ...(c.usa_quantidade ? { temporada: est.form.temporada, ep_inicio: est.form.ep } : {}),
       titulo: est.form.titulo.trim(), capa_url: est.form.capa || null, mensagem: est.form.mensagem.trim(), data: est.dia, periodo: est.periodo,
     }, {
       titulo: est.form.titulo.trim() || c.nome, imagem: est.form.capa || c.imagem_url,
-      detalhe: `${c.nome} · ${o.rotulo}${qtd > 1 ? ` × ${qtd}` : ''} · ${fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nomePeriodo(est.periodo).toLowerCase()}`,
+      detalhe: `${c.nome} · ${c.usa_quantidade ? textoEps({ quantidade: qtd, temporada: est.form.temporada, ep_inicio: est.form.ep }) : o.rotulo} · ${fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' })}, ${nomePeriodo(est.periodo).toLowerCase()}`,
       valor: totalAtual(),
     });
   };

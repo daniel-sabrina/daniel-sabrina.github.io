@@ -1,9 +1,9 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxnlwiy1';
+import { api, modoDemo } from './api.js?v=mxnms1e2';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
-  fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras,
-} from './util.js?v=mxnlwiy1';
+  fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
+} from './util.js?v=mxnms1e2';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -223,7 +223,7 @@ async function abaPatrocinios() {
       return `<div class="cartao linha-patro">
         <img class="c" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
         <div style="min-width:0"><h4>${esc(p.titulo || p.categoria_nome || '')}</h4>
-          <div class="meta-l">${esc(p.categoria_nome || '')}${p.quantidade > 1 ? ` × ${p.quantidade}` : ''} · ${brl(p.valor)} · por <b>${esc(nome)}</b></div>
+          <div class="meta-l">${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${esc(textoEps(p))}` : ''} · ${brl(p.valor)} · por <b>${esc(nome)}</b></div>
           <div class="meta-l">${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)}` : 'Meta coletiva'}${p.metodo ? ` · ${esc(p.metodo)}` : ''}${p.mp_payment_id ? ` · MP #${esc(p.mp_payment_id)}` : ''}</div>
           ${p.mensagem ? `<div class="msg">“${esc(p.mensagem)}”</div>` : ''}</div>
         <div class="acoes"><span class="status ${p.status}">${NOMES_STATUS[p.status] || p.status}</span>
@@ -260,6 +260,9 @@ function editarPatrocinio(p) {
       <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Título</span><input class="campo" name="titulo" maxlength="120" value="${esc(p.titulo || '')}"></div>
       ${novo ? `<div class="campos-horario"><span class="rotulo">Tipo de patrocínio</span><select class="campo" name="categoria_id">${est.categorias.map((c) => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('')}</select></div>
         <div class="campos-horario"><span class="rotulo">Quantidade</span><input class="campo" name="quantidade" type="number" min="1" value="1"></div>` : ''}
+      <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Temporada (opcional)</span><input class="campo" name="temporada" type="number" min="0" max="300" value="${p.temporada ?? ''}" placeholder="ex.: 1"></div>
+      <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Começa no episódio (opcional)</span><input class="campo" name="ep_inicio" type="number" min="1" value="${p.ep_inicio ?? ''}" placeholder="ex.: 5"></div>
+      ${novo ? '' : `<div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Quantidade</span><input class="campo" name="quantidade_ed" type="number" min="1" value="${p.quantidade || 1}"></div>`}
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Dia</span><input class="campo" type="date" name="data" value="${esc(p.data || '')}"></div>
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Período</span><select class="campo" name="periodo">${PERIODOS.map((x) => `<option value="${x.id}" ${p.periodo === x.id ? 'selected' : ''}>${x.nome}</option>`).join('')}</select></div>
       <div><span class="rotulo">Valor (R$)</span><input class="campo" name="valor" type="number" min="0" step="0.01" value="${Number(p.valor || 0)}"></div>
@@ -333,7 +336,9 @@ function editarPatrocinio(p) {
         Object.assign(reg, { meta_id: mt.id, categoria_nome: 'Meta coletiva', titulo: mt.titulo, capa_url: mt.imagem_url, data: null, periodo: null });
       }
     } else {
-      Object.assign(reg, { titulo: v.titulo || null, data: v.data || null, periodo: v.periodo });
+      Object.assign(reg, { titulo: v.titulo || null, data: v.data || null, periodo: v.periodo,
+        temporada: v.temporada === '' ? null : Number(v.temporada), ep_inicio: Number(v.ep_inicio) || null });
+      if (!novo && v.quantidade_ed) reg.quantidade = Math.max(1, Number(v.quantidade_ed) || 1);
       if (novo) {
         const c = est.categorias.find((x) => String(x.id) === v.categoria_id);
         Object.assign(reg, { categoria_id: c.id, categoria_nome: c.nome, quantidade: Number(v.quantidade) || 1 });

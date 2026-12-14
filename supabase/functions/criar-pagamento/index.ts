@@ -115,12 +115,15 @@ Deno.serve(async (req) => {
       registro = {
         user_id: user.id, categoria_id: cat.id, categoria_nome: cat.nome,
         opcao_rotulo: String(opcao.rotulo ?? ''), quantidade, valor,
+        temporada: cat.usa_quantidade && Number.isInteger(Number(pedido.temporada)) && Number(pedido.temporada) >= 0 && Number(pedido.temporada) <= 300 ? Number(pedido.temporada) : null,
+        ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
         titulo: titulo || cat.nome, mensagem: texto(pedido.mensagem, 300) || null,
         capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
         data, periodo,
       };
       const [a, m, d] = data.split('-');
-      descricao = `${cat.nome}: ${titulo || cat.nome} (${d}/${m}/${a}, ${NOME_PERIODO[periodo]})`;
+      const eps = registro.ep_inicio ? ` T${registro.temporada ?? 1} EP ${registro.ep_inicio}${quantidade > 1 ? `-${Number(registro.ep_inicio) + quantidade - 1}` : ''}` : '';
+      descricao = `${cat.nome}: ${titulo || cat.nome}${eps} (${d}/${m}/${a}, ${NOME_PERIODO[periodo]})`;
     }
 
     const { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
