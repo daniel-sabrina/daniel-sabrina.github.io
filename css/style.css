@@ -752,3 +752,9 @@ body.com-folha { overflow: hidden; }
 .busca-res small { color: var(--suave, #a9a2ba); font-size: 13px; }
 .busca-info { margin: 6px 8px; font-size: 12px; color: var(--suave, #a9a2ba); }
 .fp-img img[src*="image.tmdb.org"] { aspect-ratio: 2 / 3; max-height: 380px; object-fit: contain; background: #000; }
+
+/* Janela de patrocínio: um passo por vez (calendário ou dia escolhido) */
+#folha[data-passo="dia"] .cal { display: none; }
+#folha[data-passo="dia"] .painel-dia { margin-top: 0; }
+#folha[data-passo="cal"] .painel-dia { display: none; }
+.pd-cab #pd-fechar { gap: 8px; }

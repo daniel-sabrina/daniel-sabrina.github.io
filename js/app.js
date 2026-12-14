@@ -489,6 +489,13 @@ function ligarCalendario() {
 }
 
 // ---------- Janela do calendário ----------
+// A janela mostra um passo por vez: o calendário OU o dia escolhido (sem precisar rolar).
+function mostrarPasso(passo) {
+  $('#folha').dataset.passo = passo;
+  const corpo = $('.folha-corpo');
+  if (corpo) corpo.scrollTop = 0;
+}
+
 function abrirFolha(categoria = null) {
   est.catFixa = categoria;
   est.categoria = categoria;
@@ -499,6 +506,7 @@ function abrirFolha(categoria = null) {
     : 'Dias liberados e períodos livres para patrocinar.';
   const f = $('#folha');
   f.hidden = false;
+  mostrarPasso('cal');
   document.body.classList.add('com-folha');
   setTimeout(() => f.classList.add('aberto'), 10);
   renderCalendario();
@@ -538,7 +546,7 @@ function escolherDia(d, periodo = null) {
   }
   est.periodo = periodo;
   renderCalendario();
-  setTimeout(() => $('#painel-dia').scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+  mostrarPasso('dia');
 }
 
 // =====================================================================
@@ -579,12 +587,12 @@ function renderPainelDia() {
 
   el.innerHTML = `
     <div class="pd-cab"><h3>${esc(fmtDia(d))}</h3>
-      <button class="btn-icone" id="pd-fechar" aria-label="Fechar">${icone('fechar')}</button></div>
+      <button class="btn btn-vidro" id="pd-fechar">${icone('voltar')} Ver calendário</button></div>
     <div class="pd-passo" style="margin-top:0"><h4><span class="n">1</span> Período</h4>
       <div class="pd-periodos">${periodos}</div></div>
     ${passo2}`;
 
-  $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = est.catFixa || null; el.hidden = true; renderCalendario(); };
+  $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = est.catFixa || null; el.hidden = true; mostrarPasso('cal'); renderCalendario(); };
   el.querySelectorAll('[data-per]').forEach((b) => {
     b.onclick = () => { est.periodo = b.dataset.per; renderCalendario(); };
   });
