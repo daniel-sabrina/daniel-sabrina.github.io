@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnkrbcp';
+import { api, modoDemo } from './api.js?v=mxnl3wkg';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras,
-} from './util.js?v=mxnkrbcp';
+} from './util.js?v=mxnl3wkg';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -527,7 +527,10 @@ function htmlAno() {
       const cls = [r.livre && 'tem-livre', !r.livre && r.ocupado && 'so-ocupado', d === h && 'hoje'].filter(Boolean).join(' ');
       grade += `<button class="${cls}" data-dia="${d}" ${r.livre || r.ocupado ? '' : 'disabled'}>${n}</button>`;
     }
-    html += `<div class="ca-mes"><h4><button data-mes="${m}">${MESES[m]}</button>${livres ? `<small>${livres} dia${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}</small>` : ''}</h4><div class="ca-grade">${grade}</div></div>`;
+    const doMes = [...est.ocup.values()].filter((o) => o.status === 'pago' && o.data.startsWith(`${ano}-${String(m + 1).padStart(2, '0')}`))
+      .sort((a, b) => a.data.localeCompare(b.data));
+    const capas = doMes.length ? `<div class="ca-capas">${doMes.slice(0, 5).map((o) => `<button data-dia="${o.data}" title="${esc(o.titulo)} · ${esc(fmtDiaCurto(o.data))} · por ${esc(o.patrocinador_nome || '')}"><img src="${esc(o.capa_url || o.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy"></button>`).join('')}${doMes.length > 5 ? `<span>+${doMes.length - 5}</span>` : ''}</div>` : '';
+    html += `<div class="ca-mes"><h4><button data-mes="${m}">${MESES[m]}</button>${livres ? `<small>${livres} dia${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}</small>` : ''}</h4><div class="ca-grade">${grade}</div>${capas}</div>`;
   }
   return html + '</div>';
 }
@@ -636,13 +639,28 @@ function renderPainelDia() {
         <span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${est.periodo === p.id ? '✓ Escolhido' : 'Livre: toque para escolher'}</span></button>`;
     }
     if (st === 'ocupado') {
-      return `<div class="periodo"><span class="p-cab">${icone(p.icone)} ${p.nome}</span>
-        <div class="periodo-ocupado"><img class="c" src="${esc(o.capa_url || o.categoria_imagem || '')}" alt="">
-        <div><b>${esc(o.titulo)}</b><span class="p-st">por ${esc(o.patrocinador_nome || '')}</span></div></div></div>`;
+      return `<div class="periodo patrocinado"><span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${icone('check')} Patrocinado</span></div>`;
     }
     const txt = st === 'reservado' ? `Reservado: libera em até ${est.site?.minutos_reserva || 30} min se não for pago` : st === 'passado' ? 'Já passou' : 'Indisponível';
     return `<div class="periodo indisp"><span class="p-cab">${icone(p.icone)} ${p.nome}</span><span class="p-st">${txt}</span></div>`;
   }).join('');
+
+  // Patrocínios do dia em destaque: capa, título, tipo e quem patrocinou
+  const pagos = PERIODOS.map((p) => ({ p, o: est.ocup.get(chave(d, p.id)) })).filter((x) => x.o?.status === 'pago');
+  const destaques = pagos.length ? `<div class="pd-destaques">${pagos.map(({ p, o }) => {
+    const capa = o.capa_url || o.categoria_imagem || 'img/categorias/filme.svg';
+    const q = Number(o.quantidade) || 1;
+    const nome = o.patrocinador_nome || 'Apoiador';
+    return `<article class="destaque">
+      <div class="destaque-fundo" style="background-image:url('${esc(capa)}')"></div>
+      <img class="destaque-capa" src="${esc(capa)}" alt="">
+      <div class="destaque-info">
+        <span class="destaque-per">${icone(p.icone)} ${p.nome}</span>
+        <h4>${esc(o.titulo || o.categoria_nome || '')}</h4>
+        <span class="destaque-tipo">${esc(o.categoria_nome || '')}${q > 1 ? ` · ${q} episódios` : ''}</span>
+        <div class="destaque-por"><img src="${esc(fotoOu(o.patrocinador_foto, nome))}" alt=""><span><small>Patrocinado por</small><b>${esc(nome)}</b></span></div>
+      </div></article>`;
+  }).join('')}</div>` : '';
 
   let passo2 = '';
   if (est.periodo && estadoSlot(d, est.periodo) === 'livre') {
@@ -662,6 +680,7 @@ function renderPainelDia() {
       <button class="btn btn-vidro" id="pd-fechar">${icone('voltar')} Ver calendário</button></div>
     <div class="pd-passo" style="margin-top:0"><h4><span class="n">1</span> Período</h4>
       <div class="pd-periodos">${periodos}</div></div>
+    ${destaques}
     ${passo2}`;
 
   $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = est.catFixa || null; el.hidden = true; mostrarPasso('cal'); renderCalendario(); };

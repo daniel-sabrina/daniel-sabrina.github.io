@@ -982,3 +982,64 @@ body.app { height: var(--altura, 100dvh); }
 .meta-pontos { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; padding: 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
 .meta-pontos i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .4); transition: width .3s, background .3s; }
 .meta-pontos i.ativo { width: 12px; border-radius: 3px; background: #fff; }
+
+/* ---------- Dia: patrocínios em destaque ---------- */
+.periodo.patrocinado { border-color: rgba(236, 72, 153, .35); background: linear-gradient(180deg, rgba(236, 72, 153, .12), rgba(168, 85, 247, .06)); }
+.periodo.patrocinado .p-st { color: #f9a8d4; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.periodo.patrocinado .p-st .ico { width: 14px; height: 14px; }
+.pd-destaques { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 14px; }
+.destaque { position: relative; overflow: hidden; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; padding: 12px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, .1); background: #0d0b16; isolation: isolate; }
+.destaque-fundo { position: absolute; inset: -20px; z-index: -1; background-size: cover; background-position: center; filter: blur(26px) saturate(1.3); opacity: .45; transform: scale(1.1); }
+.destaque::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10, 8, 18, .35), rgba(10, 8, 18, .85)); }
+.destaque-capa { width: 96px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; box-shadow: 0 12px 28px -10px rgba(0, 0, 0, .8); border: 1px solid rgba(255, 255, 255, .15); }
+.destaque-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; justify-content: center; }
+.destaque-per { align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: #fde68a; padding: 3px 9px; border-radius: 999px; background: rgba(251, 191, 36, .12); border: 1px solid rgba(251, 191, 36, .3); }
+.destaque-per .ico { width: 13px; height: 13px; }
+.destaque h4 { font-family: var(--fonte-titulo); font-size: 18px; line-height: 1.2; margin: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.destaque-tipo { font-size: 12.5px; color: var(--suave); }
+.destaque-por { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, .08); min-width: 0; }
+.destaque-por img { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 2px solid rgba(236, 72, 153, .6); flex: none; }
+.destaque-por span { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.destaque-por small { font-size: 11px; color: var(--fraco); }
+.destaque-por b { font-size: 14px; overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .pd-destaques { grid-template-columns: 1fr; gap: 10px; }
+  .destaque { grid-template-columns: 84px minmax(0, 1fr); gap: 12px; padding: 10px; }
+  .destaque-capa { width: 84px; }
+  .destaque h4 { font-size: 16.5px; }
+}
+/* Ano: capas dos patrocínios de cada mês */
+.ca-capas { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.ca-capas button { padding: 0; border: 0; background: none; flex: 0 0 auto; width: 26px; cursor: pointer; transition: transform .2s; }
+.ca-capas button:hover { transform: translateY(-2px) scale(1.06); }
+.ca-capas img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 4px; border: 1px solid rgba(255, 255, 255, .18); display: block; }
+.ca-capas span { font-size: 11px; color: var(--suave); padding-left: 2px; }
+@media (min-width: 861px) {
+  .folha .pd-destaques { grid-column: 2; grid-row: 2 / 5; align-self: start; margin-top: 0; grid-template-columns: 1fr; }
+  .destaque { grid-template-columns: 120px minmax(0, 1fr); gap: 18px; padding: 14px; }
+  .destaque-capa { width: 120px; }
+  .destaque h4 { font-size: 22px; }
+  .ca-capas button { width: 30px; }
+}
+/* Com o formulário aberto, o foco é o pedido: o destaque some */
+.folha .painel-dia:has(.form-patro) .pd-destaques { display: none; }
+@media (min-width: 861px) {
+  /* Dia com horário pago e outro livre: destaque fica embaixo dos períodos */
+  .folha .painel-dia:has(.grade-tipos) .pd-destaques,
+  .folha .painel-dia:has(> p.sub) .pd-destaques { grid-column: 1; grid-row: 3; margin-top: 12px; }
+  .folha .painel-dia:has(.grade-tipos) .destaque,
+  .folha .painel-dia:has(> p.sub) .destaque { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px; }
+  .folha .painel-dia:has(.grade-tipos) .destaque-capa,
+  .folha .painel-dia:has(> p.sub) .destaque-capa { width: 64px; }
+  .folha .painel-dia:has(.grade-tipos) .destaque h4,
+  .folha .painel-dia:has(> p.sub) .destaque h4 { font-size: 15px; }
+}
+/* Ano no PC: 6 meses por linha, cabe numa tela só */
+@media (min-width: 1100px) {
+  .folha .cal-ano { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+  .folha .ca-mes { padding: 10px; display: flex; flex-direction: column; }
+  .folha .ca-mes h4 { font-size: 14px; flex-wrap: wrap; gap: 2px 6px; }
+  .folha .ca-grade span, .folha .ca-grade button { font-size: 10.5px; }
+  .folha .ca-capas { margin-top: auto; padding-top: 8px; }
+  .folha .ca-capas button { width: 24px; }
+}
