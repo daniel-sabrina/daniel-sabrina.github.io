@@ -758,3 +758,98 @@ body.com-folha { overflow: hidden; }
 #folha[data-passo="dia"] .painel-dia { margin-top: 0; }
 #folha[data-passo="cal"] .painel-dia { display: none; }
 .pd-cab #pd-fechar { gap: 8px; }
+
+/* ---------- Passo do dia dentro da janela: tudo enquadrado numa tela ---------- */
+.folha .painel-dia { margin-top: 0; padding: 0; background: none; border: 0; border-radius: 0; animation: none; }
+.folha .pd-cab { margin-bottom: 14px; }
+.folha .pd-cab h3 { font-size: 20px; }
+.folha .pd-passo { margin-top: 0; }
+.folha .pd-passo > h4 { font-size: 15px; margin-bottom: 10px; }
+.folha .pd-passo > h4 .n { width: 22px; height: 22px; font-size: 12px; }
+.folha .fp-campos { gap: 12px; }
+.folha .rotulo { margin-bottom: 6px; }
+.folha .campo { padding: 10px 12px; }
+.folha textarea.campo { min-height: 54px; height: 54px; }
+.folha .resumo-total { padding: 10px 14px; }
+.folha .resumo-total strong { font-size: 24px; }
+.folha .btn-grande { padding: 12px 22px; }
+.folha .dica { margin-top: 4px; }
+.folha .contador .btn-icone { width: 32px; height: 32px; }
+
+@media (min-width: 861px) {
+  /* Coluna da esquerda: períodos + capa · coluna da direita: detalhes */
+  .folha .painel-dia { display: grid; grid-template-columns: 270px minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; column-gap: 24px; row-gap: 14px; align-items: start; }
+  .folha .pd-cab { grid-column: 1 / -1; margin-bottom: 0; }
+  .folha .painel-dia > .pd-passo:first-of-type { grid-column: 1; grid-row: 2; }
+  .folha .painel-dia > .pd-passo ~ * { grid-column: 2; grid-row: 2 / span 3; margin: 0; }
+  .folha .painel-dia > .pd-passo:has(.form-patro) { display: contents; }
+  .folha .pd-passo:has(.form-patro) > h4 { display: none; }
+  .folha .form-patro { display: contents; }
+  .folha .fp-img { grid-column: 1; grid-row: 3; }
+  .folha .fp-img img { aspect-ratio: 16 / 10; }
+  .folha .fp-img img[src*="image.tmdb.org"] { aspect-ratio: auto; height: 230px; max-height: none; }
+  .folha .fp-img p { font-size: 12.5px; padding: 8px 12px; }
+  .folha .fp-campos { grid-column: 2; grid-row: 2 / span 3; }
+  .folha .pd-periodos { grid-template-columns: 1fr; gap: 8px; }
+  .folha .periodo { flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; gap: 10px; }
+  .folha .periodo .p-cab { font-size: 15px; }
+  .folha .periodo-ocupado img.c { width: 28px; }
+}
+
+@media (max-width: 860px) {
+  .folha .pd-passo + .pd-passo, .folha .pd-passo + p { margin-top: 16px; }
+  .folha .fp-img { grid-template-columns: 92px 1fr; }
+  .folha .fp-img img[src*="image.tmdb.org"] { aspect-ratio: 2 / 3; height: auto; max-height: none; }
+  .folha .form-patro { gap: 14px; }
+  .folha .pd-cab #pd-fechar { padding: 8px 12px; font-size: 13px; }
+}
+@media (min-width: 861px) {
+  /* Detalhes em duas colunas: valor | quantidade, total | botão */
+  .folha .fp-campos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; row-gap: 12px; align-content: start; }
+  .folha .fp-campos > * { grid-column: 1 / -1; }
+  .folha .fp-campos > .fp-valor:has(+ .fp-qtd) { grid-column: 1; }
+  .folha .fp-campos > .fp-qtd { grid-column: 2; }
+  .folha .fp-campos > .resumo-total { grid-column: 1; }
+  .folha .fp-campos > .fp-enviar { grid-column: 2; height: 100%; font-size: 17px; }
+  .folha .fp-valor .opcoes { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+}
+@media (min-width: 861px) {
+  /* Mês inteiro cabe na janela em qualquer altura de tela */
+  .folha .cm-dia { height: clamp(62px, calc((100dvh - 340px) / 6), 92px); }
+}
+
+@media (max-width: 860px) {
+  /* Celular: o passo do dia cabe numa tela */
+  #folha[data-passo="dia"] #folha-sub { display: none; }
+  .folha .pd-cab { margin-bottom: 12px; }
+  .folha .pd-cab h3 { font-size: 17px; line-height: 1.2; }
+  .folha .pd-passo > h4 { display: none; }
+  .folha .pd-periodos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .folha .periodo { flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; border-radius: 12px; }
+  .folha .periodo .p-cab { font-size: 14px; gap: 5px; }
+  .folha .periodo .p-cab .ico { width: 15px; height: 15px; }
+  .folha .periodo .p-st { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .folha .periodo-ocupado b { font-size: 12px; }
+  .folha .pd-passo + .pd-passo, .folha .pd-passo + p { margin-top: 14px; }
+  .folha .fp-img { display: none; }
+  .folha .fp-topo h4 { font-size: 17px; }
+  .folha .fp-topo .btn-icone { width: 32px; height: 32px; }
+  .folha .fp-campos { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; row-gap: 10px; }
+  .folha .fp-campos > * { grid-column: 1 / -1; }
+  .folha .fp-campos > .fp-valor:has(+ .fp-qtd) { grid-column: 1; }
+  .folha .fp-campos > .fp-qtd { grid-column: 2; }
+  .folha .fp-qtd .dica { display: none; }
+  .folha .opcoes { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .folha .opcao { padding: 8px 10px; }
+  .folha .opcao b { font-size: 16px; }
+  .folha .rotulo { font-size: 11px; margin-bottom: 5px; }
+  .folha textarea.campo { min-height: 44px; height: 44px; }
+  .folha .fp-campos > .resumo-total { grid-column: 1; padding: 8px 12px; }
+  .folha .resumo-total strong { font-size: 21px; }
+  .folha .fp-campos > .fp-enviar { grid-column: 2; height: 100%; padding: 10px 18px; }
+  .folha .pagamento-info { font-size: 11px; gap: 10px; flex-wrap: wrap; }
+}
+@media (max-width: 860px) {
+  .folha .fp-valor:has(+ .fp-qtd) .opcoes { grid-template-columns: 1fr; }
+  .folha .resumo-total small { font-size: 11px; }
+}

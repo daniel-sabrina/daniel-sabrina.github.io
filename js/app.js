@@ -655,11 +655,11 @@ function htmlFormulario() {
   const c = est.categoria;
   const f = est.form;
   const opcoes = c.opcoes.length > 1
-    ? `<div><span class="rotulo">Opção</span><div class="opcoes">${c.opcoes.map((o, i) => `
+    ? `<div class="fp-valor"><span class="rotulo">Opção</span><div class="opcoes">${c.opcoes.map((o, i) => `
         <button type="button" class="opcao" data-op="${i}" aria-pressed="${i === f.opcao}"><span>${esc(o.rotulo)}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
-    : `<div><span class="rotulo">Valor</span><div class="opcoes"><div class="opcao" aria-pressed="true"><span>${esc(c.opcoes[0]?.rotulo || '')}</span><b>${brl(c.opcoes[0]?.valor)}</b></div></div></div>`;
+    : `<div class="fp-valor"><span class="rotulo">Valor</span><div class="opcoes"><div class="opcao" aria-pressed="true"><span>${esc(c.opcoes[0]?.rotulo || '')}</span><b>${brl(c.opcoes[0]?.valor)}</b></div></div></div>`;
   const qtd = c.usa_quantidade ? `
-    <div><span class="rotulo">Quantos ${esc(c.rotulo_quantidade)}?</span>
+    <div class="fp-qtd"><span class="rotulo">Quantos ${esc(c.rotulo_quantidade)}?</span>
       <div class="contador"><button type="button" class="btn-icone" data-q="-1" aria-label="Menos">${icone('menos')}</button>
       <output id="f-qtd">${f.quantidade}</output>
       <button type="button" class="btn-icone" data-q="1" aria-label="Mais">${icone('mais')}</button></div>
@@ -677,7 +677,7 @@ function htmlFormulario() {
           <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente ler na live">${esc(f.mensagem)}</textarea></div>
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
           <strong id="f-total">${brl(totalAtual())}</strong></div>
-        <button class="btn btn-primario btn-grande btn-bloco" type="submit">Patrocinar</button>
+        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit">Patrocinar</button>
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
