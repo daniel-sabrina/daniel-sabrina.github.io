@@ -274,7 +274,7 @@ function renderOpcoes() {
   const tipos = est.categorias.map((c) => `
     <button class="opc" data-cat="${esc(c.id)}" aria-label="Patrocinar ${esc(c.nome)}">
       <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
-      <span class="opc-corpo"><b>${esc(c.nome)}</b><span>a partir de <em>${brl(menorPreco(c))}</em></span></span>
+      <span class="opc-corpo"><b>${esc(c.nome)}</b><span><span class="apd">a partir de </span><em>${brl(menorPreco(c))}</em></span></span>
     </button>`).join('');
   const metas = est.metas.map((m) => {
     const pct = Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100);
@@ -868,6 +868,16 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#conta')) { const m = $('#menu-conta'); if (m) m.hidden = true; }
 });
 ligarCalendario();
+// Altura real da tela (no celular, 100vh inclui as barras do navegador e esconde as abas de baixo)
+function medirAltura() {
+  const h = window.visualViewport?.height || window.innerHeight;
+  document.documentElement.style.setProperty('--altura', `${Math.round(h)}px`);
+}
+medirAltura();
+window.addEventListener('resize', medirAltura);
+window.visualViewport?.addEventListener('resize', medirAltura);
+window.addEventListener('orientationchange', () => setTimeout(medirAltura, 300));
+
 ligarTela();
 iniciar().catch((e) => {
   console.error(e);

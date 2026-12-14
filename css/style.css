@@ -865,3 +865,35 @@ body.com-folha { overflow: hidden; }
 .aprovado-ok { width: 70px; height: 70px; margin: 4px auto 14px; border-radius: 50%; display: grid; place-items: center;
   font-size: 36px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #22c55e, #10b981); box-shadow: 0 0 40px -6px rgba(34, 197, 94, .7); }
 @media (prefers-reduced-motion: reduce) { .aguardando-anel { animation-duration: 3s; } }
+
+/* ---------- Celular: altura real da tela e abas sempre visíveis ---------- */
+body.app { height: var(--altura, 100dvh); }
+@media (max-width: 860px) {
+  .abas-celular { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; backdrop-filter: blur(10px); }
+  .tela { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  /* Cartões de patrocínio: 2 colunas, 3 linhas cabem na tela de qualquer celular */
+  .opc img { aspect-ratio: auto; height: clamp(52px, calc((var(--altura, 100dvh) - 222px) / 3 - 66px), 170px); }
+  .opc-corpo { padding: 7px 8px 9px; gap: 2px; }
+  .opc-corpo b { font-size: 15px; }
+  .opc-corpo > span { font-size: 12px; }
+  .opcoes-cab { margin-bottom: 8px; }
+}
+@media (max-width: 380px) {
+  .opcoes-cab .pagamento-info { display: none; }
+  .abas-celular button { font-size: 13px; padding: 10px 0; }
+  .topo-acoes .btn-primario { padding: 7px 10px; font-size: 12.5px; }
+}
+@media (max-width: 460px) {
+  /* Celular estreito: o calendário abre pelos cartões, então o botão do topo sai */
+  #btn-calendario { display: none; }
+}
+@media (max-width: 860px) and (max-height: 660px) {
+  /* Celular baixo: 3 cartões por linha, mais compactos */
+  .opcoes-grade { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .opc img { height: clamp(46px, calc((var(--altura, 100dvh) - 222px) / 2 - 62px), 90px); }
+  .opc-corpo { padding: 6px 6px 8px; }
+  .opc-corpo b { font-size: 13px; }
+  .opc-corpo > span { font-size: 11.5px; }
+  .opc-corpo > span .apd { display: none; }
+  .opc .barra small { font-size: 9.5px; }
+}
