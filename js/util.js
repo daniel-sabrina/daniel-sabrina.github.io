@@ -224,7 +224,7 @@ export function textoMetaCurto(m) {
 
 // ---------- O que cada tipo aceita do catálogo ----------
 // Filmes: só filmes. Doramas: séries asiáticas com atores. Séries: as outras séries com atores.
-// Animes (e Desenhos, se existir): só animações.
+// Animes: animações japonesas. Desenhos: as outras animações.
 export function tipoCatalogo(c) {
   const n = String(c?.nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   if (/filme/.test(n)) return 'filme';
@@ -244,6 +244,5 @@ export function classeTitulo(r) {
 }
 export function tipoAceita(tipo, classe) {
   if (!tipo) return true;
-  if (tipo === 'anime' || tipo === 'desenho') return classe === 'anime' || classe === 'desenho';
   return tipo === classe;
 }

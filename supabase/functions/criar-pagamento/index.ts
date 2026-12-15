@@ -33,7 +33,6 @@ function tipoCatalogo(nome: string) {
 }
 function tipoAceita(tipo: string | null, classe: string) {
   if (!tipo) return true;
-  if (tipo === 'anime' || tipo === 'desenho') return classe === 'anime' || classe === 'desenho';
   return tipo === classe;
 }
 
@@ -141,7 +140,7 @@ Deno.serve(async (req) => {
         if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título na lista do catálogo.' }, 400);
         const classe = await classeCatalogo(pedido.catalogo);
         if (classe && !tipoAceita(tipo, classe)) {
-          const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Animes', dorama: 'Doramas' };
+          const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
           return resposta({ erro: `Esse título é do tipo ${nomes[classe]}. Patrocine na opção ${nomes[classe]}.` }, 400);
         }
       }
