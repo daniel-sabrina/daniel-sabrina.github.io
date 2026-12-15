@@ -1204,3 +1204,4 @@ body.app { height: var(--altura, 100dvh); }
 .etiqueta.fim .ico { width: 14px; height: 14px; stroke-width: 3; }
 /* Título longo na agenda: quebra em até 2 linhas, sem reticências */
 .item-agenda .item-info h3 { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.2; overflow-wrap: anywhere; }
+.etiqueta.breve { background: rgba(168, 85, 247, .14); border-color: rgba(168, 85, 247, .45); color: #d8b4fe; font-weight: 700; white-space: nowrap; }
