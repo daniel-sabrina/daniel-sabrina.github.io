@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxo3wa6r';
+import { api, modoDemo } from './api.js?v=mxo40jqg';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxo3wa6r';
+} from './util.js?v=mxo40jqg';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -223,16 +223,19 @@ async function renderSemana() {
     }
     const per = PERIODOS.find((p) => p.id === i.periodo);
     const qtd = textoEps(i) ? ` · ${textoEps(i)}` : '';
+    // dia que já passou: selo verde de finalizado no lugar do período
+    const fim = i.data < h;
+    const selo = fim ? `<span class="etiqueta fim" title="${esc(per?.nome || '')}">${icone('check')} Finalizado</span>` : '';
     html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}">
       <img class="capa" src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
       <div class="item-info">
         <div class="etiquetas"><span class="etiqueta cat">${esc(i.categoria_nome || '')}${qtd}</span>
-          <span class="etiqueta so-celular">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span></div>
+          ${fim ? selo.replace('etiqueta fim', 'etiqueta fim so-celular') : `<span class="etiqueta so-celular">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>`}</div>
         <h3 title="${esc(i.titulo)}">${esc(i.titulo)}</h3>
         <div class="patrocinador"><img src="${esc(fotoOu(i.patrocinador_foto, i.patrocinador_nome))}" alt="">
           <span>por <b>${esc(i.patrocinador_nome || 'Anônimo')}</b></span></div>
       </div>
-      <span class="etiqueta">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>
+      ${fim ? selo : `<span class="etiqueta">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>`}
     </li>`;
   }
   lista.innerHTML = html;
