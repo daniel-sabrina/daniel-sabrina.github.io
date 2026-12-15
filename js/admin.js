@@ -1,10 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxo4kb6b';
+import { api, modoDemo } from './api.js?v=mxojvcop';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxo4kb6b';
+} from './util.js?v=mxojvcop';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -257,7 +257,9 @@ function editarPatrocinio(p) {
         <div><span class="rotulo">Nome do patrocinador</span><input class="campo" name="nome_livre" required maxlength="40" value="${esc(p.nome_livre || '')}"></div>
         <div class="linha-botoes"><button type="button" class="btn btn-vidro" id="fp-foto">${icone('camera')} ${p.foto_livre ? 'Trocar foto' : 'Escolher foto'}</button>
           <button type="button" class="btn btn-vidro" id="fp-foto-tirar" ${p.foto_livre ? '' : 'hidden'}>${icone('lixo')} Tirar foto</button></div>
-        ${novo ? '' : '<label class="chk inteiro"><input type="checkbox" name="foto_todos" checked> Usar esta foto em todos os patrocínios com esse nome</label>'}
+        ${novo ? '' : `<label class="chk inteiro"><input type="checkbox" name="foto_todos" checked> Usar esta foto em todos os patrocínios com esse nome</label>
+        <div class="ligar-conta inteiro"><div><b>A pessoa já entrou no site com o Google?</b><small>Ligue à conta dela para não virar duas pessoas no pódio.</small></div>
+          <button type="button" class="btn btn-vidro" id="fp-ligar">${icone('usuario')} Ligar a uma conta</button></div>`}
       </div>` : ''}
       <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}>
         <span class="rotulo">Capa</span>
@@ -304,6 +306,7 @@ function editarPatrocinio(p) {
     } catch (err) { aviso(err.message, 'erro'); b.innerHTML = `${icone('camera')} Escolher foto`; }
     b.disabled = false;
   });
+  $('#fp-ligar', m)?.addEventListener('click', () => escolherConta(p.nome_livre || f.elements.nome_livre.value));
   $('#fp-foto-tirar', m)?.addEventListener('click', (e) => {
     fotoLivre = null;
     $('#fp-foto-img', m).src = fotoOu(null, f.elements.nome_livre.value || '?');
@@ -391,6 +394,43 @@ async function buscarTmdb(termo) {
 // =====================================================================
 //  Tipos e preços
 // =====================================================================
+// Liga os lançamentos à mão de um nome à conta do Google de quem já entrou no site
+async function escolherConta(nome) {
+  nome = String(nome || '').trim();
+  if (!nome) return;
+  const contas = await api.contas();
+  const m = abrirModal(`
+    <h3>Ligar "${esc(nome)}" a uma conta</h3>
+    <p class="sub">Escolha quem é essa pessoa entre as contas que já entraram no site. Todos os patrocínios lançados à mão com o nome "${esc(nome)}" passam a ser dessa conta: no pódio vira uma pessoa só, com a foto do Google, e eles aparecem em "Meus patrocínios" dela.</p>
+    <input class="campo" id="lc-busca" placeholder="Buscar pelo nome…" value="${esc(nome)}">
+    <ul class="lista-contas" id="lc-lista"></ul>
+    <p class="sub" style="margin-top:10px">Não achou? A pessoa precisa entrar no site uma vez com o Google (só entrar, não precisa pagar).</p>`);
+  const lista = $('#lc-lista', m);
+  const sem = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const desenhar = () => {
+    const termo = sem($('#lc-busca', m).value.trim());
+    const achadas = contas.filter((c) => !termo || sem(c.nome).includes(termo));
+    lista.innerHTML = achadas.length ? achadas.map((c) => `<li><button type="button" class="conta-op" data-id="${esc(c.id)}">
+        <img src="${esc(fotoOu(c.foto_url, c.nome))}" alt=""><b>${esc(c.nome)}</b>${icone('direita')}</button></li>`).join('')
+      : '<li class="sub">Nenhuma conta com esse nome.</li>';
+  };
+  $('#lc-busca', m).oninput = desenhar;
+  desenhar();
+  lista.onclick = async (e) => {
+    const b = e.target.closest('.conta-op');
+    if (!b) return;
+    const c = contas.find((x) => x.id === b.dataset.id);
+    if (!confirm(`Ligar todos os patrocínios lançados à mão como "${nome}" à conta de ${c.nome}?\n\nEles passam a contar como a mesma pessoa.`)) return;
+    carregando(b, true, 'Ligando…');
+    try {
+      const feitos = await api.ligarConta(nome, c.id);
+      fecharModal();
+      aviso(`${feitos.length} ${feitos.length === 1 ? 'patrocínio ligado' : 'patrocínios ligados'} à conta de ${c.nome}.`);
+      abaPatrocinios();
+    } catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+  };
+}
+
 async function abaTipos() {
   est.categorias = await api.categorias({ todas: true });
   $('#aba').innerHTML = `

@@ -159,3 +159,14 @@
   .ac-num span { font-size: 12px; }
   .ac-link { flex-direction: column; align-items: stretch; }
 }
+
+/* Ligar lançamento à mão a uma conta do Google */
+.ligar-conta { grid-column: 1 / -1; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 14px; border-radius: 14px; border: 1px dashed rgba(168, 85, 247, .45); background: rgba(168, 85, 247, .08); }
+.ligar-conta > div { min-width: 0; flex: 1 1 220px; display: flex; flex-direction: column; gap: 2px; }
+.ligar-conta small { color: var(--suave); font-size: 13px; }
+.lista-contas { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow-y: auto; }
+.conta-op { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--borda); background: rgba(255, 255, 255, .04); color: var(--texto); font: inherit; cursor: pointer; text-align: left; }
+.conta-op:hover { border-color: #a855f7; background: rgba(168, 85, 247, .12); }
+.conta-op img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
+.conta-op b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.conta-op .ico { width: 18px; height: 18px; color: var(--suave); flex: none; }

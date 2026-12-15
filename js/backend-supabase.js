@@ -169,6 +169,14 @@ export function criar(cfg) {
       const padrao = nome.replace(/[%_\\]/g, (c) => '\\' + c);
       checar(await sb.from('patrocinios').update({ foto_livre: foto || null }).is('user_id', null).ilike('nome_livre', padrao));
     },
+    async contas() {
+      return checar(await sb.from('perfis').select('id, nome, foto_url').order('nome'));
+    },
+    // liga todos os lançamentos à mão com esse nome à conta do Google da pessoa (vira a mesma pessoa no pódio)
+    async ligarConta(nome, userId) {
+      const padrao = nome.replace(/[%_\\]/g, (c) => '\\' + c);
+      return checar(await sb.from('patrocinios').update({ user_id: userId }).is('user_id', null).ilike('nome_livre', padrao).select('id'));
+    },
     async registrarAcesso(a) {
       await sb.rpc('registrar_acesso', { p_origem: a.origem, p_dominio: a.dominio, p_dispositivo: a.dispositivo, p_visitante: a.visitante });
     },
