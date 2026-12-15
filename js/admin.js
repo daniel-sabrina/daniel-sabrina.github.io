@@ -1,12 +1,12 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxp7ekjq';
+import { api, modoDemo } from './api.js?v=mxp7wuy5';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxp7ekjq';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxp7ekjq';
-import { ligarVoltar } from './voltar.js?v=mxp7ekjq';
+} from './util.js?v=mxp7wuy5';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxp7wuy5';
+import { ligarVoltar } from './voltar.js?v=mxp7wuy5';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -133,7 +133,7 @@ async function abaDias() {
 
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Dias liberados</h2>
-      <p class="sub">Toque em M (manhã), T (tarde) ou N (noite) para liberar ou bloquear. Toque no <b>número do dia</b> para liberar e definir limite de episódios e horas daquele dia.</p></div>
+      <p class="sub">Toque em M (manhã), T (tarde) ou N (noite) para liberar ou bloquear. Toque no <b>número do dia</b> para liberar e definir limite de episódios e horas daquele dia. Num dia que já tem patrocínio (letra roxa), os outros períodos continuam livres para liberar: assim o dia recebe mais pedidos.</p></div>
       <div class="cal-nav"><button class="btn-icone" id="d-ant">${icone('esquerda')}</button>
         <strong>${MESES[m.getMonth()]} ${m.getFullYear()}</strong>
         <button class="btn-icone" id="d-prox">${icone('direita')}</button></div></div>
