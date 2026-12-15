@@ -321,7 +321,8 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
 .cm-dia:disabled .num { color: var(--fraco); }
 .cm-dia.tem-livre { border-color: rgba(52, 211, 153, .35); background: linear-gradient(160deg, rgba(52, 211, 153, .12), rgba(52, 211, 153, .02)); }
 .cm-dia.tem-livre:hover { transform: translateY(-2px); border-color: rgba(52, 211, 153, .7); }
-.cm-dia.so-ocupado { background: linear-gradient(160deg, rgba(168, 85, 247, .14), rgba(168, 85, 247, .03)); border-color: rgba(168, 85, 247, .3); }
+.cm-dia.so-ocupado { background: linear-gradient(160deg, rgba(239, 68, 68, .12), rgba(239, 68, 68, .02)); border-color: rgba(239, 68, 68, .35); }
+.cm-dia.so-ocupado:hover { border-color: rgba(239, 68, 68, .7); }
 .cm-dia.hoje .num { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .cm-dia.hoje::after { content: 'hoje'; position: absolute; top: 9px; right: 9px; font-size: 10px; font-weight: 700; color: #f9a8d4; text-transform: uppercase; letter-spacing: .06em; }
 .cm-dia.selecionado { outline: 2px solid var(--rosa); outline-offset: 1px; box-shadow: 0 0 24px -4px rgba(236, 72, 153, .6); }
@@ -368,7 +369,7 @@ main { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
 .ca-grade .dsem { font-size: 9.5px; font-weight: 700; }
 .ca-grade button.tem-livre { background: rgba(52, 211, 153, .2); color: #d1fae5; font-weight: 700; }
 .ca-grade button.tem-livre:hover { background: var(--verde); color: #052e1c; }
-.ca-grade button.so-ocupado { background: rgba(168, 85, 247, .22); color: #f3e8ff; }
+.ca-grade button.so-ocupado { background: rgba(239, 68, 68, .2); color: #fee2e2; }
 .ca-grade button.hoje { box-shadow: inset 0 0 0 1.5px var(--rosa); color: #fff; }
 .ca-grade button:disabled { cursor: default; }
 
