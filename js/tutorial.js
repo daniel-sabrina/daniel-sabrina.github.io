@@ -52,7 +52,7 @@ function passos() {
     { aba: 'podio', alvo: '.bloco-podio', alvoCel: '#podio-palco', titulo: 'Pódio do mês',
       texto: 'Quem mais patrocinar no mês sobe no pódio, com foto e o que patrocinou.' },
     { aba: 'opcoes', alvo: '.opc-meta', clicar: true, titulo: 'Metas coletivas',
-      texto: 'Quer ajudar sem escolher um dia? Apoie uma meta com qualquer valor; quando ela completar, a gente assiste.' },
+      texto: 'Quer ajudar sem escolher um dia? Toque nas metas para ver todas: quanto falta, quem já apoiou e o botão <b>Contribuir</b>, com qualquer valor. Quando completar, a gente assiste.' },
     { alvo: '#btn-como', clicar: true, titulo: 'Pronto! 🎉',
       texto: 'Se quiser ver de novo, é só tocar em <b>Como funciona</b>.' },
   ].filter((p) => !p.alvo || document.querySelector(p.alvo));

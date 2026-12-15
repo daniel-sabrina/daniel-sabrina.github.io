@@ -1,11 +1,11 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxovqu71';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxovqu71';
+import { api, modoDemo } from './api.js?v=mxovzcm9';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxovzcm9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxovqu71';
+} from './util.js?v=mxovzcm9';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -519,10 +519,74 @@ function renderOpcoes() {
   }
   el.onclick = (e) => {
     const m = e.target.closest('[data-meta]')?.dataset.meta;
-    if (m) { abrirApoioMeta(est.metas.find((x) => String(x.id) === m)); return; }
+    if (m) { abrirMetas(m); return; }
     const c = e.target.closest('[data-cat]')?.dataset.cat;
     if (c) abrirFolha(est.categorias.find((x) => String(x.id) === c));
   };
+}
+
+// Todas as metas numa janela: ativas (das mais perto de completar) e concluídas
+const pctMeta = (m) => Math.min(100, (Number(m.arrecadado) / Number(m.valor_meta)) * 100 || 0);
+async function abrirMetas(destaque = null) {
+  marcar('viu_metas', destaque ? (est.metas.find((x) => String(x.id) === String(destaque))?.titulo || '') : 'botão');
+  const m = abrirModal(`<div class="mt-cab"><span class="dd-alca" aria-hidden="true"></span>
+      <h3>Metas coletivas</h3><p class="sub">Junte com outras pessoas: quando a meta completa, a gente assiste ao vivo.</p>
+      <div class="mt-barra"><div class="mt-abas" role="tablist"></div><div class="mt-filtro"></div></div></div>
+    <div class="mt-grade"><p class="mt-carregando">Carregando…</p></div>`, { classe: 'modal-metas' });
+  const [todas, apoios] = await Promise.all([api.metas({ todas: true }).catch(() => est.metas), api.apoiadoresMetas?.().catch(() => null)]);
+  if (!document.body.contains(m)) return;
+  // metas desligadas pelo dono só aparecem se já foram batidas
+  const lista = todas.filter((x) => x.ativo !== false || pctMeta(x) >= 100);
+  const porMeta = new Map();
+  (apoios || []).forEach((a) => { const k = String(a.meta_id); if (!porMeta.has(k)) porMeta.set(k, []); porMeta.get(k).push(a); });
+  const ativas = lista.filter((x) => pctMeta(x) < 100).sort((a, b) => pctMeta(b) - pctMeta(a));
+  const batidas = lista.filter((x) => pctMeta(x) >= 100);
+  const tipos = [...new Set(lista.map((x) => x.midia).filter(Boolean))];
+  let aba = destaque && batidas.some((x) => String(x.id) === String(destaque)) ? 'batidas' : 'ativas';
+  let tipo = '';
+  const nomeTipo = { tv: 'Séries e animes', movie: 'Filmes' };
+
+  const cartao = (x) => {
+    const pct = pctMeta(x), batida = pct >= 100;
+    const falta = Math.max(0, Number(x.valor_meta) - Number(x.arrecadado));
+    const ap = porMeta.get(String(x.id)) || [];
+    const n = ap.length || Number(x.apoiadores) || 0;
+    const maior = ap[0];
+    const fotos = ap.slice(0, 5).map((a) => `<img src="${esc(fotoOu(a.foto_url, a.nome))}" alt="" title="${esc(a.nome || '')}">`).join('');
+    return `<article class="mt-card${batida ? ' batida' : ''}${String(x.id) === String(destaque) ? ' mt-destaque' : ''}" data-id="${esc(x.id)}">
+      <div class="mt-capa"><span class="mt-fundo" style="background-image:url('${esc(x.imagem_url || 'img/meta.svg')}')"></span>
+        <img src="${esc(x.imagem_url || 'img/meta.svg')}" alt="" loading="lazy">
+        ${batida ? `<span class="mt-selo">${icone('check')} Meta batida!</span>` : `<span class="mt-pct">${Math.floor(pct)}%</span>`}</div>
+      <div class="mt-corpo">
+        <h4>${esc(x.titulo)}</h4>
+        ${textoMeta(x) ? `<p class="mt-eps">${esc(textoMeta(x))}</p>` : ''}
+        <div class="mt-progresso"><span class="mt-trilho"><i style="width:0%" data-pct="${pct}"></i></span>
+          <div class="mt-valores"><b>${brl(x.arrecadado)}</b><span>de ${brl(x.valor_meta)}</span></div>
+          <small>${batida ? 'Completou! Logo entra na agenda.' : `Faltam <b>${brl(falta)}</b>`}</small></div>
+        <div class="mt-apoio">${n ? `<span class="mt-fotos">${fotos}${ap.length > 5 ? `<i>+${ap.length - 5}</i>` : ''}</span>
+          <span class="mt-quem">${n} ${n === 1 ? 'apoiador' : 'apoiadores'}${maior ? `<small>${icone('coroa')} Maior apoio: <b>${esc(maior.nome || '')}</b>${maior.total != null ? ` · ${brl(maior.total)}` : ''}</small>` : ''}</span>`
+          : '<span class="mt-quem mt-primeiro">Seja a primeira pessoa a apoiar!</span>'}</div>
+        ${batida ? '' : `<button class="btn btn-primario mt-contribuir" data-apoiar="${esc(x.id)}">${icone('coracao')} Contribuir</button>`}
+      </div></article>`;
+  };
+  const desenhar = () => {
+    $('.mt-abas', m).innerHTML = [['ativas', 'Ativas', ativas.length], ['batidas', 'Concluídas', batidas.length]]
+      .map(([id, nome, q]) => `<button role="tab" data-aba-meta="${id}" aria-selected="${aba === id}">${nome}<span>${q}</span></button>`).join('');
+    $('.mt-filtro', m).innerHTML = tipos.length > 1 ? ['', ...tipos].map((tp) => `<button data-tipo="${tp}" aria-pressed="${tipo === tp}">${tp ? nomeTipo[tp] || tp : 'Todas'}</button>`).join('') : '';
+    const itens = (aba === 'ativas' ? ativas : batidas).filter((x) => !tipo || x.midia === tipo);
+    $('.mt-grade', m).innerHTML = itens.length ? itens.map(cartao).join('')
+      : `<p class="mt-vazio">${tipo ? 'Nenhuma meta deste tipo aqui.' : aba === 'ativas' ? 'Nenhuma meta aberta agora. Volte em breve!' : 'Nenhuma meta batida ainda. Ajude a completar a primeira!'}</p>`;
+    setTimeout(() => m.querySelectorAll('.mt-trilho i').forEach((i) => { i.style.width = i.dataset.pct + '%'; }), 60);
+    const alvo = destaque && m.querySelector('.mt-card.mt-destaque');
+    if (alvo) alvo.scrollIntoView({ block: 'nearest' });
+  };
+  m.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-aba-meta]'); if (a) { aba = a.dataset.abaMeta; destaque = null; desenhar(); return; }
+    const f = e.target.closest('[data-tipo]'); if (f) { tipo = f.dataset.tipo; destaque = null; desenhar(); return; }
+    const b = e.target.closest('[data-apoiar]');
+    if (b) abrirApoioMeta(lista.find((x) => String(x.id) === b.dataset.apoiar));
+  });
+  desenhar();
 }
 
 function abrirApoioMeta(meta) {

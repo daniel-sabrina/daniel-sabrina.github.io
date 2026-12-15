@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxovqu71';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxovzcm9';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -152,6 +152,20 @@ export function criar() {
         const pagos = bd.patrocinios.filter((p) => p.meta_id === m.id && p.status === 'pago');
         return { ...m, arrecadado: pagos.reduce((s, p) => s + p.valor, 0), apoiadores: new Set(pagos.map((p) => p.user_id || p.nome_livre)).size };
       }));
+    },
+    async apoiadoresMetas() {
+      await espera(60);
+      const soma = new Map();
+      for (const p of bd.patrocinios) {
+        if (p.status !== 'pago' || !p.meta_id) continue;
+        const k = p.meta_id + '|' + (p.user_id || 'livre:' + String(p.nome_livre || '').toLowerCase());
+        const pf = perfilDe(p.user_id);
+        const a = soma.get(k) || { meta_id: p.meta_id, nome: pf?.nome ?? p.nome_livre, foto_url: pf?.foto_url ?? p.foto_livre, total: 0 };
+        a.total += Number(p.valor); soma.set(k, a);
+      }
+      const lista = [...soma.values()].sort((x, y) => String(x.meta_id).localeCompare(String(y.meta_id)) || y.total - x.total);
+      const ordem = {};
+      return copia(lista.map((x) => ({ ...x, total: bd.site.mostrar_valores_podio ? x.total : null, ordem: (ordem[x.meta_id] = (ordem[x.meta_id] || 0) + 1) })));
     },
     async agenda(de, ate) {
       await espera();

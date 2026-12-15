@@ -43,6 +43,11 @@ export function criar(cfg) {
     async disponibilidade(de, ate) {
       return checar(await sb.from('disponibilidade').select('*').gte('data', de).lte('data', ate));
     },
+    // quem apoiou cada meta; null se a função ainda não existir no banco
+    async apoiadoresMetas() {
+      const { data, error } = await sb.rpc('apoiadores_metas');
+      return error ? null : data;
+    },
     async podio(mes = null) {
       return checar(await sb.rpc('podio', { p_mes: mes }));
     },
