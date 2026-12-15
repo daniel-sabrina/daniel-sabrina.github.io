@@ -95,3 +95,10 @@ test('demonstração: vários pedidos dividem a noite e o que não cabe é recus
   const bd2 = JSON.parse(guardado.get('patrocinios-demo-v1')); bd2.usuario = { id: 'u2' }; guardado.set('patrocinios-demo-v1', JSON.stringify(bd2));
   await assert.rejects(criar().pagar({ ...anime(1), periodo: 'tarde' }), /Alguém acabou de reservar/);
 });
+
+test('antes da migração (patrocínio sem "minutos"): um por período, mesmo com tempo definido', () => {
+  const s = situacao({ site: {}, disp: { max_horas: 5 }, itens: [{ status: 'pago' }] });
+  assert.equal(s.cap, null);
+  assert.ok(!s.livre);
+  assert.ok(situacao({ site: {}, disp: { max_horas: 5 }, itens: [] }).livre);
+});

@@ -34,7 +34,9 @@ export function capacidade(site, disp) {
 export function situacao({ site, disp, itens = [], passado = false }) {
   const usado = itens.reduce((s, x) => s + (Number(x.minutos) || 0), 0);
   const pagos = itens.filter((x) => x.status === 'pago').length;
-  const cap = disp ? capacidade(site, disp) : null;
+  // banco ainda sem a coluna "minutos" (migração não rodada): vale a regra antiga, um por período
+  const bancoAntigo = itens.some((x) => !('minutos' in x));
+  const cap = disp && !bancoAntigo ? capacidade(site, disp) : null;
   const restante = cap == null ? null : Math.max(cap - usado, 0);
   let livre = false;
   if (disp && !passado) livre = cap == null ? itens.length === 0 : restante >= MIN_LIVRE;
