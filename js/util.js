@@ -82,6 +82,8 @@ const ICONES = {
   lixo: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
   busca: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  copiar: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   estrela: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" fill="currentColor"/>',
   pix: '<path d="M12 2.5l4 4-4 4-4-4zM12 13.5l4 4-4 4-4-4zM2.5 12l4-4 4 4-4 4zM13.5 12l4-4 4 4-4 4z"/>',
   cartao: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
@@ -246,3 +248,42 @@ export function tipoAceita(tipo, classe) {
   if (!tipo) return true;
   return tipo === classe;
 }
+
+// ---------- Origem dos acessos (de onde a pessoa veio) ----------
+// nome da origem → domínio (para mostrar o ícone) e nome bonito
+export const ORIGENS = {
+  cinefy: { dominio: 'cinefy.gg', nome: 'Cinefy' },
+  instagram: { dominio: 'instagram.com', nome: 'Instagram' },
+  whatsapp: { dominio: 'whatsapp.com', nome: 'WhatsApp' },
+  youtube: { dominio: 'youtube.com', nome: 'YouTube' },
+  twitch: { dominio: 'twitch.tv', nome: 'Twitch' },
+  tiktok: { dominio: 'tiktok.com', nome: 'TikTok' },
+  facebook: { dominio: 'facebook.com', nome: 'Facebook' },
+  kick: { dominio: 'kick.com', nome: 'Kick' },
+  discord: { dominio: 'discord.com', nome: 'Discord' },
+  x: { dominio: 'x.com', nome: 'X (Twitter)' },
+  google: { dominio: 'google.com', nome: 'Google' },
+  telegram: { dominio: 'telegram.org', nome: 'Telegram' },
+  direto: { dominio: '', nome: 'Direto (link digitado ou salvo)' },
+};
+// domínio de quem mandou a pessoa → nome da origem
+const POR_DOMINIO = [
+  [/(^|\.)cinefy\.gg$/, 'cinefy'], [/(^|\.)instagram\.com$/, 'instagram'], [/(^|\.)(whatsapp\.com|wa\.me)$/, 'whatsapp'],
+  [/(^|\.)(youtube\.com|youtu\.be)$/, 'youtube'], [/(^|\.)twitch\.tv$/, 'twitch'], [/(^|\.)tiktok\.com$/, 'tiktok'],
+  [/(^|\.)(facebook\.com|fb\.com|messenger\.com)$/, 'facebook'], [/(^|\.)kick\.com$/, 'kick'], [/(^|\.)discord(app)?\.com$/, 'discord'],
+  [/(^|\.)(x\.com|twitter\.com|t\.co)$/, 'x'], [/(^|\.)google\.[a-z.]+$/, 'google'], [/(^|\.)(t\.me|telegram\.org)$/, 'telegram'],
+];
+export function origemDoAcesso(url = location.href, referrer = document.referrer) {
+  const u = new URL(url);
+  const param = ['de', 'origem', 'utm_source', 'ref'].map((k) => u.searchParams.get(k)).find(Boolean);
+  let host = '';
+  try { host = referrer ? new URL(referrer).hostname.replace(/^www\.|^m\.|^l\./, '') : ''; } catch { host = ''; }
+  if (host === u.hostname) host = '';
+  let origem = param ? param.toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) : '';
+  if (!origem && host) origem = (POR_DOMINIO.find(([re]) => re.test(host)) || [null, host])[1];
+  if (!origem) origem = 'direto';
+  const dominio = ORIGENS[origem]?.dominio || (POR_DOMINIO.some(([re]) => re.test(host)) ? '' : host) || (origem.includes('.') ? origem : '');
+  return { origem, dominio };
+}
+export const nomeOrigem = (o) => ORIGENS[o]?.nome || (o.charAt(0).toUpperCase() + o.slice(1));
+export const iconeOrigem = (dominio) => (dominio ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(dominio)}&sz=64` : '');

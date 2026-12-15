@@ -1,9 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxo4agvb';
+import { api, modoDemo } from './api.js?v=mxo4kb6b';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
-} from './util.js?v=mxo4agvb';
+  ORIGENS, nomeOrigem, iconeOrigem,
+} from './util.js?v=mxo4kb6b';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -57,7 +58,7 @@ function telaAcesso(tipo, usuario) {
 }
 
 function abrirAba() {
-  const fn = { dias: abaDias, patrocinios: abaPatrocinios, tipos: abaTipos, metas: abaMetas, site: abaSite }[est.aba];
+  const fn = { dias: abaDias, patrocinios: abaPatrocinios, tipos: abaTipos, metas: abaMetas, acessos: abaAcessos, site: abaSite }[est.aba];
   $('#aba').innerHTML = '<div class="esqueleto" style="height:300px"></div>';
   fn().catch((e) => { console.error(e); aviso(e.message, 'erro'); });
 }
@@ -670,6 +671,88 @@ function ligarCatalogoMeta(el, mt, trocarImagem) {
 // =====================================================================
 //  Site
 // =====================================================================
+// =====================================================================
+//  Acessos: de onde vêm as pessoas
+// =====================================================================
+async function abaAcessos() {
+  est.acPeriodo = est.acPeriodo || 30;
+  const dias = est.acPeriodo;
+  const inicio = new Date(); inicio.setHours(0, 0, 0, 0); inicio.setDate(inicio.getDate() - (dias - 1));
+  const lista = await api.acessos(inicio.toISOString());
+
+  const pessoas = new Set(lista.map((a) => a.visitante || Math.random())).size;
+  const celular = lista.filter((a) => a.dispositivo === 'celular').length;
+  const porOrigem = new Map();
+  lista.forEach((a) => {
+    const o = porOrigem.get(a.origem) || { origem: a.origem, dominio: a.dominio || ORIGENS[a.origem]?.dominio || '', total: 0, pessoas: new Set() };
+    o.total++; o.pessoas.add(a.visitante); porOrigem.set(a.origem, o);
+  });
+  const origens = [...porOrigem.values()].sort((a, b) => b.total - a.total);
+  const maior = origens[0]?.total || 1;
+
+  // acessos por dia
+  const porDia = new Map();
+  for (let i = 0; i < dias; i++) porDia.set(ymd(somaDias(inicio, i)), 0);
+  lista.forEach((a) => { const d = ymd(new Date(a.criado_em)); if (porDia.has(d)) porDia.set(d, porDia.get(d) + 1); });
+  const maxDia = Math.max(1, ...porDia.values());
+
+  const iconeDe = (o) => o.origem === 'direto'
+    ? `<span class="ac-ico ac-ico-letra">${icone('link')}</span>`
+    : o.dominio
+      ? `<img class="ac-ico" src="${esc(iconeOrigem(o.dominio))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ac-ico ac-ico-letra',textContent:'${esc(nomeOrigem(o.origem).charAt(0))}'}))">`
+      : `<span class="ac-ico ac-ico-letra">${esc(nomeOrigem(o.origem).charAt(0))}</span>`;
+
+  const base = location.origin + location.pathname.replace(/admin\.html$/, '');
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Acessos</h2><p class="sub">De onde vêm as pessoas que abrem o site. Use os links com rastreio abaixo em cada lugar que você divulga.</p></div>
+      <div class="ac-periodo" role="group">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']].map(([n, t]) => `<button class="btn btn-vidro ${n === dias ? 'ativo' : ''}" data-dias="${n}">${t}</button>`).join('')}</div></div>
+
+    <div class="ac-resumo">
+      <div class="cartao ac-num"><span>Acessos</span><b>${lista.length}</b></div>
+      <div class="cartao ac-num"><span>Pessoas</span><b>${pessoas}</b></div>
+      <div class="cartao ac-num"><span>Pelo celular</span><b>${lista.length ? Math.round((celular / lista.length) * 100) : 0}%</b></div>
+    </div>
+
+    <div class="ac-grade">
+      <div class="cartao">
+        <h3 class="ac-tit">Por origem</h3>
+        ${origens.length ? `<ul class="ac-origens">${origens.map((o) => `<li>
+          ${iconeDe(o)}
+          <div class="ac-o-info"><div class="ac-o-linha"><b>${esc(nomeOrigem(o.origem))}</b><span>${o.total} · ${Math.round((o.total / lista.length) * 100)}%</span></div>
+            <div class="ac-barra"><i style="width:${Math.max(3, (o.total / maior) * 100)}%"></i></div>
+            <small>${o.pessoas.size} ${o.pessoas.size === 1 ? 'pessoa' : 'pessoas'}${o.dominio && o.origem !== o.dominio ? ` · ${esc(o.dominio)}` : ''}</small></div>
+        </li>`).join('')}</ul>` : '<p class="sub">Nenhum acesso nesse período ainda.</p>'}
+      </div>
+      <div class="cartao">
+        <h3 class="ac-tit">Por dia</h3>
+        <div class="ac-dias" style="--n:${dias}">${[...porDia].map(([d, n]) => `<div class="ac-dia" title="${esc(fmtDiaCurto(d))}: ${n}"><i style="height:${(n / maxDia) * 100}%"></i></div>`).join('')}</div>
+        <div class="ac-dias-rot"><span>${esc(fmtDiaCurto(ymd(inicio)))}</span><span>Hoje</span></div>
+
+        <h3 class="ac-tit" style="margin-top:22px">Criar link com rastreio</h3>
+        <p class="sub">Escolha onde vai colocar o link. Cada acesso por ele aparece com o nome e o ícone do lugar.</p>
+        <div class="ac-chips">${Object.entries(ORIGENS).filter(([k]) => k !== 'direto' && k !== 'google').map(([k, o]) => `<button class="ac-chip" data-origem="${k}"><img src="${esc(iconeOrigem(o.dominio))}" alt="">${esc(o.nome)}</button>`).join('')}</div>
+        <div class="linha-botoes ac-gerar"><input class="campo" id="ac-nome" maxlength="40" placeholder="ou digite um nome (ex.: grupo-familia)"></div>
+        <div class="ac-link" id="ac-link" hidden><code id="ac-url"></code><button class="btn btn-primario" id="ac-copiar">${icone('copiar')} Copiar</button></div>
+      </div>
+    </div>`;
+
+  $('#aba').querySelectorAll('[data-dias]').forEach((b) => { b.onclick = () => { est.acPeriodo = Number(b.dataset.dias); abaAcessos(); }; });
+  const mostrarLink = (nome) => {
+    const limpo = String(nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    $('#ac-link').hidden = !limpo;
+    $('#ac-url').textContent = `${base}?de=${limpo}`;
+    $('#aba').querySelectorAll('.ac-chip').forEach((c) => c.classList.toggle('ativo', c.dataset.origem === limpo));
+  };
+  $('#aba').querySelectorAll('.ac-chip').forEach((c) => { c.onclick = () => { $('#ac-nome').value = ''; mostrarLink(c.dataset.origem); }; });
+  $('#ac-nome').oninput = (e) => mostrarLink(e.target.value);
+  $('#ac-copiar').onclick = async (e) => {
+    const t = $('#ac-url').textContent;
+    try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNode($('#ac-url')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+    e.currentTarget.innerHTML = `${icone('check')} Copiado!`;
+    setTimeout(() => { if (e.target.isConnected) $('#ac-copiar').innerHTML = `${icone('copiar')} Copiar`; }, 1800);
+  };
+}
+
 async function abaSite() {
   const s = est.site = await api.site();
   let avatar = s.avatar_url;

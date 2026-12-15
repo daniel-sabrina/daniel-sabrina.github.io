@@ -116,3 +116,46 @@
 .patro-ed { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 14px; align-items: center; }
 .patro-ed img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; grid-row: span 2; background: var(--fundo-2); border: 2px solid var(--borda); }
 .patro-ed .chk { grid-column: 1 / -1; }
+
+/* ---------- Aba Acessos ---------- */
+.ac-periodo { display: flex; gap: 6px; flex-wrap: wrap; }
+.ac-periodo .btn { padding: 8px 14px; font-size: 14px; }
+.ac-periodo .btn.ativo { background: var(--grad, linear-gradient(135deg, #a855f7, #ec4899)); border-color: transparent; color: #fff; }
+.ac-resumo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ac-num { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; }
+.ac-num span { color: var(--suave); font-size: 13px; font-weight: 600; }
+.ac-num b { font-size: 28px; line-height: 1.1; }
+.ac-grade { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.ac-tit { font-size: 17px; margin-bottom: 12px; }
+.ac-origens { list-style: none; display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; }
+.ac-origens li { display: flex; gap: 12px; align-items: center; }
+.ac-ico { width: 36px; height: 36px; border-radius: 10px; flex: none; background: #fff; padding: 5px; object-fit: contain; }
+.ac-ico-letra { display: grid; place-items: center; background: var(--fundo-2); color: var(--texto); font-weight: 700; padding: 0; border: 1px solid var(--borda); }
+.ac-ico-letra .ico { width: 18px; height: 18px; }
+.ac-o-info { flex: 1; min-width: 0; }
+.ac-o-linha { display: flex; justify-content: space-between; gap: 10px; }
+.ac-o-linha b { overflow-wrap: anywhere; }
+.ac-o-linha span { color: var(--suave); white-space: nowrap; font-size: 14px; }
+.ac-barra { height: 7px; border-radius: 99px; background: rgba(255, 255, 255, .07); margin: 6px 0 4px; overflow: hidden; }
+.ac-barra i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #a855f7, #ec4899); }
+.ac-o-info small { color: var(--suave); font-size: 12px; overflow-wrap: anywhere; }
+.ac-dias { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; height: 110px; align-items: end; }
+.ac-dia { height: 100%; display: flex; align-items: flex-end; }
+.ac-dia i { display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: linear-gradient(180deg, #ec4899, #a855f7); }
+.ac-dias-rot { display: flex; justify-content: space-between; color: var(--suave); font-size: 12px; margin-top: 6px; }
+.ac-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.ac-chip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px 7px 8px; border-radius: 99px; border: 1px solid var(--borda); background: rgba(255, 255, 255, .04); color: var(--texto); font: inherit; font-size: 14px; cursor: pointer; }
+.ac-chip img { width: 20px; height: 20px; border-radius: 5px; background: #fff; padding: 2px; }
+.ac-chip.ativo, .ac-chip:hover { border-color: #a855f7; background: rgba(168, 85, 247, .15); }
+.ac-gerar .campo { flex: 1; min-width: 0; }
+.ac-link { display: flex; gap: 8px; align-items: center; margin-top: 10px; padding: 10px; border-radius: 12px; background: rgba(168, 85, 247, .1); border: 1px solid rgba(168, 85, 247, .35); }
+.ac-link code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.ac-link .btn { flex: none; }
+@media (max-width: 860px) { .ac-grade { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 480px) {
+  .ac-resumo { gap: 8px; }
+  .ac-num { padding: 12px; }
+  .ac-num b { font-size: 22px; }
+  .ac-num span { font-size: 12px; }
+  .ac-link { flex-direction: column; align-items: stretch; }
+}

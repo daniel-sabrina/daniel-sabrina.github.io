@@ -165,7 +165,15 @@ export function criar(cfg) {
       return checar(await sb.from('patrocinios').insert(campos).select().single());
     },
     async fotoPatrocinadorLivre(nome, foto) {
-      checar(await sb.from('patrocinios').update({ foto_livre: foto || null }).is('user_id', null).ilike('nome_livre', nome.replace(/[%_\\]/g, '\\    async excluirPatrocinio(id) {')));
+      // ilike sem curingas: escapa % _ e \ do nome
+      const padrao = nome.replace(/[%_\\]/g, (c) => '\\' + c);
+      checar(await sb.from('patrocinios').update({ foto_livre: foto || null }).is('user_id', null).ilike('nome_livre', padrao));
+    },
+    async registrarAcesso(a) {
+      await sb.rpc('registrar_acesso', { p_origem: a.origem, p_dominio: a.dominio, p_dispositivo: a.dispositivo, p_visitante: a.visitante });
+    },
+    async acessos(desde) {
+      return checar(await sb.from('acessos').select('criado_em, origem, dominio, dispositivo, visitante').gte('criado_em', desde).order('criado_em', { ascending: false }).limit(20000));
     },
     async excluirPatrocinio(id) {
       checar(await sb.from('patrocinios').delete().eq('id', id));

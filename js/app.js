@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxo4agvb';
+import { api, modoDemo } from './api.js?v=mxo4kb6b';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
-  limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxo4agvb';
+  limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
+} from './util.js?v=mxo4kb6b';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -33,6 +33,7 @@ const chave = (d, p) => `${d}|${p}`;
 async function iniciar() {
   if (modoDemo) mostrarFaixaDemo();
   tratarRetornoPagamento();
+  registrarAcesso();
 
   est.usuario = await api.usuario();
   api.aoMudarLogin(async (u) => { est.usuario = u; await carregarConta(); });
@@ -44,6 +45,23 @@ async function iniciar() {
 
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
   retomarPedidoPendente();
+}
+
+// Conta de onde a pessoa veio (link com ?de=cinefy, ou o site que mandou)
+function registrarAcesso() {
+  try {
+    if (/^(localhost|127\.)/.test(location.hostname) && !modoDemo) return;
+    const { origem, dominio } = origemDoAcesso();
+    let visitante = localStorage.getItem('visitante');
+    if (!visitante) { visitante = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('visitante', visitante); }
+    const dispositivo = matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 'celular' : 'pc';
+    api.registrarAcesso({ origem, dominio, dispositivo, visitante }).catch(() => {});
+    // tira o ?de= do endereço, para não contar de novo se a pessoa compartilhar
+    const tirar = ['de', 'origem', 'utm_source', 'utm_medium', 'utm_campaign', 'ref'];
+    const partes = location.search.slice(1).split('&').filter(Boolean);
+    const ficam = partes.filter((p) => !tirar.includes(decodeURIComponent(p.split('=')[0])));
+    if (ficam.length !== partes.length) history.replaceState(null, '', location.pathname + (ficam.length ? '?' + ficam.join('&') : '') + location.hash);
+  } catch { /* contagem nunca atrapalha o site */ }
 }
 
 function mostrarFaixaDemo() {

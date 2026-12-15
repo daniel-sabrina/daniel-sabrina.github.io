@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxo4agvb';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxo4kb6b';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -280,6 +280,16 @@ export function criar() {
       return copia(bd.patrocinios.filter((p) => !status || p.status === status)
         .sort((a, b) => b.criado_em.localeCompare(a.criado_em))
         .map((p) => ({ ...p, perfil: perfilDe(p.user_id) ? { nome: perfilDe(p.user_id).nome, foto_url: perfilDe(p.user_id).foto_url } : null })));
+    },
+    async registrarAcesso(a) {
+      bd.acessos = bd.acessos || [];
+      if (bd.acessos.some((x) => x.visitante === a.visitante && Date.now() - new Date(x.criado_em) < 30 * 60000)) return;
+      bd.acessos.unshift({ ...a, criado_em: new Date().toISOString() });
+      salvar();
+    },
+    async acessos(desde) {
+      await espera();
+      return copia((bd.acessos || []).filter((x) => x.criado_em >= desde));
     },
     async fotoPatrocinadorLivre(nome, foto) {
       bd.patrocinios.filter((x) => !x.user_id && String(x.nome_livre || '').toLowerCase() === nome.toLowerCase()).forEach((x) => { x.foto_livre = foto || null; });
