@@ -27,6 +27,7 @@ function tipoCatalogo(nome: string) {
   if (/filme/.test(n)) return 'filme';
   if (/anime/.test(n)) return 'anime';
   if (/desenho/.test(n)) return 'desenho';
+  if (/dorama/.test(n)) return 'dorama';
   if (/serie/.test(n)) return 'serie';
   return null;
 }
@@ -50,7 +51,10 @@ async function classeCatalogo(c: any): Promise<string | null> {
     const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
     if (!r.ok) return null;
     const d = await r.json();
-    if (!(d.genres || []).some((g: any) => g.id === 16)) return 'serie';
+    if (!(d.genres || []).some((g: any) => g.id === 16)) {
+      const asia = (d.origin_country || []).some((p: string) => ['KR', 'JP', 'CN', 'TW', 'TH', 'HK'].includes(p)) || ['ko', 'ja', 'zh', 'th', 'cn'].includes(d.original_language);
+      return asia ? 'dorama' : 'serie';
+    }
     return (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
   } catch { return null; }
 }
@@ -137,7 +141,7 @@ Deno.serve(async (req) => {
         if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título na lista do catálogo.' }, 400);
         const classe = await classeCatalogo(pedido.catalogo);
         if (classe && !tipoAceita(tipo, classe)) {
-          const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos' };
+          const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Animes', dorama: 'Doramas' };
           return resposta({ erro: `Esse título é do tipo ${nomes[classe]}. Patrocine na opção ${nomes[classe]}.` }, 400);
         }
       }

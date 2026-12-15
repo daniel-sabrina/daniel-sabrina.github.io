@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxo3i3oy';
+import { api, modoDemo } from './api.js?v=mxo3k87o';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxo3i3oy';
+} from './util.js?v=mxo3k87o';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -811,7 +811,7 @@ function ligarBuscaCatalogo() {
       // só o que é deste tipo fica clicável; o resto mostra onde patrocinar
       const tipo = tipoCatalogo(est.categoria);
       const res = brutos.map((r) => ({ ...r, ok: tipoAceita(tipo, classeTitulo(r)) })).sort((x, y) => y.ok - x.ok);
-      const nomeClasse = { filme: 'Filme', serie: 'Série', anime: 'Anime', desenho: 'Desenho' };
+      const nomeClasse = { filme: 'Filme', serie: 'Série', anime: 'Anime', desenho: 'Desenho', dorama: 'Dorama' };
       const ondePatrocinar = (r) => {
         const cl = classeTitulo(r);
         const cat = est.categorias.find((c) => tipoCatalogo(c) === cl) || est.categorias.find((c) => tipoCatalogo(c) && tipoAceita(tipoCatalogo(c), cl));
