@@ -1,10 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxosvl8k';
+import { api, modoDemo } from './api.js?v=mxotabnb';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxosvl8k';
+} from './util.js?v=mxotabnb';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -744,6 +744,9 @@ const PASSOS = {
   iniciou_pagamento: ['Foi para o pagamento', 'cartao'],
   voltou_pagamento: ['Voltou do Mercado Pago', 'cartao'],
   pagou: ['Pagou', 'check'],
+  fez_login: ['Entrou com a conta do Google', 'usuario'],
+  criou_conta: ['Criou a conta no site', 'usuario'],
+  completou_cadastro: ['Se cadastrou (escolheu nome e foto)', 'usuario'],
   abriu_link: ['Abriu', 'link'],
 };
 const FUNIL = [
@@ -785,6 +788,94 @@ function chipDelta(agora, antes) {
   return p > 0 ? `<span class="ac-delta sobe">▲ ${p}%</span>` : p < 0 ? `<span class="ac-delta desce">▼ ${-p}%</span>` : '<span class="ac-delta igual">= igual</span>';
 }
 
+function iconeOrigemHtml(origem, dominio, cls = 'ac-ico') {
+  const letra = esc(nomeOrigem(origem).charAt(0));
+  if (origem === 'direto') return `<span class="${cls} ac-ico-letra">${icone('link')}</span>`;
+  if (!dominio) return `<span class="${cls} ac-ico-letra">${letra}</span>`;
+  return `<img class="${cls}" src="${esc(iconeOrigem(dominio))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ac-ico-letra',textContent:'${letra}'}))">`;
+}
+const dominioDe = (a) => a.dominio || ORIGENS[a.origem]?.dominio || '';
+const fotoPessoa = (p, cls = 'ac-av') => (p ? `<img class="${cls}" src="${esc(fotoOu(p.foto_url, p.nome))}" alt="">` : `<span class="${cls} ac-av-anon">${icone('usuario')}</span>`);
+const aparelho = (d) => (d ? `<span>${icone(d === 'pc' ? 'pc' : 'celular')} ${d === 'pc' ? 'Computador' : 'Celular'}</span>` : '');
+const haQuanto = (t) => { const m = Math.floor((Date.now() - t) / 60e3); return m < 1 ? 'agora há pouco' : m < 60 ? `há ${m} min` : `há ${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim(); };
+// a conta foi criada durante a visita? vira um passo "Criou a conta no site"
+function passosComConta(passos, a, p) {
+  const lista = [...(passos || [])];
+  if (p?.criado_em) {
+    const c = +new Date(p.criado_em), ini = +new Date(a.criado_em) - 60e3, fim = +new Date(a.ultimo_em || a.criado_em) + 5 * 60e3;
+    if (c >= ini && c <= fim) lista.push({ tipo: 'criou_conta', criado_em: p.criado_em });
+  }
+  return lista.sort((x, y) => new Date(x.criado_em) - new Date(y.criado_em));
+}
+
+// Quem está com o site aberto agora (atualiza sozinho a cada 15 s, em qualquer período)
+let agoraConhecidos = null;
+async function renderAgora() {
+  const el = document.getElementById('ac-agora-bloco');
+  if (!el || !api.acessosAgora) return;
+  const lista = (await api.acessosAgora().catch(() => [])).filter((a) => Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS);
+  const ids = [...new Set(lista.map((a) => a.user_id).filter(Boolean))];
+  const [perfis, primeiras] = await Promise.all([
+    ids.length ? api.perfisPorId(ids).catch(() => []) : [],
+    api.primeirasVisitas([...new Set(lista.map((a) => a.visitante).filter(Boolean))]).catch(() => ({})),
+  ]);
+  if (!document.getElementById('ac-agora-bloco')) return;
+  const porId = new Map(perfis.map((p) => [p.id, p]));
+  const novos = agoraConhecidos ? lista.filter((a) => !agoraConhecidos.has(a.id)).map((a) => a.id) : [];
+  agoraConhecidos = new Set(lista.map((a) => a.id));
+  const cartoes = lista.map((a) => {
+    const p = porId.get(a.user_id);
+    const t = +new Date(a.criado_em);
+    const voltou = a.visitante && primeiras[a.visitante] && new Date(primeiras[a.visitante]) < t - 60e3;
+    const chegou = Date.now() - t < 2 * 60e3;
+    return `<li class="ac-pes ${chegou ? 'chegou' : ''} ${novos.includes(a.id) ? 'entrando' : ''}">
+      <div class="ac-pes-foto">${fotoPessoa(p)}${iconeOrigemHtml(a.origem, dominioDe(a), 'ac-ico-p ac-pes-origem')}</div>
+      <div class="ac-pes-info">
+        <div class="ac-ev-linha">${p ? `<button class="ac-nome-btn" data-pessoa="${esc(p.id)}">${esc(p.nome || 'Sem nome')}</button>` : '<b>Visitante</b>'}
+          ${chegou ? '<span class="ac-tag chegou">Acabou de chegar</span>' : ''}${a.visitante ? `<span class="ac-tag ${voltou ? 'volta' : 'nova'}">${voltou ? 'Voltou' : 'Pessoa nova'}</span>` : ''}</div>
+        <div class="ac-ev-det"><span>${esc(nomeOrigem(a.origem))}</span>${aparelho(a.dispositivo)}<span>${icone('relogio')} entrou ${esc(haQuanto(t))}</span></div>
+        ${a.secao_atual ? `<div class="ac-pes-onde">${icone('direita')} Agora: <b>${esc(a.secao_atual)}</b></div>` : ''}
+      </div></li>`;
+  }).join('');
+  el.innerHTML = `<div class="ac-agora-cab"><span class="ac-agora ${lista.length ? 'tem' : ''}"><i></i><b>${lista.length}</b> ${lista.length === 1 ? 'pessoa no site agora' : 'pessoas no site agora'}</span><small>atualiza sozinho a cada 15 s</small></div>
+    ${lista.length ? `<ul class="ac-pessoas">${cartoes}</ul>` : '<p class="sub">Ninguém está com o site aberto neste momento.</p>'}`;
+  el.querySelectorAll('[data-pessoa]').forEach((b) => { b.onclick = () => abrirPessoa(b.dataset.pessoa, porId.get(b.dataset.pessoa)); });
+}
+
+// Tudo de uma pessoa com conta: visitas, por onde andou e patrocínios
+async function abrirPessoa(id, perfil) {
+  const m = abrirModal(`<div class="ac-hist"><p class="sub">Carregando…</p></div>`, { classe: 'largo' });
+  let h;
+  try { h = await api.historicoPessoa(id); } catch (e) { m.querySelector('.ac-hist').innerHTML = `<p class="sub">${esc(e.message)}</p>`; return; }
+  const p = perfil || (await api.perfisPorId([id]).catch(() => []))[0] || { nome: 'Pessoa', id };
+  const passos = new Map();
+  h.eventos.forEach((x) => { if (!passos.has(x.acesso_id)) passos.set(x.acesso_id, []); passos.get(x.acesso_id).push(x); });
+  const pagos = h.patrocinios.filter((x) => x.status === 'pago');
+  const tempoTotal = h.acessos.reduce((s, a) => s + (a.duracao_seg || 0), 0);
+  const quando = (t) => `${fmtDiaCurto(ymd(new Date(t)))} às ${hhmm(t)}`;
+  const status = { pago: 'Pago', pendente: 'Esperando pagamento', cancelado: 'Cancelado', conflito: 'Conflito' };
+  m.querySelector('.ac-hist').innerHTML = `
+    <div class="ac-hist-cab">${fotoPessoa(p, 'ac-av ac-av-g')}<div><h3>${esc(p.nome || 'Sem nome')}</h3>
+      <p class="sub">${p.criado_em ? `Conta criada em ${esc(quando(p.criado_em))}` : 'Tem conta no site'}</p></div></div>
+    <div class="ac-hist-num">
+      <div><b>${h.acessos.length}</b><span>${h.acessos.length === 1 ? 'visita' : 'visitas'}</span></div>
+      <div><b>${esc(fmtDuracao(tempoTotal))}</b><span>no site</span></div>
+      <div><b>${pagos.length}</b><span>${pagos.length === 1 ? 'patrocínio pago' : 'patrocínios pagos'}</span></div>
+      <div><b>${brl(pagos.reduce((s, x) => s + Number(x.valor || 0), 0))}</b><span>no total</span></div>
+    </div>
+    <h4 class="ac-hist-tit">Patrocínios</h4>
+    ${h.patrocinios.length ? `<ul class="ac-hist-lista">${h.patrocinios.map((x) => `<li><div><b>${esc(x.titulo || 'Patrocínio')}</b><small>${esc(quando(x.criado_em))}${x.data ? ` · para ${esc(fmtDiaCurto(x.data))}` : ''}</small></div>
+      <span class="ac-hist-valor">${brl(x.valor)}</span><span class="ac-tag ${x.status === 'pago' ? 'pago' : 'sumiu'}">${esc(status[x.status] || x.status)}</span></li>`).join('')}</ul>` : '<p class="sub">Ainda não patrocinou.</p>'}
+    <h4 class="ac-hist-tit">Visitas</h4>
+    ${h.acessos.length ? `<ul class="ac-hist-lista">${h.acessos.map((a) => {
+      const ps = passosComConta(passos.get(a.id), a, p);
+      return `<li class="ac-hist-visita">${iconeOrigemHtml(a.origem, dominioDe(a), 'ac-ico-p')}<div><b>${esc(quando(a.criado_em))}</b>
+        <small>${esc(nomeOrigem(a.origem))} · ${a.dispositivo === 'pc' ? 'Computador' : 'Celular'}${a.duracao_seg ? ` · ficou ${esc(fmtDuracao(a.duracao_seg))}` : ''}</small>
+        ${ps.length ? `<details class="ac-caminho"><summary>${icone('direita')} Por onde andou · ${ps.length} ${ps.length === 1 ? 'passo' : 'passos'}</summary><ol>${ps.map((x) => `<li class="${x.tipo === 'pagou' ? 'ok' : ''}"><time>${esc(hhmm(new Date(x.criado_em)))}</time>${icone(PASSOS[x.tipo]?.[1] || 'direita')}<span>${esc((PASSOS[x.tipo]?.[0] || x.tipo) + (x.detalhe ? `: ${x.detalhe}` : ''))}</span></li>`).join('')}</ol></details>` : ''}
+      </div></li>`;
+    }).join('')}</ul>` : '<p class="sub">Nenhuma visita registrada com a conta ainda.</p>'}`;
+}
+
 async function abaAcessos(atualizando = false) {
   clearInterval(est.acTimer);
   est.acPeriodo = AC_PERIODOS.some((p) => p[0] === est.acPeriodo) ? est.acPeriodo : '24h';
@@ -802,7 +893,6 @@ async function abaAcessos(atualizando = false) {
   const atual = todos.filter((a) => tempo(a) >= J.ini && tempo(a) <= J.fim + 60e3).sort((a, b) => tempo(b) - tempo(a));
   const antes = todos.filter((a) => tempo(a) >= J.antIni && tempo(a) < J.antFim);
   const temTempo = todos.some((a) => 'duracao_seg' in a);
-  const agoraNoSite = atual.filter((a) => a.ultimo_em && Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS);
 
   // ---- números do resumo, agora e antes
   const resumo = (l) => {
@@ -829,11 +919,7 @@ async function abaAcessos(atualizando = false) {
   lista.forEach((o) => { o.cor = ORIGENS[o.origem]?.cor || AC_CORES[extra++ % AC_CORES.length]; });
   const maiorOrigem = Math.max(1, ...lista.map((o) => Math.max(o.agora, o.antes)));
 
-  const iconeDe = (o, cls = 'ac-ico') => o.origem === 'direto'
-    ? `<span class="${cls} ac-ico-letra">${icone('link')}</span>`
-    : o.dominio
-      ? `<img class="${cls}" src="${esc(iconeOrigem(o.dominio))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ac-ico-letra',textContent:'${esc(nomeOrigem(o.origem).charAt(0))}'}))">`
-      : `<span class="${cls} ac-ico-letra">${esc(nomeOrigem(o.origem).charAt(0))}</span>`;
+  const iconeDe = (o, cls = 'ac-ico') => iconeOrigemHtml(o.origem, o.dominio, cls);
 
   // ---- gráfico: uma barra por minuto/hora/dia, pintada por origem, com a marca do período anterior
   const diaDe = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
@@ -886,21 +972,28 @@ async function abaAcessos(atualizando = false) {
     return x.detalhe ? `${nome}: ${x.detalhe}` : nome;
   };
   const caminho = (a) => {
-    const p = passosDe.get(a.id);
+    const p = passosComConta(passosDe.get(a.id), a, perfis.get(a.user_id));
     if (!p?.length) return '';
     return `<details class="ac-caminho"><summary>${icone('direita')} Por onde andou · ${p.length} ${p.length === 1 ? 'passo' : 'passos'}</summary>
       <ol>${p.map((x) => `<li class="${x.tipo === 'pagou' ? 'ok' : ''}"><time>${esc(hhmm(new Date(x.criado_em)))}</time>${icone(PASSOS[x.tipo]?.[1] || 'direita')}<span>${esc(textoPasso(x))}</span></li>`).join('')}</ol></details>`;
   };
 
   // ---- linha do tempo
-  const primeiras = await api.primeirasVisitas([...new Set(atual.map((a) => a.visitante).filter(Boolean))]).catch(() => ({}));
+  const idsContas = [...new Set(atual.map((a) => a.user_id).filter(Boolean))];
+  const [primeiras, listaPerfis] = await Promise.all([
+    api.primeirasVisitas([...new Set(atual.map((a) => a.visitante).filter(Boolean))]).catch(() => ({})),
+    idsContas.length && api.perfisPorId ? api.perfisPorId(idsContas).catch(() => []) : [],
+  ]);
   if (est.aba !== 'acessos') return;
-  const filtrados = est.acFiltro ? atual.filter((a) => a.origem === est.acFiltro) : atual;
+  const perfis = new Map(listaPerfis.map((p) => [p.id, p]));
+  const comConta = atual.filter((a) => a.user_id);
+  const filtrados = est.acFiltro === '__contas' ? comConta : est.acFiltro ? atual.filter((a) => a.origem === est.acFiltro) : atual;
   const mostrar = filtrados.slice(0, est.acMostrar);
   const nomeDia = (t) => (diaDe(t) === diaDe(Date.now()) ? 'Hoje' : diaDe(t) === diaDe(Date.now() - 864e5) ? 'Ontem' : fmtDiaCurto(ymd(new Date(t))));
   let diaAnterior = null;
   const eventos = mostrar.map((a) => {
     const o = origens.get(a.origem);
+    const pf = perfis.get(a.user_id);
     const t = tempo(a);
     const vivo = a.ultimo_em && Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS;
     const voltou = a.visitante && primeiras[a.visitante] && new Date(primeiras[a.visitante]) < t - 60e3;
@@ -914,18 +1007,19 @@ async function abaAcessos(atualizando = false) {
       <span class="ac-ev-ponto"></span>
       ${iconeDe(o)}
       <div class="ac-ev-info">
-        <div class="ac-ev-linha"><b>${esc(nomeOrigem(a.origem))}</b>${a.visitante ? `<span class="ac-tag ${voltou ? 'volta' : 'nova'}">${voltou ? 'Voltou' : 'Pessoa nova'}</span>` : ''}</div>
-        <div class="ac-ev-det">${a.dispositivo ? `<span>${icone(a.dispositivo === 'pc' ? 'pc' : 'celular')} ${a.dispositivo === 'pc' ? 'Computador' : 'Celular'}</span>` : ''}${ficou}</div>
+        <div class="ac-ev-linha">${pf ? `${fotoPessoa(pf, 'ac-av ac-av-p')}<button class="ac-nome-btn" data-pessoa="${esc(pf.id)}">${esc(pf.nome || 'Sem nome')}</button>` : `<b>${esc(nomeOrigem(a.origem))}</b>`}${a.visitante ? `<span class="ac-tag ${voltou ? 'volta' : 'nova'}">${voltou ? 'Voltou' : 'Pessoa nova'}</span>` : ''}</div>
+        <div class="ac-ev-det">${pf ? `<span>${esc(nomeOrigem(a.origem))}</span>` : ''}${aparelho(a.dispositivo)}${ficou}</div>
         ${caminho(a)}
       </div>
     </li>`;
   }).join('');
 
   const base = location.origin + location.pathname.replace(/admin\.html$/, '');
+  const agoraAntes = document.getElementById('ac-agora-bloco')?.innerHTML;
   $('#aba').innerHTML = `
     <div class="aba-cab ac-cab"><div><h2>Acessos</h2><p class="sub">De onde vêm as pessoas, a que horas entram e quanto tempo ficam. ${J.rolando || est.acPeriodo === 'hoje' ? 'Atualiza sozinho a cada 30 segundos.' : ''}</p></div>
-      ${temTempo ? `<div class="ac-agora ${agoraNoSite.length ? 'tem' : ''}"><i></i><b>${agoraNoSite.length}</b> ${agoraNoSite.length === 1 ? 'pessoa no site agora' : 'pessoas no site agora'}</div>` : ''}
     </div>
+    ${temTempo ? `<div class="cartao ac-agora-bloco" id="ac-agora-bloco">${agoraAntes || '<p class="sub">Vendo quem está no site…</p>'}</div>` : ''}
     <div class="ac-periodo" role="group" aria-label="Período">${AC_PERIODOS.map(([k, t]) => `<button class="btn btn-vidro ${k === est.acPeriodo ? 'ativo' : ''}" data-periodo="${k}">${t}</button>`).join('')}</div>
 
     <div class="cartao ac-mudou"><span class="ac-mudou-tit">Antes e depois</span><div class="ac-frases">${frases.map((f) => `<p>${f}</p>`).join('')}</div></div>
@@ -975,6 +1069,7 @@ async function abaAcessos(atualizando = false) {
         <h3 class="ac-tit">Linha do tempo <small>cada pessoa que entrou</small></h3>
         ${atual.length ? `<div class="ac-filtro">
           <button class="ac-chip ${!est.acFiltro ? 'ativo' : ''}" data-filtro="">Todas · ${atual.length}</button>
+          ${comConta.length ? `<button class="ac-chip ${est.acFiltro === '__contas' ? 'ativo' : ''}" data-filtro="__contas">${icone('usuario')} Só cadastrados · ${comConta.length}</button>` : ''}
           ${lista.filter((o) => o.agora).map((o) => `<button class="ac-chip ${est.acFiltro === o.origem ? 'ativo' : ''}" data-filtro="${esc(o.origem)}">${iconeDe(o, 'ac-ico-p')}${esc(nomeOrigem(o.origem))} · ${o.agora}</button>`).join('')}
         </div>
         <ul class="ac-linha">${eventos}</ul>
@@ -1035,6 +1130,19 @@ async function abaAcessos(atualizando = false) {
   };
 
   // atualiza sozinho nos períodos curtos (sem atrapalhar quem está digitando ou com um link na tela)
+  aba.querySelectorAll('[data-pessoa]').forEach((b) => { b.onclick = () => abrirPessoa(b.dataset.pessoa, perfis.get(b.dataset.pessoa)); });
+
+  // quem está no site agora: sempre, a cada 15 s
+  clearInterval(est.acAgoraTimer);
+  if (temTempo) {
+    if (!atualizando) agoraConhecidos = null;
+    renderAgora();
+    est.acAgoraTimer = setInterval(() => {
+      if (est.aba !== 'acessos' || !document.getElementById('ac-agora-bloco')) { clearInterval(est.acAgoraTimer); return; }
+      if (document.visibilityState === 'visible') renderAgora();
+    }, 15000);
+  }
+
   if (J.rolando || est.acPeriodo === 'hoje') {
     est.acTimer = setInterval(() => {
       if (est.aba !== 'acessos') { clearInterval(est.acTimer); return; }

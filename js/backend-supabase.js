@@ -10,9 +10,12 @@ export function criar(cfg) {
   const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   let usuarioAtual = null;
   // chamada que continua mesmo se a pessoa fechar ou sair da página (keepalive)
+  // (vai com o login da pessoa, se ela estiver com a conta do Google, para a visita ficar ligada ao perfil)
+  let tokenAtual = null;
+  sb.auth.onAuthStateChange((_ev, sessao) => { tokenAtual = sessao?.access_token || null; });
   const rpcSaindo = (fn, corpo) => fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
     method: 'POST', keepalive: true,
-    headers: { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}`, 'Content-Type': 'application/json' },
+    headers: { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${tokenAtual || cfg.supabaseAnonKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
   }).catch(() => {});
 
@@ -188,8 +191,8 @@ export function criar(cfg) {
       return data && typeof data === 'object' ? data : null; // { id, base }
     },
     // tempo com o site aberto; ao sair da página vai com keepalive para não se perder
-    duracaoAcesso(id, visitante, seg) {
-      return rpcSaindo('duracao_acesso', { p_id: id, p_visitante: visitante, p_seg: Math.round(seg) });
+    duracaoAcesso(id, visitante, seg, secao) {
+      return rpcSaindo('duracao_acesso', { p_id: id, p_visitante: visitante, p_seg: Math.round(seg), ...(secao ? { p_secao: secao } : {}) });
     },
     // por onde a pessoa andou (seção vista ou ação), ligado à visita
     eventoAcesso(id, visitante, tipo, detalhe) {
@@ -201,8 +204,28 @@ export function criar(cfg) {
     },
     async acessos(desde) {
       const q = (cols) => sb.from('acessos').select(cols).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(20000);
-      const r = await q('id, criado_em, ultimo_em, duracao_seg, origem, dominio, dispositivo, visitante');
+      const r = await q('id, criado_em, ultimo_em, duracao_seg, secao_atual, user_id, origem, dominio, dispositivo, visitante');
       return checar(r.error ? await q('id, criado_em, origem, dominio, dispositivo, visitante') : r);
+    },
+    // quem está com o site aberto agora (avisou nos últimos 90 s)
+    async acessosAgora() {
+      const r = await sb.from('acessos').select('id, criado_em, ultimo_em, duracao_seg, secao_atual, user_id, origem, dominio, dispositivo, visitante')
+        .gte('ultimo_em', new Date(Date.now() - 90e3).toISOString()).order('criado_em', { ascending: false }).limit(200);
+      return r.error ? [] : r.data;
+    },
+    async perfisPorId(ids) {
+      if (!ids.length) return [];
+      return checar(await sb.from('perfis').select('id, nome, foto_url, criado_em').in('id', ids.slice(0, 500)));
+    },
+    // tudo de uma pessoa com conta: visitas, passos e patrocínios
+    async historicoPessoa(userId) {
+      const [ac, pt] = await Promise.all([
+        sb.from('acessos').select('id, criado_em, ultimo_em, duracao_seg, origem, dominio, dispositivo').eq('user_id', userId).order('criado_em', { ascending: false }).limit(100),
+        sb.from('patrocinios').select('id, criado_em, titulo, valor, status, data, periodo, quantidade, categoria_id, meta_id').eq('user_id', userId).order('criado_em', { ascending: false }).limit(100),
+      ]);
+      const acessos = checar(ac);
+      const ev = acessos.length ? await sb.from('acessos_eventos').select('acesso_id, criado_em, tipo, detalhe').in('acesso_id', acessos.map((a) => a.id)).order('criado_em').limit(5000) : { data: [] };
+      return { acessos, eventos: ev.error ? [] : ev.data, patrocinios: checar(pt) };
     },
     // a primeira vez que cada pessoa apareceu (para saber quem é nova e quem voltou)
     async primeirasVisitas(visitantes) {

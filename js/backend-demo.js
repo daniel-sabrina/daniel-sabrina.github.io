@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxosvl8k';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxotabnb';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -191,7 +191,7 @@ export function criar() {
     async entrar() {
       await espera(400);
       bd.usuario = { id: 'voce', email: 'voce@exemplo.com' };
-      if (!perfilDe('voce')) bd.perfis.push({ id: 'voce', nome: 'Visitante de Teste', foto_url: null, confirmado: false });
+      if (!perfilDe('voce')) bd.perfis.push({ id: 'voce', nome: 'Visitante de Teste', foto_url: null, confirmado: false, criado_em: new Date().toISOString() });
       salvar(); avisar();
     },
     async sair() { bd.usuario = null; salvar(); avisar(); },
@@ -285,18 +285,37 @@ export function criar() {
       bd.acessos = bd.acessos || [];
       const agora = new Date().toISOString();
       const ja = bd.acessos.find((x) => x.visitante === a.visitante && Date.now() - new Date(x.ultimo_em || x.criado_em) < 30 * 60000);
-      if (ja) { ja.ultimo_em = agora; salvar(); return { id: ja.id, base: ja.duracao_seg || 0 }; }
+      if (ja) { ja.ultimo_em = agora; ja.user_id = ja.user_id || bd.usuario?.id || null; salvar(); return { id: ja.id, base: ja.duracao_seg || 0 }; }
       const id = Date.now();
-      bd.acessos.unshift({ ...a, id, criado_em: agora, ultimo_em: agora, duracao_seg: 0 });
+      bd.acessos.unshift({ ...a, id, criado_em: agora, ultimo_em: agora, duracao_seg: 0, user_id: bd.usuario?.id || null });
       salvar();
       return { id, base: 0 };
     },
-    duracaoAcesso(id, visitante, seg) {
+    duracaoAcesso(id, visitante, seg, secao) {
       const x = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
-      if (x) { x.duracao_seg = Math.max(x.duracao_seg || 0, Math.min(Math.round(seg), 21600)); x.ultimo_em = new Date().toISOString(); salvar(); }
+      if (x) {
+        x.duracao_seg = Math.max(x.duracao_seg || 0, Math.min(Math.round(seg), 21600)); x.ultimo_em = new Date().toISOString();
+        if (secao) x.secao_atual = String(secao).slice(0, 60);
+        if (!x.user_id && bd.usuario) x.user_id = bd.usuario.id;
+        salvar();
+      }
+    },
+    async acessosAgora() {
+      return copia((bd.acessos || []).filter((x) => x.ultimo_em && Date.now() - new Date(x.ultimo_em) < 90e3));
+    },
+    async perfisPorId(ids) {
+      return copia(bd.perfis.filter((p) => ids.includes(p.id)).map((p) => ({ criado_em: p.criado_em || '2026-12-01T12:00:00Z', ...p })));
+    },
+    async historicoPessoa(userId) {
+      await espera();
+      const acessos = (bd.acessos || []).filter((x) => x.user_id === userId);
+      const ids = acessos.map((a) => a.id);
+      return copia({ acessos, eventos: (bd.eventos || []).filter((e) => ids.includes(e.acesso_id)), patrocinios: bd.patrocinios.filter((p) => p.user_id === userId) });
     },
     eventoAcesso(id, visitante, tipo, detalhe) {
-      if (!(bd.acessos || []).some((y) => y.id === id && y.visitante === visitante)) return;
+      const ac = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
+      if (!ac) return;
+      if (!ac.user_id && bd.usuario) ac.user_id = bd.usuario.id;
       bd.eventos = bd.eventos || [];
       bd.eventos.push({ acesso_id: id, criado_em: new Date().toISOString(), tipo, detalhe: String(detalhe || '').slice(0, 60) || null });
       salvar();

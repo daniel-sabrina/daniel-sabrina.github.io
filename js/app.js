@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxosvl8k';
+import { api, modoDemo } from './api.js?v=mxotabnb';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxosvl8k';
+} from './util.js?v=mxotabnb';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -36,7 +36,11 @@ async function iniciar() {
   registrarAcesso();
 
   est.usuario = await api.usuario();
-  api.aoMudarLogin(async (u) => { est.usuario = u; await carregarConta(); });
+  const avisarLogin = () => {
+    try { if (est.usuario && sessionStorage.getItem('rastro-login')) { sessionStorage.removeItem('rastro-login'); marcar('fez_login'); } } catch { /* ignora */ }
+  };
+  avisarLogin();
+  api.aoMudarLogin(async (u) => { est.usuario = u; avisarLogin(); await carregarConta(); });
 
   const [site, categorias, metas] = await Promise.all([api.site(), api.categorias(), api.metas()]);
   est.site = site; est.categorias = categorias; est.metas = metas;
@@ -104,18 +108,59 @@ function olharSecoes() {
   }, true);
 }
 
+// Em que parte do site a pessoa está agora (janela aberta, calendário ou a parte mais visível da página)
+function secaoAtual() {
+  try {
+    const janela = document.querySelector('.modal-fundo .modal h3');
+    if (janela) return `Janela: ${janela.textContent.trim()}`.slice(0, 60);
+    const folha = document.getElementById('folha');
+    if (folha && !folha.hidden) {
+      const tit = document.getElementById('folha-titulo')?.textContent.trim() || 'Calendário';
+      return (folha.dataset.passo === 'dia' ? `${tit} · escolhendo horário` : tit).slice(0, 60);
+    }
+    const partes = [['.bloco-agenda', 'Agenda da semana'], ['.bloco-podio', 'Pódio do mês'], ['.bloco-opcoes', 'Opções de patrocínio']];
+    let melhor = 'Início do site', maior = 0;
+    partes.forEach(([sel, nome]) => {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (!r || !r.height) return;
+      const vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+      if (vis > maior) { maior = vis; melhor = nome; }
+    });
+    return melhor;
+  } catch { return ''; }
+}
+
 // Conta só o tempo com a página na tela; avisa a cada 30 s e quando a pessoa sai
 function contarTempo(id, visitante, base) {
   let total = 0, desde = document.visibilityState === 'visible' ? Date.now() : 0, enviado = -1;
   const agora = () => total + (desde ? (Date.now() - desde) / 1000 : 0);
-  const enviar = () => { const s = Math.round(base + agora()); if (s !== enviado) { enviado = s; api.duracaoAcesso?.(id, visitante, s); } };
+  let secaoEnviada = '', ultimoEnvio = 0;
+  const enviar = (forcar = false) => {
+    const s = Math.round(base + agora()), secao = secaoAtual();
+    if (s === enviado && secao === secaoEnviada && !forcar) return;
+    enviado = s; secaoEnviada = secao; ultimoEnvio = Date.now();
+    api.duracaoAcesso?.(id, visitante, s, secao);
+  };
+  // quando a pessoa muda de parte do site, avisa logo (no máximo a cada 4 s)
+  let espera = null;
+  const mudou = () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      if (!desde || secaoAtual() === secaoEnviada) return;
+      if (Date.now() - ultimoEnvio < 4000) { espera = setTimeout(mudou, 4000); return; }
+      enviar(true);
+    }, 1200);
+  };
+  addEventListener('scroll', mudou, { passive: true });
+  document.addEventListener('click', mudou);
+  addEventListener('keyup', mudou);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') { if (!desde) desde = Date.now(); }
     else { total = agora(); desde = 0; enviar(); }
   });
-  addEventListener('pagehide', enviar);
+  addEventListener('pagehide', () => enviar());
   setInterval(() => { if (desde) enviar(); }, 30000);
-  setTimeout(enviar, 8000);
+  setTimeout(() => enviar(true), 3000);
 }
 
 function mostrarFaixaDemo() {
@@ -198,13 +243,14 @@ function renderConta() {
 
 function abrirLogin(motivo = '') {
   marcar('pediu_login', motivo ? 'para patrocinar' : '');
+  try { sessionStorage.setItem('rastro-login', '1'); } catch { /* ignora */ }
   const m = abrirModal(`
     <h3>Entre para patrocinar</h3>
     <p class="sub">${motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.'}</p>
     <div class="modal-acoes">
       <button class="btn btn-google btn-grande" id="m-google">${ICONE_GOOGLE} Continuar com Google</button>
     </div>
-    <p class="dica" style="text-align:center">Usamos só seu nome, foto e e-mail (para o recibo do pagamento).</p>`);
+    <p class="dica" style="text-align:center">Usamos só seu nome, foto e e-mail (para o recibo do pagamento). Com a conta, suas visitas ao site ficam ligadas ao seu perfil, e só os donos do site veem isso. <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>`);
   $('#m-google', m).onclick = async (e) => {
     carregando(e.currentTarget, true, 'Abrindo o Google…');
     try {
@@ -249,7 +295,9 @@ function abrirPerfil({ obrigatorio = false } = {}) {
       const b = e.submitter || $('button[type=submit]', m);
       carregando(b, true, 'Salvando…');
       try {
+        const eraNovo = !est.perfil?.confirmado;
         est.perfil = await api.salvarPerfil({ nome, foto: fotoNova });
+        if (eraNovo) marcar('completou_cadastro');
         renderConta();
         aviso('Perfil salvo!');
         fecharModal();

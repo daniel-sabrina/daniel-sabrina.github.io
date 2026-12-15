@@ -304,3 +304,52 @@
 .ac-ev:not(:last-child)::after { top: 32px; height: calc(100% - 22px); }
 .ac-caminho li { align-items: baseline; }
 .ac-caminho li .ico { align-self: flex-start; margin-top: 3px; }
+
+/* Acessos: quem está no site agora e pessoas com conta */
+.ac-agora-bloco { margin-bottom: 14px; padding: 14px 16px; }
+.ac-agora-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.ac-agora-cab small { color: var(--suave); font-size: 12px; }
+.ac-agora-bloco > .sub { margin-top: 10px; }
+.ac-pessoas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.ac-pes { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 14px; border: 1px solid var(--borda); background: rgba(255, 255, 255, .03); min-width: 0; }
+.ac-pes.chegou { border-color: rgba(34, 197, 94, .55); background: linear-gradient(135deg, rgba(34, 197, 94, .12), rgba(168, 85, 247, .06)); box-shadow: 0 0 0 1px rgba(34, 197, 94, .2), 0 0 24px rgba(34, 197, 94, .15); }
+.ac-pes.entrando { animation: ac-entra .6s ease both; }
+@keyframes ac-entra { from { opacity: 0; transform: translateY(8px) scale(.97); } to { opacity: 1; transform: none; } }
+.ac-pes-foto { position: relative; flex: none; }
+.ac-pes-origem { position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; box-shadow: 0 0 0 2px var(--fundo-2); }
+.ac-pes-info { flex: 1; min-width: 0; }
+.ac-pes-onde { margin-top: 4px; font-size: 13px; color: var(--suave); display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.ac-pes-onde .ico { width: 13px; height: 13px; color: #d8b4fe; align-self: center; }
+.ac-pes-onde b { color: var(--texto); font-weight: 600; overflow-wrap: anywhere; }
+.ac-av { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; flex: none; display: block; }
+.ac-av-anon { display: grid; place-items: center; background: var(--fundo-2); border: 1px solid var(--borda); color: var(--suave); }
+.ac-av-anon .ico { width: 20px; height: 20px; }
+.ac-av-p { width: 22px; height: 22px; }
+.ac-av-g { width: 64px; height: 64px; }
+.ac-nome-btn { padding: 0; border: 0; background: none; color: var(--texto); font: inherit; font-weight: 700; cursor: pointer; text-align: left; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: rgba(168, 85, 247, .5); text-underline-offset: 3px; }
+.ac-nome-btn:hover { color: #e9d5ff; }
+.ac-tag.chegou { color: #bbf7d0; background: rgba(34, 197, 94, .2); }
+.ac-tag.pago { color: #4ade80; background: rgba(34, 197, 94, .14); }
+.ac-filtro .ac-chip .ico { width: 15px; height: 15px; }
+
+.ac-hist-cab { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; padding-right: 30px; }
+.ac-hist-cab h3 { margin: 0; overflow-wrap: anywhere; }
+.ac-hist-num { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.ac-hist-num div { padding: 10px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--borda); display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ac-hist-num b { font-size: 18px; overflow-wrap: anywhere; }
+.ac-hist-num span { font-size: 12px; color: var(--suave); }
+.ac-hist-tit { margin: 14px 0 8px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); }
+.ac-hist-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ac-hist-lista > li { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid var(--borda); flex-wrap: wrap; }
+.ac-hist-lista > li > div { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ac-hist-lista b { overflow-wrap: anywhere; }
+.ac-hist-lista small { color: var(--suave); font-size: 13px; }
+.ac-hist-valor { font-weight: 700; white-space: nowrap; }
+.ac-hist-visita { align-items: flex-start !important; }
+.ac-hist-visita > .ac-ico-p { margin-top: 2px; }
+@media (max-width: 560px) {
+  .ac-hist-num { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ac-pessoas { grid-template-columns: minmax(0, 1fr); }
+}
+.ac-pes-onde { display: block; }
+.ac-pes-onde .ico { vertical-align: -2px; margin-right: 2px; }
