@@ -111,3 +111,8 @@
 .mt-sugestao:empty { display: none; }
 .mt-sugestao b { color: var(--texto, #fff); }
 @media (max-width: 700px) { .mt-eps { grid-template-columns: 1fr 1fr; } .mt-eps > div:first-child { grid-column: 1 / -1; } }
+
+/* Patrocinador lançado à mão: nome e foto */
+.patro-ed { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 8px 14px; align-items: center; }
+.patro-ed img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; grid-row: span 2; background: var(--fundo-2); border: 2px solid var(--borda); }
+.patro-ed .chk { grid-column: 1 / -1; }

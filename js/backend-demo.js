@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxo41sny';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxo4agvb';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -280,6 +280,10 @@ export function criar() {
       return copia(bd.patrocinios.filter((p) => !status || p.status === status)
         .sort((a, b) => b.criado_em.localeCompare(a.criado_em))
         .map((p) => ({ ...p, perfil: perfilDe(p.user_id) ? { nome: perfilDe(p.user_id).nome, foto_url: perfilDe(p.user_id).foto_url } : null })));
+    },
+    async fotoPatrocinadorLivre(nome, foto) {
+      bd.patrocinios.filter((x) => !x.user_id && String(x.nome_livre || '').toLowerCase() === nome.toLowerCase()).forEach((x) => { x.foto_livre = foto || null; });
+      salvar();
     },
     async salvarPatrocinio(p) {
       const { perfil, ...campos } = p;

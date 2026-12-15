@@ -164,6 +164,9 @@ export function criar(cfg) {
       if (id) return checar(await sb.from('patrocinios').update(campos).eq('id', id).select().single());
       return checar(await sb.from('patrocinios').insert(campos).select().single());
     },
+    async fotoPatrocinadorLivre(nome, foto) {
+      checar(await sb.from('patrocinios').update({ foto_livre: foto || null }).is('user_id', null).ilike('nome_livre', nome.replace(/[%_\\]/g, '\\    async excluirPatrocinio(id) {')));
+    },
     async excluirPatrocinio(id) {
       checar(await sb.from('patrocinios').delete().eq('id', id));
     },

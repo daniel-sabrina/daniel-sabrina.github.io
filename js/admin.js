@@ -1,9 +1,9 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxo41sny';
+import { api, modoDemo } from './api.js?v=mxo4agvb';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
-} from './util.js?v=mxo41sny';
+} from './util.js?v=mxo4agvb';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -242,14 +242,22 @@ function editarPatrocinio(p) {
   const novo = !p;
   p = p ? { ...p } : { status: 'pago', quantidade: 1, valor: 0, periodo: 'noite', data: hoje() };
   const ehMeta = !!p.meta_id;
+  // lançado à mão (sem conta do Google): dá para pôr nome e foto
+  const manual = novo || !p.user_id;
   const m = abrirModal(`
     <h3>${novo ? 'Lançar patrocínio manual' : 'Editar patrocínio'}</h3>
     <p class="sub">${novo ? 'Para patrocínios pagos por fora (PIX direto, incentive.gg). Conta no pódio e nas metas.' : `Patrocinador: ${esc(p.perfil?.nome || p.nome_livre || '—')}`}</p>
     <form id="fp" class="form-grid">
       ${novo ? `<div class="inteiro"><span class="rotulo">Tipo</span><select class="campo" name="destino">
         <option value="horario">Horário na agenda</option>${est.metas.map((x) => `<option value="meta:${esc(x.id)}">Meta: ${esc(x.titulo)}</option>`).join('')}</select></div>
-        <div><span class="rotulo">Nome do patrocinador</span><input class="campo" name="nome_livre" required maxlength="40"></div>
-        <div><span class="rotulo">Foto (opcional)</span><button type="button" class="btn btn-vidro btn-bloco" id="fp-foto">${icone('camera')} Escolher foto</button></div>` : ''}
+` : ''}
+      ${manual ? `<div class="inteiro patro-ed">
+        <img id="fp-foto-img" src="${esc(fotoOu(p.foto_livre, p.nome_livre || '?'))}" alt="">
+        <div><span class="rotulo">Nome do patrocinador</span><input class="campo" name="nome_livre" required maxlength="40" value="${esc(p.nome_livre || '')}"></div>
+        <div class="linha-botoes"><button type="button" class="btn btn-vidro" id="fp-foto">${icone('camera')} ${p.foto_livre ? 'Trocar foto' : 'Escolher foto'}</button>
+          <button type="button" class="btn btn-vidro" id="fp-foto-tirar" ${p.foto_livre ? '' : 'hidden'}>${icone('lixo')} Tirar foto</button></div>
+        ${novo ? '' : '<label class="chk inteiro"><input type="checkbox" name="foto_todos" checked> Usar esta foto em todos os patrocínios com esse nome</label>'}
+      </div>` : ''}
       <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}>
         <span class="rotulo">Capa</span>
         <div class="capa-ed"><img id="fp-capa" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
@@ -274,7 +282,7 @@ function editarPatrocinio(p) {
     </form>`, { classe: 'largo' });
 
   const f = $('#fp', m);
-  let fotoLivre = null;
+  let fotoLivre = p.foto_livre || null;
   const destino = f.elements.destino;
   if (destino) {
     destino.onchange = () => {
@@ -283,12 +291,23 @@ function editarPatrocinio(p) {
     };
   }
   $('#fp-foto', m)?.addEventListener('click', async (e) => {
+    const b = e.currentTarget;
     const arq = await escolherArquivo();
     if (!arq) return;
-    carregando(e.currentTarget, true, 'Enviando…');
-    try { fotoLivre = await enviarArquivo(arq, 'patrocinadores', 320); e.currentTarget.innerHTML = `${icone('check')} Foto escolhida`; }
-    catch (err) { aviso(err.message, 'erro'); }
-    e.currentTarget.disabled = false;
+    carregando(b, true, 'Enviando…');
+    try {
+      fotoLivre = await enviarArquivo(arq, 'patrocinadores', 320);
+      $('#fp-foto-img', m).src = fotoLivre;
+      b.innerHTML = `${icone('camera')} Trocar foto`;
+      $('#fp-foto-tirar', m).hidden = false;
+    } catch (err) { aviso(err.message, 'erro'); b.innerHTML = `${icone('camera')} Escolher foto`; }
+    b.disabled = false;
+  });
+  $('#fp-foto-tirar', m)?.addEventListener('click', (e) => {
+    fotoLivre = null;
+    $('#fp-foto-img', m).src = fotoOu(null, f.elements.nome_livre.value || '?');
+    e.currentTarget.hidden = true;
+    $('#fp-foto', m).innerHTML = `${icone('camera')} Escolher foto`;
   });
   $('#fp-enviar', m).onclick = async () => {
     const arq = await escolherArquivo();
@@ -344,12 +363,15 @@ function editarPatrocinio(p) {
         Object.assign(reg, { categoria_id: c.id, categoria_nome: c.nome, quantidade: Number(v.quantidade) || 1 });
       }
     }
-    if (novo) Object.assign(reg, { nome_livre: v.nome_livre, foto_livre: fotoLivre, pago_em: v.status === 'pago' ? new Date().toISOString() : null });
+    if (manual) Object.assign(reg, { nome_livre: v.nome_livre.trim(), foto_livre: fotoLivre });
+    if (novo) reg.pago_em = v.status === 'pago' ? new Date().toISOString() : null;
     else if (v.status === 'pago' && !p.pago_em) reg.pago_em = new Date().toISOString();
     const b = e.submitter;
     carregando(b, true, 'Salvando…');
     try {
       await api.salvarPatrocinio(reg);
+      // mesma foto nos outros lançamentos com esse nome (pódio, agenda, vitrine)
+      if (manual && !novo && v.foto_todos) await api.fotoPatrocinadorLivre(reg.nome_livre, fotoLivre);
       fecharModal(); aviso('Salvo!'); abaPatrocinios();
     } catch (err) {
       aviso(/duplicate|unique/i.test(err.message) ? 'Já existe um patrocínio pago nesse dia e período.' : err.message, 'erro');
