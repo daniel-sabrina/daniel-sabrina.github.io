@@ -9,6 +9,12 @@ function checar({ data, error }) {
 export function criar(cfg) {
   const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   let usuarioAtual = null;
+  // chamada que continua mesmo se a pessoa fechar ou sair da página (keepalive)
+  const rpcSaindo = (fn, corpo) => fetch(`${cfg.supabaseUrl}/rest/v1/rpc/${fn}`, {
+    method: 'POST', keepalive: true,
+    headers: { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo),
+  }).catch(() => {});
 
   const api = {
     demo: false,
@@ -183,11 +189,15 @@ export function criar(cfg) {
     },
     // tempo com o site aberto; ao sair da página vai com keepalive para não se perder
     duracaoAcesso(id, visitante, seg) {
-      return fetch(`${cfg.supabaseUrl}/rest/v1/rpc/duracao_acesso`, {
-        method: 'POST', keepalive: true,
-        headers: { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_id: id, p_visitante: visitante, p_seg: Math.round(seg) }),
-      }).catch(() => {});
+      return rpcSaindo('duracao_acesso', { p_id: id, p_visitante: visitante, p_seg: Math.round(seg) });
+    },
+    // por onde a pessoa andou (seção vista ou ação), ligado à visita
+    eventoAcesso(id, visitante, tipo, detalhe) {
+      return rpcSaindo('registrar_evento', { p_id: id, p_visitante: visitante, p_tipo: tipo, p_detalhe: detalhe || '' });
+    },
+    async eventosAcessos(desde) {
+      const r = await sb.from('acessos_eventos').select('acesso_id, criado_em, tipo, detalhe').gte('criado_em', desde).order('criado_em').limit(50000);
+      return r.error ? [] : r.data;
     },
     async acessos(desde) {
       const q = (cols) => sb.from('acessos').select(cols).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(20000);

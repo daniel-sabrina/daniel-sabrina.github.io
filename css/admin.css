@@ -268,3 +268,39 @@
   .ac-ev:not(:last-child)::after { left: 53px; }
   .ac-agora { font-size: 13px; padding: 7px 12px; }
 }
+
+/* Acessos: por onde andaram */
+.ac-andaram { margin-bottom: 14px; }
+.ac-andaram-grade { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.ac-andaram h4 { margin: 0 0 10px; font-size: 13px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); }
+.ac-funil { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ac-funil li { position: relative; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); overflow: hidden; }
+.ac-funil li::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p); background: linear-gradient(90deg, rgba(168, 85, 247, .35), rgba(236, 72, 153, .25)); }
+.ac-funil li > * { position: relative; }
+.ac-funil span { flex: 1; min-width: 0; font-size: 14px; }
+.ac-funil b { font-variant-numeric: tabular-nums; }
+.ac-funil em { font-style: normal; font-size: 12px; color: var(--suave); min-width: 38px; text-align: right; }
+.ac-partes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.ac-partes li { display: flex; gap: 10px; align-items: center; }
+.ac-partes li > .ico { width: 18px; height: 18px; flex: none; color: #d8b4fe; }
+.ac-partes li > div { flex: 1; min-width: 0; }
+.ac-partes .ac-o-linha span { color: var(--texto); font-size: 14px; white-space: normal; overflow-wrap: anywhere; }
+.ac-partes .ac-barra { margin: 5px 0 0; height: 5px; }
+.ac-caminho { margin-top: 6px; }
+.ac-caminho summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: #d8b4fe; }
+.ac-caminho summary::-webkit-details-marker { display: none; }
+.ac-caminho summary .ico { width: 14px; height: 14px; transition: transform .2s; }
+.ac-caminho[open] summary .ico { transform: rotate(90deg); }
+.ac-caminho ol { list-style: none; margin: 6px 0 2px; padding: 0 0 0 4px; border-left: 2px solid rgba(168, 85, 247, .35); display: flex; flex-direction: column; gap: 4px; }
+.ac-caminho li { display: flex; align-items: flex-start; gap: 7px; padding-left: 8px; font-size: 13px; color: var(--suave); }
+.ac-caminho li time { font-variant-numeric: tabular-nums; color: var(--texto); font-weight: 600; flex: none; }
+.ac-caminho li .ico { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.ac-caminho li span { min-width: 0; overflow-wrap: anywhere; }
+.ac-caminho li.ok, .ac-caminho li.ok time { color: #4ade80; }
+@media (max-width: 1000px) { .ac-andaram-grade { grid-template-columns: minmax(0, 1fr); gap: 18px; } }
+.ac-ev { align-items: start; }
+.ac-ev time { padding-top: 8px; }
+.ac-ev-ponto { margin-top: 13px; }
+.ac-ev:not(:last-child)::after { top: 32px; height: calc(100% - 22px); }
+.ac-caminho li { align-items: baseline; }
+.ac-caminho li .ico { align-self: flex-start; margin-top: 3px; }

@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxosktou';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxosvl8k';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -294,6 +294,15 @@ export function criar() {
     duracaoAcesso(id, visitante, seg) {
       const x = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
       if (x) { x.duracao_seg = Math.max(x.duracao_seg || 0, Math.min(Math.round(seg), 21600)); x.ultimo_em = new Date().toISOString(); salvar(); }
+    },
+    eventoAcesso(id, visitante, tipo, detalhe) {
+      if (!(bd.acessos || []).some((y) => y.id === id && y.visitante === visitante)) return;
+      bd.eventos = bd.eventos || [];
+      bd.eventos.push({ acesso_id: id, criado_em: new Date().toISOString(), tipo, detalhe: String(detalhe || '').slice(0, 60) || null });
+      salvar();
+    },
+    async eventosAcessos(desde) {
+      return copia((bd.eventos || []).filter((x) => x.criado_em >= desde));
     },
     async acessos(desde) {
       await espera();

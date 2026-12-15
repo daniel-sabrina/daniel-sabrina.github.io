@@ -1,4 +1,4 @@
--- Acessos: tempo que a pessoa ficou no site e "última vez visto" (para a linha do tempo do painel).
+-- Acessos: tempo no site, "última vez visto" e por onde a pessoa andou (para a linha do tempo do painel).
 -- registrar_acesso passa a devolver o id da visita; o site avisa o tempo com duracao_acesso.
 
 alter table public.acessos add column if not exists ultimo_em timestamptz;
@@ -57,3 +57,43 @@ as $$
 $$;
 revoke all on function public.duracao_acesso(bigint, text, integer) from public;
 grant execute on function public.duracao_acesso(bigint, text, integer) to anon, authenticated;
+
+-- ===== Por onde a pessoa andou no site (seções vistas e ações), ligado à visita =====
+create table if not exists public.acessos_eventos (
+  id bigint generated always as identity primary key,
+  acesso_id bigint not null references public.acessos (id) on delete cascade,
+  criado_em timestamptz not null default now(),
+  tipo text not null,            -- "viu_agenda", "abriu_opcao", "escolheu_dia", "iniciou_pagamento"…
+  detalhe text                   -- ex.: "Filmes", "sex 18/12 · noite" (nunca dados pessoais)
+);
+create index if not exists acessos_eventos_acesso on public.acessos_eventos (acesso_id);
+create index if not exists acessos_eventos_criado_em on public.acessos_eventos (criado_em desc);
+
+alter table public.acessos_eventos enable row level security;
+drop policy if exists "acessos_eventos: dono lê" on public.acessos_eventos;
+create policy "acessos_eventos: dono lê" on public.acessos_eventos for select using (public.sou_dono());
+drop policy if exists "acessos_eventos: dono apaga" on public.acessos_eventos;
+create policy "acessos_eventos: dono apaga" on public.acessos_eventos for delete using (public.sou_dono());
+
+create or replace function public.registrar_evento(p_id bigint, p_visitante text, p_tipo text, p_detalhe text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_tipo text := lower(left(regexp_replace(coalesce(p_tipo, ''), '[^a-zA-Z_]', '', 'g'), 30));
+  v_detalhe text := left(btrim(regexp_replace(coalesce(p_detalhe, ''), '[[:cntrl:]<>]', '', 'g')), 60);
+  v_visitante text := left(regexp_replace(coalesce(p_visitante, ''), '[^a-zA-Z0-9]', '', 'g'), 24);
+begin
+  if v_tipo = '' or v_visitante = '' then return; end if;
+  if not exists (select 1 from public.acessos where id = p_id and visitante = v_visitante and criado_em > now() - interval '12 hours') then
+    return;
+  end if;
+  if (select count(*) from public.acessos_eventos where acesso_id = p_id) >= 300 then return; end if;
+  insert into public.acessos_eventos (acesso_id, tipo, detalhe) values (p_id, v_tipo, nullif(v_detalhe, ''));
+  update public.acessos set ultimo_em = now() where id = p_id;
+end;
+$$;
+revoke all on function public.registrar_evento(bigint, text, text, text) from public;
+grant execute on function public.registrar_evento(bigint, text, text, text) to anon, authenticated;

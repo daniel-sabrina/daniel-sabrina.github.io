@@ -1,10 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxosktou';
+import { api, modoDemo } from './api.js?v=mxosvl8k';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxosktou';
+} from './util.js?v=mxosvl8k';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -727,6 +727,33 @@ const AC_PERIODOS = [
 ];
 const AC_CORES = ['#38bdf8', '#f97316', '#a3e635', '#f472b6', '#facc15', '#2dd4bf', '#fb7185', '#c084fc'];
 const AO_VIVO_MS = 75e3;
+// o que cada passo quer dizer, com ícone
+const PASSOS = {
+  viu_agenda: ['Viu a agenda da semana', 'calendario'],
+  viu_podio: ['Viu o pódio', 'trofeu'],
+  viu_opcoes: ['Viu as opções de patrocínio', 'lista'],
+  abriu_calendario: ['Abriu o calendário', 'calendario'],
+  abriu_opcao: ['Abriu a opção', 'play'],
+  abriu_meta: ['Abriu a meta', 'alvo'],
+  escolheu_dia: ['Escolheu o dia', 'calendario'],
+  escolheu_periodo: ['Escolheu o período', 'relogio'],
+  escolheu_titulo: ['Escolheu o título', 'busca'],
+  pediu_login: ['Foi entrar com o Google', 'usuario'],
+  abriu_meus: ['Abriu "Meus patrocínios"', 'lista'],
+  mudou_podio: ['Olhou outro mês do pódio', 'trofeu'],
+  iniciou_pagamento: ['Foi para o pagamento', 'cartao'],
+  voltou_pagamento: ['Voltou do Mercado Pago', 'cartao'],
+  pagou: ['Pagou', 'check'],
+  abriu_link: ['Abriu', 'link'],
+};
+const FUNIL = [
+  ['Entraram no site', () => true],
+  ['Viram as opções', (p) => p.some((x) => ['viu_opcoes', 'abriu_opcao', 'abriu_meta', 'abriu_calendario'].includes(x.tipo))],
+  ['Abriram uma opção ou meta', (p) => p.some((x) => ['abriu_opcao', 'abriu_meta', 'abriu_calendario'].includes(x.tipo))],
+  ['Escolheram um dia ou valor', (p) => p.some((x) => ['escolheu_dia', 'abriu_meta'].includes(x.tipo))],
+  ['Foram para o pagamento', (p) => p.some((x) => x.tipo === 'iniciou_pagamento')],
+  ['Pagaram', (p) => p.some((x) => x.tipo === 'pagou' || (x.tipo === 'voltou_pagamento' && x.detalhe === 'aprovado'))],
+];
 
 function janelaAcessos(chave) {
   const [, nome, dur, passo, antes] = AC_PERIODOS.find((p) => p[0] === chave) || AC_PERIODOS[2];
@@ -764,7 +791,12 @@ async function abaAcessos(atualizando = false) {
   est.acFiltro = est.acFiltro || '';
   est.acMostrar = atualizando ? est.acMostrar || 40 : 40;
   const J = janelaAcessos(est.acPeriodo);
-  const todos = await api.acessos(new Date(J.antIni).toISOString());
+  const [todos, listaPassos] = await Promise.all([
+    api.acessos(new Date(J.antIni).toISOString()),
+    api.eventosAcessos ? api.eventosAcessos(new Date(J.ini).toISOString()).catch(() => []) : [],
+  ]);
+  const passosDe = new Map();
+  listaPassos.forEach((p) => { if (!passosDe.has(p.acesso_id)) passosDe.set(p.acesso_id, []); passosDe.get(p.acesso_id).push(p); });
   if (est.aba !== 'acessos') return;
   const tempo = (a) => +new Date(a.criado_em);
   const atual = todos.filter((a) => tempo(a) >= J.ini && tempo(a) <= J.fim + 60e3).sort((a, b) => tempo(b) - tempo(a));
@@ -837,6 +869,29 @@ async function abaAcessos(atualizando = false) {
     if (novas.length) frases.push(`${novas.length === 1 ? 'Origem nova' : 'Origens novas'}: ${novas.slice(0, 4).map(nomeComIcone).join(' ')}`);
   }
 
+  // ---- por onde andaram: funil, partes mais vistas, opções mais abertas
+  const temPassos = listaPassos.length > 0;
+  const funil = FUNIL.map(([nome, f]) => [nome, atual.filter((a) => f(passosDe.get(a.id) || [])).length]);
+  const contaTipo = new Map(), contaOpcao = new Map();
+  atual.forEach((a) => {
+    const p = passosDe.get(a.id) || [];
+    new Set(p.map((x) => x.tipo)).forEach((tp) => contaTipo.set(tp, (contaTipo.get(tp) || 0) + 1));
+    new Set(p.filter((x) => ['abriu_opcao', 'abriu_meta'].includes(x.tipo) && x.detalhe).map((x) => `${x.tipo}|${x.detalhe}`)).forEach((k) => contaOpcao.set(k, (contaOpcao.get(k) || 0) + 1));
+  });
+  const tiposVistos = [...contaTipo].filter(([tp]) => PASSOS[tp]).sort((a, b) => b[1] - a[1]);
+  const opcoesVistas = [...contaOpcao].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const maxTipo = Math.max(1, ...tiposVistos.map((x) => x[1]));
+  const textoPasso = (x) => {
+    const [nome] = PASSOS[x.tipo] || [x.tipo.replace(/_/g, ' ')];
+    return x.detalhe ? `${nome}: ${x.detalhe}` : nome;
+  };
+  const caminho = (a) => {
+    const p = passosDe.get(a.id);
+    if (!p?.length) return '';
+    return `<details class="ac-caminho"><summary>${icone('direita')} Por onde andou · ${p.length} ${p.length === 1 ? 'passo' : 'passos'}</summary>
+      <ol>${p.map((x) => `<li class="${x.tipo === 'pagou' ? 'ok' : ''}"><time>${esc(hhmm(new Date(x.criado_em)))}</time>${icone(PASSOS[x.tipo]?.[1] || 'direita')}<span>${esc(textoPasso(x))}</span></li>`).join('')}</ol></details>`;
+  };
+
   // ---- linha do tempo
   const primeiras = await api.primeirasVisitas([...new Set(atual.map((a) => a.visitante).filter(Boolean))]).catch(() => ({}));
   if (est.aba !== 'acessos') return;
@@ -861,6 +916,7 @@ async function abaAcessos(atualizando = false) {
       <div class="ac-ev-info">
         <div class="ac-ev-linha"><b>${esc(nomeOrigem(a.origem))}</b>${a.visitante ? `<span class="ac-tag ${voltou ? 'volta' : 'nova'}">${voltou ? 'Voltou' : 'Pessoa nova'}</span>` : ''}</div>
         <div class="ac-ev-det">${a.dispositivo ? `<span>${icone(a.dispositivo === 'pc' ? 'pc' : 'celular')} ${a.dispositivo === 'pc' ? 'Computador' : 'Celular'}</span>` : ''}${ficou}</div>
+        ${caminho(a)}
       </div>
     </li>`;
   }).join('');
@@ -892,6 +948,15 @@ async function abaAcessos(atualizando = false) {
         <div class="ac-dica" id="ac-dica" hidden></div>
       </div>
       <div class="ac-eixo">${marcas.map((i, k) => `<span style="left:${((i + 0.5) / J.baldes) * 100}%" class="${k === 0 ? 'ini' : k === marcas.length - 1 ? 'fim' : ''}">${esc(k === marcas.length - 1 && J.rolando ? 'agora' : rotuloBalde(i, true))}</span>`).join('')}</div>
+    </div>
+
+    <div class="cartao ac-andaram">
+      <h3 class="ac-tit">Por onde andaram <small>o que as pessoas fizeram no site</small></h3>
+      ${temPassos ? `<div class="ac-andaram-grade">
+        <div><h4>Do acesso ao pagamento</h4><ol class="ac-funil">${funil.map(([nome, n], i) => `<li style="--p:${funil[0][1] ? (n / funil[0][1]) * 100 : 0}%"><span>${esc(nome)}</span><b>${n}</b>${i && funil[0][1] ? `<em>${Math.round((n / funil[0][1]) * 100)}%</em>` : ''}</li>`).join('')}</ol></div>
+        <div><h4>Partes mais vistas</h4><ul class="ac-partes">${tiposVistos.slice(0, 9).map(([tp, n]) => `<li>${icone(PASSOS[tp][1])}<div><div class="ac-o-linha"><span>${esc(PASSOS[tp][0])}</span><b>${n}</b></div><div class="ac-barra"><i style="width:${Math.max(3, (n / maxTipo) * 100)}%"></i></div></div></li>`).join('')}</ul></div>
+        <div><h4>Opções e metas mais abertas</h4>${opcoesVistas.length ? `<ul class="ac-partes">${opcoesVistas.map(([k, n]) => { const [tp, nome] = k.split('|'); return `<li>${icone(tp === 'abriu_meta' ? 'alvo' : 'play')}<div><div class="ac-o-linha"><span>${esc(nome)}</span><b>${n}</b></div><div class="ac-barra"><i style="width:${Math.max(3, (n / opcoesVistas[0][1]) * 100)}%"></i></div></div></li>`; }).join('')}</ul>` : '<p class="sub">Ninguém abriu uma opção nesse período.</p>'}</div>
+      </div>` : '<p class="sub">Ainda não há passos registrados nesse período. Eles começam a aparecer nas próximas visitas, depois que a atualização do banco for aplicada.</p>'}
     </div>
 
     <div class="ac-grade">

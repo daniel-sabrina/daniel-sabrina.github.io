@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxosktou';
+import { api, modoDemo } from './api.js?v=mxosvl8k';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxosktou';
+} from './util.js?v=mxosvl8k';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -55,13 +55,53 @@ function registrarAcesso() {
     let visitante = localStorage.getItem('visitante');
     if (!visitante) { visitante = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('visitante', visitante); }
     const dispositivo = matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 'celular' : 'pc';
-    api.registrarAcesso({ origem, dominio, dispositivo, visitante }).then((r) => { if (r?.id) contarTempo(r.id, visitante, Number(r.base) || 0); }).catch(() => {});
+    rastro.visitante = visitante;
+    api.registrarAcesso({ origem, dominio, dispositivo, visitante }).then((r) => {
+      if (!r?.id) { rastro.fila = null; return; }
+      contarTempo(r.id, visitante, Number(r.base) || 0);
+      rastro.id = r.id;
+      (rastro.fila || []).forEach((e) => api.eventoAcesso?.(r.id, visitante, e.tipo, e.detalhe));
+      rastro.fila = null;
+    }).catch(() => { rastro.fila = null; });
+    olharSecoes();
     // tira o ?de= do endereço, para não contar de novo se a pessoa compartilhar
     const tirar = ['de', 'origem', 'utm_source', 'utm_medium', 'utm_campaign', 'ref'];
     const partes = location.search.slice(1).split('&').filter(Boolean);
     const ficam = partes.filter((p) => !tirar.includes(decodeURIComponent(p.split('=')[0])));
     if (ficam.length !== partes.length) history.replaceState(null, '', location.pathname + (ficam.length ? '?' + ficam.join('&') : '') + location.hash);
   } catch { /* contagem nunca atrapalha o site */ }
+}
+
+// Por onde a pessoa anda no site (anônimo: só seções e ações, nunca nome, e-mail ou mensagem)
+const rastro = { id: null, visitante: null, fila: [], ultimo: null };
+function marcar(tipo, detalhe = '') {
+  try {
+    detalhe = String(detalhe || '').slice(0, 60);
+    const u = rastro.ultimo;
+    if (u && u.tipo === tipo && u.detalhe === detalhe && Date.now() - u.t < 4000) return;
+    rastro.ultimo = { tipo, detalhe, t: Date.now() };
+    if (rastro.id) api.eventoAcesso?.(rastro.id, rastro.visitante, tipo, detalhe);
+    else if (rastro.fila && rastro.fila.length < 30) rastro.fila.push({ tipo, detalhe });
+  } catch { /* nunca atrapalha o site */ }
+}
+// conta quando cada parte da página fica pelo menos 1,5 s na tela (uma vez por página aberta)
+function olharSecoes() {
+  if (!('IntersectionObserver' in window)) return;
+  const partes = [['.bloco-agenda', 'viu_agenda'], ['.bloco-podio', 'viu_podio'], ['.bloco-opcoes', 'viu_opcoes']];
+  const timers = new Map();
+  const obs = new IntersectionObserver((itens) => itens.forEach((it) => {
+    const tipo = it.target.dataset.rastro;
+    if (it.isIntersecting) timers.set(tipo, setTimeout(() => { marcar(tipo); obs.unobserve(it.target); }, 1500));
+    else clearTimeout(timers.get(tipo));
+  }), { threshold: 0.4 });
+  partes.forEach(([s, tipo]) => { const el = document.querySelector(s); if (el) { el.dataset.rastro = tipo; obs.observe(el); } });
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[href]');
+    if (!a) return;
+    const h = a.getAttribute('href') || '';
+    const nome = /privacidade/.test(h) ? 'Privacidade' : /termos/.test(h) ? 'Termos de uso' : /twitch\.tv/.test(h) ? 'Twitch' : /admin\.html/.test(h) ? 'Painel' : '';
+    if (nome) marcar('abriu_link', nome);
+  }, true);
 }
 
 // Conta só o tempo com a página na tela; avisa a cada 30 s e quando a pessoa sai
@@ -103,6 +143,7 @@ function tratarRetornoPagamento() {
   }
   const r = q.get('pagamento');
   if (!r) return;
+  marcar('voltou_pagamento', r === 'sucesso' ? 'aprovado' : r === 'pendente' ? 'em análise' : 'não concluído');
   if (r === 'sucesso') aviso('Pagamento aprovado! Obrigado pelo patrocínio 💜 Ele aparece na agenda em instantes.', 'ok', 8000);
   else if (r === 'pendente') aviso('Pagamento em análise ou PIX aguardando. Assim que for confirmado, seu horário aparece na agenda.', 'ok', 9000);
   else aviso('O pagamento não foi concluído. O horário fica livre de novo em alguns minutos.', 'erro', 8000);
@@ -156,6 +197,7 @@ function renderConta() {
 }
 
 function abrirLogin(motivo = '') {
+  marcar('pediu_login', motivo ? 'para patrocinar' : '');
   const m = abrirModal(`
     <h3>Entre para patrocinar</h3>
     <p class="sub">${motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.'}</p>
@@ -217,6 +259,7 @@ function abrirPerfil({ obrigatorio = false } = {}) {
 }
 
 async function abrirMeus() {
+  marcar('abriu_meus');
   const m = abrirModal(`<h3>Meus patrocínios</h3><p class="sub">Os últimos que você fez.</p><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul>`, { classe: 'largo' });
   const lista = await api.meusPatrocinios();
   const nomes = { pago: 'Confirmado', pendente: 'Aguardando pagamento', conflito: 'Em análise', cancelado: 'Cancelado' };
@@ -291,7 +334,7 @@ async function renderPodio() {
   const ant = $('#podio-ant'), prox = $('#podio-prox');
   if (!ant.innerHTML) {
     ant.innerHTML = icone('esquerda'); prox.innerHTML = icone('direita');
-    ant.onclick = () => { est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() - 1, 1); renderPodio(); };
+    ant.onclick = () => { marcar('mudou_podio'); est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() - 1, 1); renderPodio(); };
     prox.onclick = () => { est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() + 1, 1); renderPodio(); };
   }
   prox.disabled = ehAtual;
@@ -419,6 +462,7 @@ function renderOpcoes() {
 }
 
 function abrirApoioMeta(meta) {
+  marcar('abriu_meta', meta.titulo);
   const minimo = Number(meta.valor_minimo || 1);
   let valor = Math.max(10, minimo);
   const m = abrirModal(`
@@ -624,6 +668,7 @@ function mostrarPasso(passo) {
 }
 
 function abrirFolha(categoria = null) {
+  if (categoria) marcar('abriu_opcao', categoria.nome); else marcar('abriu_calendario');
   est.catFixa = categoria;
   est.categoria = categoria;
   est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '', tmdb: null, temporadas: [], temporada: 1, ep: 1 };
@@ -672,6 +717,7 @@ function escolherDia(d, periodo = null) {
     periodo = livres.length === 1 ? livres[0].id : (est.periodo && estadoSlot(d, est.periodo) === 'livre' ? est.periodo : null);
   }
   est.periodo = periodo;
+  marcar('escolheu_dia', fmtDia(d, { weekday: 'short', day: '2-digit', month: '2-digit' }) + (periodo ? ' · ' + nomePeriodo(periodo).toLowerCase() : ''));
   renderCalendario();
   mostrarPasso('dia');
 }
@@ -737,7 +783,7 @@ function renderPainelDia() {
 
   $('#pd-fechar').onclick = () => { est.dia = null; est.periodo = null; est.categoria = est.catFixa || null; el.hidden = true; mostrarPasso('cal'); renderCalendario(); };
   el.querySelectorAll('[data-per]').forEach((b) => {
-    b.onclick = () => { est.periodo = b.dataset.per; renderCalendario(); };
+    b.onclick = () => { est.periodo = b.dataset.per; marcar('escolheu_periodo', nomePeriodo(b.dataset.per)); renderCalendario(); };
   });
   el.querySelectorAll('[data-cat]').forEach((b) => {
     b.onclick = () => {
@@ -809,6 +855,7 @@ function ligarBuscaCatalogo() {
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
     est.form.catalogo = r.id ? { id: r.id, midia: r.midia } : null;
     est.form.duracao = null;
+    marcar('escolheu_titulo', `${est.categoria?.nome ? est.categoria.nome + ': ' : ''}${r.titulo}`);
     if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
       const titulo = r.titulo;
       api.buscarDuracao(r.id, r.midia).then((min) => { if (min && est.form.titulo === titulo) ajustarDuracao(min); });
@@ -1056,6 +1103,7 @@ function confirmarPedido(pedido, resumo) {
     <p class="dica" style="text-align:center">O horário fica reservado para você por ${est.site?.minutos_reserva || 30} minutos enquanto paga.</p>`);
   $('#c-pagar', m).onclick = async (e) => {
     const b = e.currentTarget;
+    marcar('iniciou_pagamento', `${resumo.titulo} · ${brl(resumo.valor)}`);
     carregando(b, true, 'Preparando pagamento…');
     // A aba nova precisa ser aberta já no clique (senão o navegador bloqueia).
     const janela = modoDemo ? null : window.open('', '_blank');
@@ -1106,6 +1154,7 @@ function aguardarPagamento(r, resumo, janela, pedido) {
     if (!ativo) return;
     if (st === 'pago') {
       parar();
+      marcar('pagou', `${resumo.titulo} · ${brl(resumo.valor)}`);
       try { janela?.close(); } catch { /* ignora */ }
       fecharModal();
       if (!$('#folha').hidden) fecharFolha();
@@ -1158,6 +1207,7 @@ function checkoutDemo(r, resumo) {
   $('#d-ok', m).onclick = async (e) => {
     carregando(e.currentTarget, true, 'Confirmando…');
     await api.confirmarDemo(r.id);
+    marcar('pagou', `${resumo.titulo} · ${brl(resumo.valor)}`);
     fecharModal();
     aviso(`Patrocínio confirmado: ${resumo.titulo}. Obrigado! 💜`, 'ok', 6000);
     if (!$('#folha').hidden) fecharFolha();
