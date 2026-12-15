@@ -1,11 +1,11 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxov2yz9';
+import { api, modoDemo } from './api.js?v=mxovl9o3';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxov2yz9';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxov2yz9';
+} from './util.js?v=mxovl9o3';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxovl9o3';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -769,6 +769,8 @@ const PASSOS = {
   criou_conta: ['Criou a conta no site', 'usuario'],
   completou_cadastro: ['Se cadastrou (escolheu nome e foto)', 'usuario'],
   abriu_link: ['Abriu', 'link'],
+  abriu_tutorial: ['Abriu o tutorial', 'play'],
+  fechou_tutorial: ['Tutorial', 'check'],
 };
 const FUNIL = [
   ['Entraram no site', () => true],

@@ -1,10 +1,11 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxov2yz9';
+import { api, modoDemo } from './api.js?v=mxovl9o3';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxovl9o3';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxov2yz9';
+} from './util.js?v=mxovl9o3';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -49,6 +50,18 @@ async function iniciar() {
 
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
   retomarPedidoPendente();
+  ligarTutorial();
+}
+
+// Tutorial "Como funciona": sozinho só na 1ª visita (se nada estiver aberto), depois pelo botão
+function ligarTutorial() {
+  const abrir = (sozinho) => { marcar('abriu_tutorial', sozinho ? 'primeira visita' : 'botão'); abrirTutorial({ aoTerminar: (como) => marcar('fechou_tutorial', como) }); };
+  $('#btn-como').onclick = () => abrir(false);
+  if (jaViu()) return;
+  setTimeout(() => {
+    const ocupado = !$('#folha').hidden || document.querySelector('.modal-fundo, .modal') || /[?&](status|collection_status|payment_id|pago)=/.test(location.search);
+    if (!ocupado && !jaViu()) abrir(true);
+  }, 900);
 }
 
 // Conta de onde a pessoa veio (link com ?de=cinefy, ou o site que mandou)
@@ -602,11 +615,53 @@ async function renderCalendario() {
 
   await carregarIntervalo(de, ate);
   if (meu !== renderId) return;
+  pintarCalendario();
+  if (est.dia) renderPainelDia();
+}
+function pintarCalendario() {
+  const [de] = intervaloVisivel();
   const corpo = $('#cal-corpo');
   if (est.vista === 'semana') corpo.innerHTML = htmlSemana(de);
   else if (est.vista === 'mes') corpo.innerHTML = htmlMes(de);
   else corpo.innerHTML = htmlAno();
-  if (est.dia) renderPainelDia();
+}
+
+// ---------- Faixa de capas: embaixo do calendário, cada capa na coluna do seu dia ----------
+const segundaDe = (d) => ymd(inicioSemana(deYmd(d)));
+const capaDe = (o) => o.capa_url || o.categoria_imagem || 'img/categorias/filme.svg';
+function pagosDoDia(d) {
+  return PERIODOS.map((p) => est.ocup.get(chave(d, p.id))).filter((o) => o && o.status === 'pago');
+}
+// Que semana a faixa mostra: a escolhida; senão a do dia aberto, a de hoje ou a 1ª com patrocínio
+function semanaDaFaixa(escolhida, dias) {
+  if (escolhida && dias.some((d) => segundaDe(d) === escolhida)) return escolhida;
+  const h = hoje();
+  if (est.dia && dias.includes(est.dia)) return segundaDe(est.dia);
+  const futura = dias.find((d) => d >= h && pagosDoDia(d).length);
+  if (futura) return segundaDe(futura);
+  if (dias.includes(h)) return segundaDe(h);
+  const qualquer = dias.find((d) => pagosDoDia(d).length);
+  return segundaDe(qualquer || dias[0]);
+}
+function htmlFaixa(segunda, { mesDoDia = null, mini = false } = {}) {
+  const ini = deYmd(segunda);
+  let algum = false;
+  const cel = [];
+  for (let i = 0; i < 7; i++) {
+    const d = ymd(somaDias(ini, i));
+    const fora = mesDoDia != null && deYmd(d).getMonth() !== mesDoDia;
+    const itens = fora ? [] : pagosDoDia(d);
+    if (!itens.length) { cel.push(`<span class="fc-vazio${fora ? ' fora' : ''}"></span>`); continue; }
+    algum = true;
+    const o = itens[0];
+    const dica = itens.map((x) => `${x.titulo}${x.patrocinador_nome ? ' · por ' + x.patrocinador_nome : ''}`).join('\n');
+    cel.push(`<button class="fc-capa" data-capa-dia="${d}" title="${esc(fmtDiaCurto(d))}\n${esc(dica)}" aria-label="${esc(fmtDia(d))}: ${esc(itens.map((x) => x.titulo).join(', '))}">
+      <img src="${esc(capaDe(o))}" alt="" loading="lazy">${itens.length > 1 ? `<span class="fc-mais">+${itens.length - 1}</span>` : ''}</button>`);
+  }
+  const fim = somaDias(ini, 6);
+  const rot = `${ini.getDate()}${ini.getMonth() !== fim.getMonth() ? ' ' + MESES[ini.getMonth()].slice(0, 3).toLowerCase() : ''} a ${fim.getDate()} ${MESES[fim.getMonth()].slice(0, 3).toLowerCase()}`;
+  return `<div class="faixa-capas${mini ? ' mini' : ''}">${mini ? '' : `<div class="fc-titulo">${icone('estrela')} Patrocinados de ${rot}${algum ? '' : ' <small>· nenhum ainda</small>'}</div>`}
+    <div class="fc-grade">${cel.join('')}</div></div>`;
 }
 
 function htmlSlot(d, p) {
@@ -634,6 +689,9 @@ function htmlSemana(ini) {
 function htmlMes(ini) {
   const mes = est.ref.getMonth();
   const h = hoje();
+  const diasDoMes = [];
+  for (let i = 0; i < 42; i++) { const dt = somaDias(ini, i); if (dt.getMonth() === mes) diasDoMes.push(ymd(dt)); }
+  est.faixaMes = semanaDaFaixa(est.faixaMes, diasDoMes);
   let html = '<div class="cal-mes">' + DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const dt = somaDias(ini, i);
@@ -643,15 +701,16 @@ function htmlMes(ini) {
     const fora = dt.getMonth() !== mes;
     const clicavel = (r.livre || r.ocupado) && !fora;
     const classes = ['cm-dia', fora && 'fora', d === h && 'hoje', r.livre && !fora && 'tem-livre',
-      !r.livre && r.ocupado && !fora && 'so-ocupado', est.dia === d && 'selecionado'].filter(Boolean).join(' ');
+      !r.livre && r.ocupado && !fora && 'so-ocupado', est.dia === d && 'selecionado', !fora && !clicavel && 'inativo',
+      segundaDe(d) === est.faixaMes && 'na-faixa'].filter(Boolean).join(' ');
     const livres = r.st.filter((s) => s === 'livre').length;
     const pontos = r.st.map((s) => (['livre', 'ocupado', 'reservado'].includes(s) ? `<i class="ponto ${s}"></i>` : '')).join('');
-    html += `<button class="${classes}" data-dia="${d}" ${clicavel ? '' : 'disabled'} aria-label="${fmtDia(d)}${r.livre ? ', tem horário livre' : ''}">
+    html += `<button class="${classes}" data-dia="${d}" ${fora ? 'disabled' : ''} aria-label="${fmtDia(d)}${r.livre ? ', tem horário livre' : ''}">
       <span class="num">${dt.getDate()}</span>
       ${!fora && (r.livre || r.ocupado) ? `<span class="resumo">${r.livre ? `${livres} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}</span>` : ''}
       <span class="pontos">${fora ? '' : pontos}</span></button>`;
   }
-  return html + '</div>';
+  return html + '</div>' + htmlFaixa(est.faixaMes, { mesDoDia: mes });
 }
 
 function htmlAno() {
@@ -664,16 +723,20 @@ function htmlAno() {
     const dias = new Date(ano, m + 1, 0).getDate();
     let livres = 0;
     let grade = DIAS_CURTOS.map((d) => `<span class="dsem">${d[0]}</span>`).join('') + '<span></span>'.repeat(vazios);
+    const diasM = Array.from({ length: dias }, (_, i) => ymd(new Date(ano, m, i + 1)));
+    const temCapa = diasM.some((d) => pagosDoDia(d).length);
+    est.faixaAno ||= {};
+    const chaveM = `${ano}-${m}`;
+    const semanaM = temCapa ? (est.faixaAno[chaveM] = semanaDaFaixa(est.faixaAno[chaveM], diasM)) : null;
     for (let n = 1; n <= dias; n++) {
       const d = ymd(new Date(ano, m, n));
       const r = resumoDia(d);
       if (r.livre) livres++;
-      const cls = [r.livre && 'tem-livre', !r.livre && r.ocupado && 'so-ocupado', d === h && 'hoje'].filter(Boolean).join(' ');
-      grade += `<button class="${cls}" data-dia="${d}" ${r.livre || r.ocupado ? '' : 'disabled'}>${n}</button>`;
+      const cls = [r.livre && 'tem-livre', !r.livre && r.ocupado && 'so-ocupado', d === h && 'hoje', !(r.livre || r.ocupado) && 'inativo',
+        semanaM && segundaDe(d) === semanaM && 'na-faixa'].filter(Boolean).join(' ');
+      grade += `<button class="${cls}" data-dia="${d}" data-mes-faixa="${chaveM}">${n}</button>`;
     }
-    const doMes = [...est.ocup.values()].filter((o) => o.status === 'pago' && o.data.startsWith(`${ano}-${String(m + 1).padStart(2, '0')}`))
-      .sort((a, b) => a.data.localeCompare(b.data));
-    const capas = doMes.length ? `<div class="ca-capas">${doMes.slice(0, 5).map((o) => `<button data-dia="${o.data}" title="${esc(o.titulo)} · ${esc(fmtDiaCurto(o.data))} · por ${esc(o.patrocinador_nome || '')}"><img src="${esc(o.capa_url || o.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy"></button>`).join('')}${doMes.length > 5 ? `<span>+${doMes.length - 5}</span>` : ''}</div>` : '';
+    const capas = semanaM ? htmlFaixa(semanaM, { mesDoDia: m, mini: true }) : '';
     html += `<div class="ca-mes"><h4><button data-mes="${m}">${MESES[m]}</button>${livres ? `<small>${livres} dia${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}</small>` : ''}</h4><div class="ca-grade">${grade}</div>${capas}</div>`;
   }
   return html + '</div>';
@@ -699,12 +762,34 @@ function ligarCalendario() {
   $('#cal-corpo').onclick = (e) => {
     const mes = e.target.closest('[data-mes]');
     if (mes) { est.vista = 'mes'; est.ref = new Date(est.ref.getFullYear(), Number(mes.dataset.mes), 1); renderCalendario(); return; }
+    const capa = e.target.closest('[data-capa-dia]');
+    if (capa) {
+      const d = capa.dataset.capaDia;
+      if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
+      escolherDia(d);
+      return;
+    }
     const b = e.target.closest('[data-dia]');
     if (!b || b.disabled) return;
     const d = b.dataset.dia;
-    if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
+    // tocar num dia de outra semana: a faixa de capas passa a mostrar aquela semana
+    if (est.vista === 'mes' && segundaDe(d) !== est.faixaMes) { est.faixaMes = segundaDe(d); trocarFaixa(); return; }
+    if (est.vista === 'ano' && b.dataset.mesFaixa && est.faixaAno?.[b.dataset.mesFaixa] && segundaDe(d) !== est.faixaAno[b.dataset.mesFaixa]) {
+      est.faixaAno[b.dataset.mesFaixa] = segundaDe(d); trocarFaixa(); return;
+    }
+    if (b.classList.contains('inativo')) return;
+    if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); est.faixaMes = segundaDe(d); }
     escolherDia(d, b.dataset.per || null);
   };
+}
+
+// troca só a faixa (sem buscar de novo), com uma animação curta
+function trocarFaixa() {
+  const corpo = $('#cal-corpo');
+  const rolagem = $('.folha-corpo')?.scrollTop;
+  pintarCalendario();
+  corpo.querySelectorAll('.faixa-capas').forEach((f) => f.classList.add('trocou'));
+  if (rolagem != null) $('.folha-corpo').scrollTop = rolagem;
 }
 
 // ---------- Janela do calendário ----------
@@ -759,6 +844,7 @@ function ligarTela() {
 function escolherDia(d, periodo = null) {
   if (est.dia !== d) est.categoria = est.catFixa || null;
   est.dia = d;
+  est.faixaMes = segundaDe(d);
   if (!periodo) {
     // escolhe sozinho se só houver um período livre
     const livres = PERIODOS.filter((p) => estadoSlot(d, p.id) === 'livre');
