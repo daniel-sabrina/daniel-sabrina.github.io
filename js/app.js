@@ -1,11 +1,12 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxowbhvz';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxowbhvz';
+import { api, modoDemo } from './api.js?v=mxp0xet9';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxp0xet9';
+import { ligarVoltar } from './voltar.js?v=mxp0xet9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxowbhvz';
+} from './util.js?v=mxp0xet9';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -95,7 +96,7 @@ function registrarAcesso() {
     const tirar = ['de', 'origem', 'utm_source', 'utm_medium', 'utm_campaign', 'ref'];
     const partes = location.search.slice(1).split('&').filter(Boolean);
     const ficam = partes.filter((p) => !tirar.includes(decodeURIComponent(p.split('=')[0])));
-    if (ficam.length !== partes.length) history.replaceState(null, '', location.pathname + (ficam.length ? '?' + ficam.join('&') : '') + location.hash);
+    if (ficam.length !== partes.length) history.replaceState(history.state, '', location.pathname + (ficam.length ? '?' + ficam.join('&') : '') + location.hash);
   } catch { /* contagem nunca atrapalha o site */ }
 }
 
@@ -209,7 +210,7 @@ function tratarRetornoPagamento() {
   const q = new URLSearchParams(location.search);
   if (q.has('error')) { // erro devolvido pelo login (ex.: clique duplo em "Entrar")
     ['error', 'error_code', 'error_description'].forEach((k) => q.delete(k));
-    history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+    history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
   }
   const r = q.get('pagamento');
   if (!r) return;
@@ -220,7 +221,7 @@ function tratarRetornoPagamento() {
   q.delete('pagamento'); q.delete('collection_id'); q.delete('collection_status'); q.delete('payment_id');
   q.delete('status'); q.delete('external_reference'); q.delete('payment_type'); q.delete('merchant_order_id');
   q.delete('preference_id'); q.delete('site_id'); q.delete('processing_mode'); q.delete('merchant_account_id');
-  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+  history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
 }
 
 // =====================================================================
@@ -1500,6 +1501,26 @@ window.visualViewport?.addEventListener('resize', medirAltura);
 window.addEventListener('orientationchange', () => setTimeout(medirAltura, 300));
 
 ligarTela();
+// Botão Voltar do celular/navegador fecha a camada de cima, igual ao X
+ligarVoltar(() => {
+  const c = [];
+  const tut = document.querySelector('.tut.aberto'); // saindo (sem .aberto) já não conta
+  if (!document.body.classList.contains('com-tutorial') && matchMedia('(max-width: 860px)').matches && document.body.dataset.aba && document.body.dataset.aba !== 'opcoes') {
+    c.push({ fechar: () => { document.body.dataset.aba = 'opcoes'; } });
+  }
+  if (!$('#folha').hidden) {
+    c.push({ fechar: () => { if (!$('#folha').hidden) fecharFolha(); } });
+    if ($('#folha').dataset.passo === 'dia') c.push({ fechar: () => $('#pd-fechar')?.click() });
+  }
+  if (document.querySelector('.modal-fundo')) c.push({ fechar: () => fecharModal() });
+  if (tut) {
+    c.push({ fechar: () => {
+      const v = tut.querySelector('.tut-voltar');
+      (v && !v.hidden ? v : tut.querySelector('.tut-pular:not([hidden])') || tut.querySelector('.tut-prox'))?.click();
+    } });
+  }
+  return c;
+});
 iniciar().catch((e) => {
   console.error(e);
   aviso('Não foi possível carregar o site agora. Tente recarregar a página.', 'erro', 10000);

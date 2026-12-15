@@ -1,11 +1,12 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxowbhvz';
+import { api, modoDemo } from './api.js?v=mxp0xet9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxowbhvz';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxowbhvz';
+} from './util.js?v=mxp0xet9';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxp0xet9';
+import { ligarVoltar } from './voltar.js?v=mxp0xet9';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -28,14 +29,25 @@ async function iniciar() {
   if (!(await api.souDono())) return telaAcesso('negado', usuario);
   $('#acesso').hidden = true;
   $('#conteudo').hidden = false;
-  document.querySelector('.abas-painel').onclick = (e) => {
-    const b = e.target.closest('[data-aba]');
-    if (!b) return;
-    est.aba = b.dataset.aba;
-    document.querySelectorAll('.abas-painel button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+  // abas visitadas (para o Voltar do celular levar à aba anterior)
+  const visitadas = [est.aba];
+  const irAba = (aba) => {
+    est.aba = aba;
+    const i = visitadas.indexOf(aba);
+    if (i >= 0) visitadas.length = i + 1; else visitadas.push(aba);
+    document.querySelectorAll('.abas-painel button').forEach((x) => x.setAttribute('aria-selected', String(x.dataset.aba === aba)));
     abrirAba();
   };
+  document.querySelector('.abas-painel').onclick = (e) => {
+    const b = e.target.closest('[data-aba]');
+    if (b) irAba(b.dataset.aba);
+  };
   abrirAba();
+  ligarVoltar(() => {
+    const c = visitadas.slice(1).map(() => ({ fechar: () => { visitadas.pop(); irAba(visitadas[visitadas.length - 1]); } }));
+    if (document.querySelector('.modal-fundo')) c.push({ fechar: () => fecharModal() });
+    return c;
+  });
 }
 
 function telaAcesso(tipo, usuario) {
