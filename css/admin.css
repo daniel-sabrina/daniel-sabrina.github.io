@@ -448,3 +448,48 @@
   .ac-vistas button { border: 1px solid var(--borda); border-radius: 99px; padding: 6px 12px; margin: 0; background: rgba(255, 255, 255, .03); }
   .ac-vistas button[aria-selected="true"] { background: rgba(168, 85, 247, .2); border-color: #a855f7; }
 }
+
+/* ===== Todas as abas numa tela só no PC ===== */
+.dias-corpo { display: flex; flex-direction: column; }
+@media (min-width: 861px) and (min-height: 560px) {
+  body.tela-fixa .aba-cab { flex: none; margin-bottom: 12px; }
+  body.tela-fixa .aba-cab h2 { font-size: 24px; }
+  body.tela-fixa .aba-cab .sub { margin-top: 2px; }
+  body.tela-fixa .rola-aba { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; padding-right: 6px; margin-right: -6px; }
+  body.tela-fixa .rola-aba > .editor:last-child, body.tela-fixa .rola-aba > .cartao:last-child { margin-bottom: 0; }
+
+  /* Dias liberados: calendário à esquerda ocupando a altura; ações em massa à direita */
+  body.tela-fixa .dias-corpo { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 12px; }
+  body.tela-fixa .dias-cal { display: flex; flex-direction: column; min-height: 0; margin: 0; }
+  body.tela-fixa .dias-grade { flex: 1; min-height: 0; grid-template-rows: auto; grid-auto-rows: minmax(0, 1fr); }
+  body.tela-fixa .dias-grade .dd { padding: 6px 8px; gap: 4px; justify-content: space-between; min-height: 0; overflow: hidden; }
+  body.tela-fixa .dias-grade .dd-num { font-size: 15px; line-height: 1.1; }
+  body.tela-fixa .dias-grade .pt { padding: 3px 0; }
+  body.tela-fixa .dias-cal .legenda { flex: none; margin-top: 10px; }
+  body.tela-fixa .massa { margin: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 14px; overflow-y: auto; min-height: 0; }
+  body.tela-fixa .massa .lim-massa { flex-direction: column; }
+  body.tela-fixa .massa .lim-massa label { display: flex; flex-direction: column; gap: 4px; }
+}
+@media (min-width: 861px) and (min-height: 560px) {
+  body.tela-fixa .massa { overflow-x: hidden; gap: 10px; padding: 14px; }
+  body.tela-fixa .massa > * { min-width: 0; max-width: 100%; }
+  body.tela-fixa .massa .grupo { gap: 5px; }
+  body.tela-fixa .massa .chk { padding: 5px 9px; font-size: 12.5px; }
+  body.tela-fixa .massa .lim-massa { gap: 8px; }
+  body.tela-fixa .massa .lim-massa label { align-items: stretch; }
+  body.tela-fixa .massa .lim-massa .campo { width: 100%; }
+  body.tela-fixa .massa .grupo:last-child .btn { flex: 1; justify-content: center; }
+}
+@media (min-width: 861px) and (min-height: 560px) {
+  /* Site: formulário compacto para o botão Salvar ficar à vista */
+  body.tela-fixa #fs { grid-template-columns: 200px minmax(0, 1fr); gap: 16px; padding: 16px 18px; }
+  body.tela-fixa #fs .editor-campos { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+  body.tela-fixa #fs textarea { min-height: 64px; height: 64px; }
+  body.tela-fixa #fs .foto-edicao img, body.tela-fixa #fs .foto-edicao .avatar-grande { max-width: 150px; }
+  body.tela-fixa .rola-aba > .cartao + .cartao { margin-top: 12px !important; }
+  /* Tipos e Metas: editor um pouco mais enxuto */
+  body.tela-fixa .lista-adm .editor { grid-template-columns: 220px minmax(0, 1fr); gap: 16px; padding: 16px; }
+}
+@media (min-width: 861px) and (min-height: 560px) {
+  body.tela-fixa #fs .editor-campos > div:not(.inteiro) { display: flex; flex-direction: column; justify-content: flex-end; }
+}

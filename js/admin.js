@@ -1,10 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxottwop';
+import { api, modoDemo } from './api.js?v=mxou5fr2';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxottwop';
+} from './util.js?v=mxou5fr2';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -59,7 +59,7 @@ function telaAcesso(tipo, usuario) {
 
 function abrirAba() {
   const fn = { dias: abaDias, patrocinios: abaPatrocinios, tipos: abaTipos, metas: abaMetas, acessos: abaAcessos, site: abaSite }[est.aba];
-  document.body.classList.toggle('tela-fixa', est.aba === 'acessos');
+  document.body.classList.add('tela-fixa'); // no PC, cada aba cabe na tela e rola só por dentro
   $('#aba').innerHTML = '<div class="esqueleto" style="height:300px"></div>';
   fn().catch((e) => { console.error(e); aviso(e.message, 'erro'); });
 }
@@ -117,7 +117,7 @@ async function abaDias() {
       <div class="cal-nav"><button class="btn-icone" id="d-ant">${icone('esquerda')}</button>
         <strong>${MESES[m.getMonth()]} ${m.getFullYear()}</strong>
         <button class="btn-icone" id="d-prox">${icone('direita')}</button></div></div>
-    <div class="cartao" style="padding:14px"><div class="dias-grade">${grade}</div>
+    <div class="dias-corpo"><div class="cartao dias-cal" style="padding:14px"><div class="dias-grade">${grade}</div>
       <div class="legenda"><span><i class="ponto livre"></i> Liberado</span><span><i class="ponto limite"></i> Com limite</span><span><i class="ponto ocupado"></i> Já patrocinado</span><span><i class="ponto bloqueado"></i> Bloqueado</span></div></div>
     <div class="cartao massa">
       <strong>Em massa, neste mês:</strong>
@@ -126,7 +126,7 @@ async function abaDias() {
       <div class="grupo lim-massa"><label>Máx. episódios <input class="campo" id="m-eps" type="number" min="1" placeholder="sem limite"></label>
         <label>Máx. horas <input class="campo" id="m-horas" type="number" min="0.5" step="0.5" placeholder="sem limite"></label></div>
       <div class="grupo"><button class="btn btn-primario btn-mini" id="m-lib">Liberar</button><button class="btn btn-vidro btn-mini" id="m-blo">Bloquear</button></div>
-    </div>`;
+    </div></div>`;
 
   $('#d-ant').onclick = () => { est.mes = new Date(m.getFullYear(), m.getMonth() - 1, 1); abaDias(); };
   $('#d-prox').onclick = () => { est.mes = new Date(m.getFullYear(), m.getMonth() + 1, 1); abaDias(); };
@@ -220,7 +220,7 @@ async function abaPatrocinios() {
           <option value="">Todos</option>${Object.entries(NOMES_STATUS).map(([k, v]) => `<option value="${k}" ${est.filtro === k ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
         <button class="btn btn-primario" id="p-novo">${icone('mais')} Lançar manual</button></div></div>
-    <div class="lista-adm">${lista.length ? lista.map((p) => {
+    <div class="lista-adm rola-aba">${lista.length ? lista.map((p) => {
       const nome = p.perfil?.nome || p.nome_livre || '—';
       return `<div class="cartao linha-patro">
         <img class="c" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
@@ -437,7 +437,7 @@ async function abaTipos() {
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Tipos e preços</h2><p class="sub">Cada tipo tem sua imagem, sua tabela de preços e, se quiser, escolha de quantidade (episódios).</p></div>
       <button class="btn btn-primario" id="t-novo">${icone('mais')} Novo tipo</button></div>
-    <div class="lista-adm" id="t-lista"></div>`;
+    <div class="lista-adm rola-aba" id="t-lista"></div>`;
   const lista = $('#t-lista');
   est.categorias.forEach((c) => lista.append(editorTipo(c)));
   $('#t-novo').onclick = () => {
@@ -529,7 +529,7 @@ async function abaMetas() {
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Metas coletivas</h2><p class="sub">Uma temporada ou série inteira, com barra de progresso. Cada pessoa doa o valor que quiser.</p></div>
       <button class="btn btn-primario" id="mt-nova">${icone('mais')} Nova meta</button></div>
-    <div class="lista-adm" id="mt-lista"></div>`;
+    <div class="lista-adm rola-aba" id="mt-lista"></div>`;
   const lista = $('#mt-lista');
   est.metas.forEach((m) => lista.append(editorMeta(m)));
   $('#mt-nova').onclick = () => {
@@ -1194,7 +1194,7 @@ async function abaSite() {
   let avatar = s.avatar_url;
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Dados do site</h2><p class="sub">Nome, foto (logo D&amp;S), textos do topo e limites padrão de todos os dias.</p></div></div>
-    <form class="cartao editor" id="fs">
+    <div class="rola-aba"><form class="cartao editor" id="fs">
       <div class="editor-img foto-edicao" style="align-items:center">
         <img src="${esc(fotoOu(avatar, s.nome))}" alt="" style="width:140px;height:140px;aspect-ratio:1;border-radius:50%">
         <button type="button" class="btn btn-vidro btn-mini" data-img>${icone('camera')} Trocar foto</button></div>
@@ -1211,7 +1211,7 @@ async function abaSite() {
     </form>
     ${modoDemo ? `<div class="cartao" style="margin-top:18px;padding:20px"><h3 style="font-size:19px;margin-bottom:6px">Demonstração</h3>
       <p class="sub" style="margin-bottom:12px">Apaga os dados de teste deste navegador e volta aos exemplos.</p>
-      <button class="btn btn-perigo" id="demo-zerar">Recomeçar a demonstração</button></div>` : ''}`;
+      <button class="btn btn-perigo" id="demo-zerar">Recomeçar a demonstração</button></div>` : ''}</div>`;
   const f = $('#fs');
   f.querySelector('[data-img]').onclick = async () => {
     const arq = await escolherArquivo();
