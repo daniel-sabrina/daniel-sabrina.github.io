@@ -1459,3 +1459,22 @@ body.com-tutorial { overflow: hidden; }
   .mt-filtro button { padding: 5px 10px; font-size: 12px; }
 }
 @media (min-width: 1600px) { .modal.modal-metas { width: min(1440px, 100%); } }
+
+/* ===== Tutorial interativo: a pessoa toca de verdade no destaque ===== */
+.tut { pointer-events: none; }
+.tut-tampa { display: none; }
+.tut-bloq { position: fixed; pointer-events: auto; background: transparent; }
+.tut:not(.com-foco) .tut-bloq[data-b="t"] { background: rgba(5, 4, 12, .74); backdrop-filter: blur(2px); }
+.tut-balao { pointer-events: auto; z-index: 3; transition: left .4s cubic-bezier(.2, .8, .2, 1), top .4s cubic-bezier(.2, .8, .2, 1), opacity .2s; }
+.tut.trocando .tut-balao { opacity: .55; }
+.tut.interativo .tut-foco { box-shadow: 0 0 0 9999px rgba(5, 4, 12, .74), 0 0 0 2px rgba(236, 72, 153, .95), 0 0 30px 6px rgba(236, 72, 153, .5); animation: tut-pulsa 1.6s ease-in-out infinite; }
+@keyframes tut-pulsa { 50% { box-shadow: 0 0 0 9999px rgba(5, 4, 12, .74), 0 0 0 3px rgba(244, 114, 182, 1), 0 0 40px 12px rgba(236, 72, 153, .6); } }
+.tut-dica { position: absolute; left: 44px; top: 30px; white-space: nowrap; background: var(--grad); color: #fff; font-size: 12.5px; font-weight: 700; padding: 6px 10px; border-radius: 999px;
+  box-shadow: 0 8px 20px -6px rgba(236, 72, 153, .7); opacity: 0; transform: translateY(4px); pointer-events: none; }
+.tut-mao.dica-esq .tut-dica { left: auto; right: 30px; }
+.tut-mao.mostra-dica .tut-dica { animation: tut-dica 2.4s ease both; }
+@keyframes tut-dica { 10%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(4px); } }
+.tut-prox.pulsa { animation: tut-botao .6s ease; }
+@keyframes tut-botao { 30% { transform: scale(1.08); box-shadow: 0 0 0 4px rgba(236, 72, 153, .35); } }
+@media (prefers-reduced-motion: reduce) { .tut.interativo .tut-foco { animation: none; } }
+.tut.trocando .tut-botoes { pointer-events: none; opacity: .6; }

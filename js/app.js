@@ -1,11 +1,11 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxovzcm9';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxovzcm9';
+import { api, modoDemo } from './api.js?v=mxowbhvz';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxowbhvz';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxovzcm9';
+} from './util.js?v=mxowbhvz';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -56,7 +56,16 @@ async function iniciar() {
 
 // Tutorial "Como funciona": sozinho só na 1ª visita (se nada estiver aberto), depois pelo botão
 function ligarTutorial() {
-  const abrir = (sozinho) => { marcar('abriu_tutorial', sozinho ? 'primeira visita' : 'botão'); abrirTutorial({ aoTerminar: (como) => marcar('fechou_tutorial', como) }); };
+  const abrir = (sozinho) => { marcar('abriu_tutorial', sozinho ? 'primeira visita' : 'botão'); abrirTutorial({
+    aoTerminar: (como) => marcar('fechou_tutorial', como),
+    ganchos: {
+      abrirFolha: (catId) => abrirFolha(est.categorias.find((c) => String(c.id) === String(catId)) || null),
+      fecharFolha: () => { if (!$('#folha').hidden) fecharFolha(); },
+      voltarCalendario: () => $('#pd-fechar')?.click(),
+      abrirMetas: () => abrirMetas(),
+      fecharModal: () => fecharModal(),
+    },
+  }); };
   $('#btn-como').onclick = () => abrir(false);
   if (jaViu()) return;
   setTimeout(() => {
@@ -95,6 +104,8 @@ const rastro = { id: null, visitante: null, fila: [], ultimo: null };
 function marcar(tipo, detalhe = '') {
   try {
     detalhe = String(detalhe || '').slice(0, 60);
+    // durante o tutorial, os toques de exemplo não contam como passos de verdade
+    if (document.body.classList.contains('com-tutorial') && !tipo.includes('tutorial')) return;
     const u = rastro.ultimo;
     if (u && u.tipo === tipo && u.detalhe === detalhe && Date.now() - u.t < 4000) return;
     rastro.ultimo = { tipo, detalhe, t: Date.now() };
