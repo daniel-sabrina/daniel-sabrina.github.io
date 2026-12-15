@@ -20,6 +20,41 @@ function hojeSaoPaulo(): string {
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const centavos = (v: number) => Math.round(v * 100) / 100;
 
+// O que cada tipo aceita (igual ao site): Filmes só filmes, Séries só séries com atores,
+// Animes e Desenhos só animações.
+function tipoCatalogo(nome: string) {
+  const n = String(nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/filme/.test(n)) return 'filme';
+  if (/anime/.test(n)) return 'anime';
+  if (/desenho/.test(n)) return 'desenho';
+  if (/serie/.test(n)) return 'serie';
+  return null;
+}
+function tipoAceita(tipo: string | null, classe: string) {
+  if (!tipo) return true;
+  if (tipo === 'anime' || tipo === 'desenho') return classe === 'anime' || classe === 'desenho';
+  return tipo === classe;
+}
+
+// Classe do título no TMDB (filme, série, anime ou desenho); null se não der para saber
+async function classeCatalogo(c: any): Promise<string | null> {
+  try {
+    const chave = Deno.env.get('TMDB_KEY');
+    const id = parseInt(String(c?.id), 10);
+    if (!chave || !(id > 0)) return null;
+    const tv = c?.midia === 'tv';
+    if (!tv) return c?.midia === 'movie' ? 'filme' : null;
+    const longa = chave.length > 40;
+    const u = new URL(`https://api.themoviedb.org/3/tv/${id}`);
+    if (!longa) u.searchParams.set('api_key', chave);
+    const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (!(d.genres || []).some((g: any) => g.id === 16)) return 'serie';
+    return (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
+  } catch { return null; }
+}
+
 // Duração (minutos) do filme ou do episódio no TMDB; null se não der para saber
 async function duracaoCatalogo(c: any): Promise<number | null> {
   try {
@@ -95,6 +130,17 @@ Deno.serve(async (req) => {
         : 1;
       const valor = centavos(Number(opcao.valor) * quantidade);
       if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
+
+      // Tipos do catálogo: o título tem de vir da lista e ser do tipo certo
+      const tipo = tipoCatalogo(cat.nome);
+      if (tipo && cat.pede_titulo) {
+        if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título na lista do catálogo.' }, 400);
+        const classe = await classeCatalogo(pedido.catalogo);
+        if (classe && !tipoAceita(tipo, classe)) {
+          const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos' };
+          return resposta({ erro: `Esse título é do tipo ${nomes[classe]}. Patrocine na opção ${nomes[classe]}.` }, 400);
+        }
+      }
 
       // Título do catálogo: a faixa de preço não pode ser menor que a duração real
       if (pedido.catalogo && opcoes.filter((o: any) => Number(o.minutos) > 0).length > 1) {

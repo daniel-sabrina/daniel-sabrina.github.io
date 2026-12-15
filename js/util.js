@@ -221,3 +221,24 @@ export function textoMetaCurto(m) {
   const parte = m.temporada != null ? (m.temporada ? `T${m.temporada}` : 'Especiais') : '';
   return `${parte ? parte + ' · ' : ''}${n} eps`;
 }
+
+// ---------- O que cada tipo aceita do catálogo ----------
+// Filmes: só filmes. Séries: só séries com atores. Animes e Desenhos: só animações.
+export function tipoCatalogo(c) {
+  const n = String(c?.nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/filme/.test(n)) return 'filme';
+  if (/anime/.test(n)) return 'anime';
+  if (/desenho/.test(n)) return 'desenho';
+  if (/serie/.test(n)) return 'serie';
+  return null;
+}
+export function classeTitulo(r) {
+  if (r?.midia === 'movie') return 'filme';
+  if (!(r?.generos || []).includes(16)) return 'serie';
+  return (r.pais || []).includes('JP') || r.idioma === 'ja' ? 'anime' : 'desenho';
+}
+export function tipoAceita(tipo, classe) {
+  if (!tipo) return true;
+  if (tipo === 'anime' || tipo === 'desenho') return classe === 'anime' || classe === 'desenho';
+  return tipo === classe;
+}

@@ -1192,3 +1192,6 @@ body.app { height: var(--altura, 100dvh); }
 .meta-eps { white-space: nowrap; overflow: hidden; }
 .meta-eps .me-curto { display: none; }
 @media (max-width: 600px) { .meta-eps .me-longo { display: none; } .meta-eps .me-curto { display: inline; } }
+.busca-res button.outro-tipo { opacity: .5; cursor: not-allowed; }
+.busca-res button.outro-tipo small { color: #ffb4c8; }
+.busca-info.aviso { color: #ffb4c8; }

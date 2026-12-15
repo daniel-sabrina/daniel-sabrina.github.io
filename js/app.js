@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxnumehv';
+import { api, modoDemo } from './api.js?v=mxo3i3oy';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
-  limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto,
-} from './util.js?v=mxnumehv';
+  limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita,
+} from './util.js?v=mxo3i3oy';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -806,13 +806,22 @@ function ligarBuscaCatalogo() {
       ultima = q;
       caixa.hidden = false;
       caixa.innerHTML = '<p class="busca-info">Buscando…</p>';
-      const res = await api.buscarCatalogo(q);
+      const brutos = await api.buscarCatalogo(q);
       if (ultima !== q) return;
+      // só o que é deste tipo fica clicável; o resto mostra onde patrocinar
+      const tipo = tipoCatalogo(est.categoria);
+      const res = brutos.map((r) => ({ ...r, ok: tipoAceita(tipo, classeTitulo(r)) })).sort((x, y) => y.ok - x.ok);
+      const nomeClasse = { filme: 'Filme', serie: 'Série', anime: 'Anime', desenho: 'Desenho' };
+      const ondePatrocinar = (r) => {
+        const cl = classeTitulo(r);
+        const cat = est.categorias.find((c) => tipoCatalogo(c) === cl) || est.categorias.find((c) => tipoCatalogo(c) && tipoAceita(tipoCatalogo(c), cl));
+        return `${nomeClasse[cl]} · patrocine em ${cat ? cat.nome : 'outro tipo'}`;
+      };
       caixa.innerHTML = res.length
-        ? res.map((r, i) => `<button type="button" data-i="${i}"><img src="${esc(r.capa)}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${esc(r.tipo)}${r.ano ? ' · ' + esc(r.ano) : ''}</small></span></button>`).join('')
+        ? res.map((r, i) => `<button type="button" data-i="${i}" class="${r.ok ? '' : 'outro-tipo'}" ${r.ok ? '' : 'disabled'}><img src="${esc(r.capa)}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${r.ok ? `${esc(nomeClasse[classeTitulo(r)])}${r.ano ? ' · ' + esc(r.ano) : ''}` : esc(ondePatrocinar(r))}</small></span></button>`).join('')
           + '<p class="busca-info">Dados e capas: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
-        : '<p class="busca-info">Nada encontrado. Pode escrever o nome do jeito que quiser.</p>';
-      caixa.querySelectorAll('[data-i]').forEach((b) => { b.onclick = () => escolher(res[Number(b.dataset.i)]); });
+        : '<p class="busca-info">Nada encontrado. Confira o nome e tente de novo.</p>';
+      caixa.querySelectorAll('[data-i]:not([disabled])').forEach((b) => { b.onclick = () => escolher(res[Number(b.dataset.i)]); });
     }, 350);
   });
   campo.addEventListener('keydown', (e) => { if (e.key === 'Escape') fechar(); });
@@ -945,6 +954,12 @@ function ligarFormulario() {
   f.onsubmit = (e) => {
     e.preventDefault();
     if (c.pede_titulo && !est.form.titulo.trim()) { $('#f-titulo').focus(); return; }
+    if (usaCatalogo(c) && tipoCatalogo(c) && !est.form.catalogo) {
+      const cx = $('#f-res');
+      if (cx) { cx.innerHTML = '<p class="busca-info aviso">Escolha o título na lista do catálogo (digite o nome e toque nele).</p>'; cx.hidden = false; }
+      $('#f-titulo').focus();
+      return;
+    }
     const o = c.opcoes[est.form.opcao];
     const qtd = c.usa_quantidade ? est.form.quantidade : 1;
     patrocinar({
