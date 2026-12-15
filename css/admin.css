@@ -512,3 +512,24 @@
   body.tela-fixa .massa .grupo:has(input[name=pr]) { display: grid; grid-template-columns: repeat(3, 1fr); }
   body.tela-fixa .massa .grupo:has(input[name=ds]) .chk, body.tela-fixa .massa .grupo:has(input[name=pr]) .chk { padding: 5px 6px; justify-content: center; gap: 4px; font-size: 12px; }
 }
+
+/* Tempo disponível: horas + minutos */
+.hm { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.hm .campo { width: 58px; min-width: 0; padding: 8px 6px; text-align: center; }
+.hm small { font-size: 12px; color: var(--fraco); }
+.dia-ed-cab, .dia-ed-linha { grid-template-columns: 70px 64px minmax(0, 1fr) auto; }
+.dia-ed-ja { grid-column: 1 / -1; margin: -2px 0 4px; font-size: 12px; color: #d8b4fe; line-height: 1.4; }
+.dia-ed-ja b { color: #f3e8ff; font-weight: 600; }
+.pt.ocup { cursor: pointer; position: relative; }
+.pt.ocup.mais { box-shadow: inset 0 0 0 2px rgba(52, 211, 153, .75); }
+.pt.ocup sup { position: absolute; top: -5px; right: -4px; font-size: 9px; background: #a855f7; color: #fff; border-radius: 99px; padding: 0 4px; line-height: 14px; }
+.ponto.ocupado.mais { box-shadow: 0 0 0 2px rgba(52, 211, 153, .75); }
+.lim-massa .hm .campo { width: 54px; }
+@media (max-width: 460px) {
+  .dia-ed-cab, .dia-ed-linha { grid-template-columns: 50px 52px minmax(0, 1fr) auto; gap: 6px; }
+  .dia-ed-cab span { white-space: normal; line-height: 1.15; }
+  .hm .campo { width: 46px; padding: 7px 4px; }
+}
+.modal.modal-dia-ed { max-width: 640px; width: min(640px, calc(100vw - 24px)); }
+.modal-dia-ed .dia-ed { gap: 6px; }
+.modal-dia-ed .modal-acoes { margin-top: 4px; }

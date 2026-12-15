@@ -1,6 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxp7wuy5';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxp8hxh2';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxp8hxh2';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -76,7 +77,8 @@ function semente() {
     const dia = ymd(x);
     if (dow === 3 && x > somaDias(seg, 6)) continue; // quartas de folga (fora desta semana)
     if (x.getDate() % 11 === 0) continue;             // alguns dias bloqueados
-    disponibilidade.push({ data: dia, periodo: 'noite' });
+    // segunda, sexta e sábado: noite de 5 h, dividida entre vários patrocínios
+    disponibilidade.push({ data: dia, periodo: 'noite', ...([1, 5, 6].includes(dow) ? { max_horas: 5 } : {}) });
     if (dow === 0 || dow === 6 || dow === 3) disponibilidade.push({ data: dia, periodo: 'tarde' });
     if (dow === 6) disponibilidade.push({ data: dia, periodo: 'manha' });
   }
@@ -96,6 +98,7 @@ function semente() {
     P('u5', cat.Filmes, 2, 1, 'Duna: Parte Dois', d(4), 'noite', 35),
     P('u6', cat.Memes, 0, 1, 'Memes de gatos', d(5), 'tarde', 320),
     P('u1', cat.Filmes, 1, 1, 'O Senhor dos Anéis', d(5), 'noite', 120),
+    P('u3', cat.Animes, 0, 2, 'Frieren ep. 9 e 10', d(5), 'noite', 300),
     P('u2', cat['Séries'], 1, 3, 'Breaking Bad T1', d(9), 'noite', 90),
   ];
   // Patrocínios mais antigos deste mês (contam para o pódio)
@@ -134,6 +137,14 @@ export function criar() {
   const ouvintes = [];
   const avisar = () => ouvintes.forEach((cb) => cb(bd.usuario));
   const perfilDe = (id) => bd.perfis.find((p) => p.id === id);
+  const tipoDe = (c) => { const n = String(c?.nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return /filme/.test(n) ? 'filme' : /anime/.test(n) ? 'anime' : /desenho/.test(n) ? 'desenho' : /dorama/.test(n) ? 'dorama' : /serie/.test(n) ? 'serie' : null; };
+  // minutos de um patrocínio (os de exemplo não têm: usa a faixa de preço × quantidade)
+  const minutosDe = (p) => {
+    if (Number(p.minutos) > 0) return Number(p.minutos);
+    const c = bd.categorias.find((x) => x.id === p.categoria_id);
+    const o = c?.opcoes.find((x) => x.rotulo === p.opcao_rotulo);
+    return (Number(o?.minutos) || 60) * Math.max(1, Number(p.quantidade) || 1);
+  };
   const ativo = (p) => p.status === 'pago' ||
     (p.status === 'pendente' && new Date(p.criado_em) > new Date(Date.now() - bd.site.minutos_reserva * 60000));
 
@@ -175,7 +186,8 @@ export function criar() {
         const pg = p.status === 'pago';
         return { id: p.id, data: p.data, periodo: p.periodo, titulo: p.titulo, capa_url: p.capa_url, quantidade: p.quantidade,
           opcao_rotulo: p.opcao_rotulo, categoria_nome: p.categoria_nome, categoria_imagem: c?.imagem_url, status: p.status,
-          patrocinador_nome: pg ? (pf?.nome ?? p.nome_livre) : null, patrocinador_foto: pg ? (pf?.foto_url ?? p.foto_livre) : null };
+          patrocinador_nome: pg ? (pf?.nome ?? p.nome_livre) : null, patrocinador_foto: pg ? (pf?.foto_url ?? p.foto_livre) : null,
+          temporada: p.temporada ?? null, ep_inicio: p.ep_inicio ?? null, minutos: minutosDe(p) };
       }).sort((a, b) => a.data.localeCompare(b.data)));
     },
     async disponibilidade(de, ate) {
@@ -245,14 +257,19 @@ export function criar() {
         const o = c.opcoes[pedido.opcao];
         const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
         if (!bd.disponibilidade.some((x) => x.data === pedido.data && x.periodo === pedido.periodo)) throw new Error('Esse horário não está liberado.');
-        if (bd.patrocinios.some((p) => p.data === pedido.data && p.periodo === pedido.periodo && ativo(p) && p.user_id !== bd.usuario.id)) {
-          throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
-        }
-        bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente') p.status = 'cancelado'; });
+        // mesma regra do banco: vários no mesmo período enquanto houver tempo
+        bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente' && p.user_id === bd.usuario.id) p.status = 'cancelado'; });
+        const disp = bd.disponibilidade.find((x) => x.data === pedido.data && x.periodo === pedido.periodo);
+        const itens = bd.patrocinios.filter((p) => p.data === pedido.data && p.periodo === pedido.periodo && ativo(p)).map((p) => ({ ...p, minutos: minutosDe(p) }));
+        const minutos = minutosPedido({ categoria: c, opcao: o, quantidade: qtd, duracao: pedido.duracao || null, tipo: tipoDe(c) });
+        const sit = situacao({ site: bd.site, disp, itens });
+        if (sit.cap == null && itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
+        if (sit.cap != null && sit.usado + minutos > sit.cap) throw new Error(`Isso dá ${textoTempo(minutos)}, e só sobram ${textoTempo(sit.restante)} neste horário. Escolha menos ou outro horário.`);
+        pedido.minutos = minutos;
         const titulo = (pedido.titulo || c.nome).slice(0, 120);
         reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: o.valor * qtd,
           titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo,
-          temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null };
+          temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null, minutos: pedido.minutos };
       }
       const p = { id: novoId(), user_id: bd.usuario.id, mensagem: pedido.mensagem || null, status: 'pendente', criado_em: new Date().toISOString(), ...reg };
       bd.patrocinios.push(p);

@@ -7,6 +7,8 @@ const NOMES_DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const ORDEM_DOW = [1, 2, 3, 4, 5, 6, 0]; // segunda primeiro
 
 const doisDig = (n) => String(n).padStart(2, '0');
+// 5.5 -> "5h30"
+const tempo = (h) => { const t = Math.round(Number(h) * 60), hh = Math.floor(t / 60), mm = t % 60; return hh ? `${hh}h${mm ? String(mm).padStart(2, '0') : ''}` : `${mm} min`; };
 const limpaLim = (v) => (v == null || v === '' || !(Number(v) > 0) ? null : Number(v));
 
 // Só os dias do mês (não os dias de outro mês que aparecem esmaecidos no calendário), de hoje em diante
@@ -60,7 +62,8 @@ export function estadoInicial({ ano, mes, hoje, on, persPreferidos = null }) {
 // O que "Aplicar ao mês" faz, nos períodos marcados:
 //  dia da semana marcado    → liberado, com exatamente o limite escolhido (vazio = sem limite)
 //  dia da semana desmarcado → bloqueado
-// Períodos desmarcados ficam como estão. Horários já patrocinados nunca mudam.
+// Períodos desmarcados ficam como estão. Horários já patrocinados nunca são bloqueados
+// (o patrocínio continua), mas recebem o tempo escolhido, para caberem mais pedidos neles.
 // ocupados: Set "AAAA-MM-DD|periodo"
 export function planoMes({ ano, mes, hoje, dows, pers, limites = {}, on, ocupados = new Set() }) {
   const lim = { max_eps: limpaLim(limites.max_eps), max_horas: limpaLim(limites.max_horas) };
@@ -70,7 +73,7 @@ export function planoMes({ ano, mes, hoje, dows, pers, limites = {}, on, ocupado
       const k = `${data}|${p}`;
       const atual = on.get(k);
       const quer = dows.includes(dow);
-      if (ocupados.has(k)) { if (!quer || (atual && (limpaLim(atual.max_eps) !== lim.max_eps || limpaLim(atual.max_horas) !== lim.max_horas))) intocados.push(k); continue; }
+      if (ocupados.has(k) && !quer) { if (atual) intocados.push(k); continue; }
       if (quer) {
         if (!atual || limpaLim(atual.max_eps) !== lim.max_eps || limpaLim(atual.max_horas) !== lim.max_horas) liberar.push({ data, periodo: p, ...lim });
       } else if (atual) {
@@ -92,10 +95,10 @@ export function resumoPlano(plano, { dows, pers }) {
   const { liberar, bloquear, intocados, limites } = plano;
   if (!liberar.length && !bloquear.length) return 'Nada muda: o mês já está assim.';
   const partes = [];
-  const lim = [limites.max_eps ? `até ${limites.max_eps} ep.` : '', limites.max_horas ? `até ${String(limites.max_horas).replace('.', ',')} h` : ''].filter(Boolean).join(' e ') || 'sem limite';
+  const lim = [limites.max_eps ? `até ${limites.max_eps} ep. por pedido` : '', limites.max_horas ? `${tempo(limites.max_horas)} por período` : ''].filter(Boolean).join(' e ') || 'sem tempo definido';
   if (liberar.length) partes.push(`liberar ${nomesPer} em ${lista(sim)} (${liberar.length} ${liberar.length === 1 ? 'horário' : 'horários'}, ${lim})`);
   if (bloquear.length) partes.push(`bloquear ${nomesPer} em ${lista(nao)} (${bloquear.length} ${bloquear.length === 1 ? 'horário' : 'horários'})`);
   let txt = `Vai ${partes.join(' e ')}.`;
-  if (intocados.length) txt += ` ${intocados.length} ${intocados.length === 1 ? 'horário já patrocinado fica' : 'horários já patrocinados ficam'} como ${intocados.length === 1 ? 'está' : 'estão'}.`;
+  if (intocados.length) txt += ` ${intocados.length} ${intocados.length === 1 ? 'horário já patrocinado não é bloqueado' : 'horários já patrocinados não são bloqueados'}.`;
   return txt;
 }

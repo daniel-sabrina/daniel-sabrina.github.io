@@ -12,6 +12,9 @@ const resposta = (corpo: unknown, status = 200) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
 const PERIODOS = ['manha', 'tarde', 'noite'];
+// Duração usada quando o catálogo e a faixa de preço não dizem (minutos por item) — igual a js/tempo.js
+const PADRAO_MIN: Record<string, number> = { filme: 120, serie: 45, dorama: 45, anime: 25, desenho: 25 };
+const textoTempo = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`; };
 const NOME_PERIODO: Record<string, string> = { manha: 'manhã', tarde: 'tarde', noite: 'noite' };
 
 function hojeSaoPaulo(): string {
@@ -145,9 +148,12 @@ Deno.serve(async (req) => {
         }
       }
 
+      // Duração real no catálogo (filme inteiro ou um episódio)
+      const duracaoReal = pedido.catalogo ? await duracaoCatalogo(pedido.catalogo) : null;
+
       // Título do catálogo: a faixa de preço não pode ser menor que a duração real
       if (pedido.catalogo && opcoes.filter((o: any) => Number(o.minutos) > 0).length > 1) {
-        const min = await duracaoCatalogo(pedido.catalogo);
+        const min = duracaoReal;
         const faixas = opcoes.map((o: any) => Number(o.minutos) || 0).filter((m: number) => m > 0).sort((x: number, y: number) => x - y);
         const exigida = min ? (faixas.find((m: number) => min <= m) ?? faixas[faixas.length - 1]) : 0;
         if (exigida && Number(opcao.minutos) > 0 && Number(opcao.minutos) < exigida) {
@@ -172,19 +178,24 @@ Deno.serve(async (req) => {
       if (cat.usa_quantidade && maxEps && quantidade > maxEps) {
         return resposta({ erro: `Neste horário cabem no máximo ${maxEps} ${cat.rotulo_quantidade}.` }, 400);
       }
-      if (maxHoras && Number(opcao.minutos) > 0 && Number(opcao.minutos) * quantidade > maxHoras * 60) {
-        return resposta({ erro: 'Isso passa do limite de horas deste horário. Escolha menos ou outro dia.' }, 400);
-      }
+      // Quanto tempo o pedido gasta: duração real (catálogo), senão a da faixa de preço, senão um padrão
+      const porItem = duracaoReal || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
+      const minutos = Math.round(porItem * quantidade);
 
-      // Cancela reservas antigas da própria pessoa neste horário e vê se alguém já pegou
+      // Cancela reservas antigas da própria pessoa neste horário e vê quanto tempo sobra
       await db.from('patrocinios').update({ status: 'cancelado' })
         .eq('data', data).eq('periodo', periodo).eq('status', 'pendente').eq('user_id', user.id);
       const limite = new Date(Date.now() - minutosReserva * 60_000).toISOString();
-      const { data: ocupado } = await db.from('patrocinios').select('id')
+      const { data: ativos } = await db.from('patrocinios').select('id, minutos')
         .eq('data', data).eq('periodo', periodo)
-        .or(`status.eq.pago,and(status.eq.pendente,criado_em.gt."${limite}")`)
-        .limit(1);
-      if (ocupado && ocupado.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+        .or(`status.eq.pago,and(status.eq.pendente,criado_em.gt."${limite}")`);
+      const usados = (ativos || []).reduce((s: number, x: any) => s + (Number(x.minutos) || 0), 0);
+      const sobra = maxHoras ? Math.max(Math.round(maxHoras * 60) - usados, 0) : null;
+      if (sobra == null && ativos && ativos.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+      if (sobra != null && minutos > sobra) {
+        const oque = cat.usa_quantidade ? `Isso dá ${textoTempo(minutos)}` : `Esse título tem ${textoTempo(minutos)}`;
+        return resposta({ erro: `${oque}, e só sobram ${textoTempo(sobra)} ${periodo === 'manha' ? 'de manhã' : periodo === 'tarde' ? 'à tarde' : 'à noite'} neste dia. Escolha menos ou outro horário.` }, 409);
+      }
 
       const titulo = texto(pedido.titulo, 120);
       if (cat.pede_titulo && !titulo) return resposta({ erro: 'Diga o que vamos assistir.' }, 400);
@@ -196,15 +207,26 @@ Deno.serve(async (req) => {
         ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
         titulo: titulo || cat.nome, mensagem: texto(pedido.mensagem, 300) || null,
         capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
-        data, periodo,
+        data, periodo, minutos,
       };
       const [a, m, d] = data.split('-');
       const eps = registro.ep_inicio ? ` T${registro.temporada ?? 1} EP ${registro.ep_inicio}${quantidade > 1 ? `-${Number(registro.ep_inicio) + quantidade - 1}` : ''}` : '';
       descricao = `${cat.nome}: ${titulo || cat.nome}${eps} (${d}/${m}/${a}, ${NOME_PERIODO[periodo]})`;
     }
 
-    const { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
-    if (erroInsert) return resposta({ erro: 'Não foi possível reservar: ' + erroInsert.message }, 500);
+    let { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
+    if (erroInsert && /minutos/.test(erroInsert.message) && /column/i.test(erroInsert.message)) {
+      // banco ainda sem a coluna "minutos" (migração não rodada): reserva do jeito antigo
+      const { minutos: _m, ...semMinutos } = registro;
+      ({ data: criado, error: erroInsert } = await db.from('patrocinios').insert(semMinutos).select('id').single());
+    }
+    if (erroInsert) {
+      // o banco confere o tempo de novo, com trava (dois pedidos ao mesmo tempo)
+      const m = /TEMPO_ESGOTADO:(\d+)/.exec(erroInsert.message);
+      if (m) return resposta({ erro: `Alguém acabou de pegar parte desse horário: só sobram ${textoTempo(Number(m[1]))}. Escolha menos ou outro horário.` }, 409);
+      if (/HORARIO_OCUPADO/.test(erroInsert.message)) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+      return resposta({ erro: 'Não foi possível reservar: ' + erroInsert.message }, 500);
+    }
 
     // ----- Mercado Pago: Checkout Pro (PIX e cartão) -----
     const expira = new Date(Date.now() + minutosReserva * 60_000).toISOString();

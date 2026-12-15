@@ -44,8 +44,8 @@ function confere(on, { ano, mes, hoje, dows, pers, limites }, antes, ocupados = 
     for (const p of PERIODOS_IDS) {
       const k = `${data}|${p}`;
       const ago = on.get(k);
-      if (ocupados.has(k) || !pers.includes(p)) {
-        // período desmarcado ou já patrocinado: igual a antes
+      if ((ocupados.has(k) && !dows.includes(dow)) || !pers.includes(p)) {
+        // período desmarcado, ou já patrocinado num dia desmarcado: igual a antes
         assert.equal(!!ago, !!antes.get(k), `${k} não devia mudar`);
         if (ago) assert.deepEqual([lim(ago.max_eps), lim(ago.max_horas)], [lim(antes.get(k).max_eps), lim(antes.get(k).max_horas)], `${k}: limite não devia mudar`);
         continue;
@@ -170,7 +170,7 @@ test('desfazer: aplicar A, depois B, depois A de novo volta exatamente para A', 
   for (const [k, x] of volta) assert.equal(lim(x.max_eps), lim(fotoA.get(k).max_eps), k);
 });
 
-test('horários já patrocinados nunca são bloqueados nem mudam de limite, e entram no aviso', async () => {
+test('horários já patrocinados nunca são bloqueados, mas recebem o tempo escolhido', async () => {
   const ano = 2027, mes = 0, hoje = '2026-12-15';
   const api = await banco();
   await aplicar(api, planoMes({ ano, mes, hoje, dows: DOWS, pers: ['noite'], limites: { max_eps: 2 }, on: new Map() }));
@@ -179,13 +179,16 @@ test('horários já patrocinados nunca são bloqueados nem mudam de limite, e en
   const sel = { ano, mes, hoje, dows: [1, 3, 4, 5], pers: ['noite'], limites: { max_eps: 5 } };
   const plano = planoMes({ ...sel, on: antes, ocupados });
   assert.ok(!plano.bloquear.some((x) => ocupados.has(`${x.data}|${x.periodo}`)));
-  assert.ok(!plano.liberar.some((x) => ocupados.has(`${x.data}|${x.periodo}`)));
-  assert.equal(plano.intocados.length, 2);
-  assert.match(resumoPlano(plano, sel), /2 horários já patrocinados ficam como estão/);
+  // a quarta patrocinada (dia marcado) ganha o novo limite; a terça (desmarcada) não é bloqueada
+  assert.ok(plano.liberar.some((x) => x.data === '2027-01-06' && x.periodo === 'noite' && x.max_eps === 5));
+  assert.ok(!plano.liberar.some((x) => x.data === '2027-01-05'));
+  assert.equal(plano.intocados.length, 1);
+  assert.match(resumoPlano(plano, sel), /1 horário já patrocinado não é bloqueado/);
   await aplicar(api, plano);
   const depois = await estado(api, ano, mes);
   confere(depois, sel, antes, ocupados);
   assert.equal(depois.get('2027-01-05|noite').max_eps, 2);
+  assert.equal(depois.get('2027-01-06|noite').max_eps, 5);
 });
 
 test('dias que já passaram não mudam', async () => {
@@ -210,7 +213,7 @@ test('o resumo diz o que vai acontecer', () => {
   const sel = { dows: [1, 3, 4, 5], pers: ['noite'] };
   const p = planoMes({ ano: 2027, mes: 0, hoje: '2026-12-15', on: new Map([['2027-01-05|noite', {}]]), limites: { max_eps: 4 }, ...sel });
   const r = resumoPlano(p, sel);
-  assert.match(r, /^Vai liberar Noite em Seg, Qua, Qui e Sex \(17 horários, até 4 ep\.\) e bloquear Noite em Ter, Sáb e Dom \(1 horário\)\.$/);
+  assert.match(r, /^Vai liberar Noite em Seg, Qua, Qui e Sex \(17 horários, até 4 ep\. por pedido\) e bloquear Noite em Ter, Sáb e Dom \(1 horário\)\.$/);
   assert.equal(resumoPlano(p, { dows: [], pers: [] }), 'Marque pelo menos um período.');
 });
 
