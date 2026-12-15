@@ -1,12 +1,12 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxp0xet9';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxp0xet9';
-import { ligarVoltar } from './voltar.js?v=mxp0xet9';
+import { api, modoDemo } from './api.js?v=mxp7ekjq';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxp7ekjq';
+import { ligarVoltar } from './voltar.js?v=mxp7ekjq';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxp0xet9';
+} from './util.js?v=mxp7ekjq';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -776,7 +776,8 @@ function htmlMes(ini) {
   const diasDoMes = [];
   for (let i = 0; i < 42; i++) { const dt = somaDias(ini, i); if (dt.getMonth() === mes) diasDoMes.push(ymd(dt)); }
   est.faixaMes = semanaDaFaixa(est.faixaMes, diasDoMes);
-  let html = '<div class="cal-mes">' + DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
+  const linhas = somaDias(ini, 35).getMonth() === mes ? 6 : 5;
+  let html = `<div class="cal-mes" style="--linhas:${linhas}">` + DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const dt = somaDias(ini, i);
     if (i === 35 && dt.getMonth() !== mes) break; // não mostra a 6ª linha se ela for toda do mês seguinte
@@ -789,9 +790,10 @@ function htmlMes(ini) {
       segundaDe(d) === est.faixaMes && 'na-faixa'].filter(Boolean).join(' ');
     const livres = r.st.filter((s) => s === 'livre').length;
     const pontos = r.st.map((s) => (['livre', 'ocupado', 'reservado'].includes(s) ? `<i class="ponto ${s}"></i>` : '')).join('');
-    html += `<button class="${classes}" data-dia="${d}" ${fora ? 'disabled' : ''} aria-label="${fmtDia(d)}${r.livre ? ', tem horário livre' : ''}">
+    const dica = !fora && (r.livre || r.ocupado) ? ` · ${r.livre ? `${livres} período${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}` : '';
+    html += `<button class="${classes}" data-dia="${d}" ${fora ? 'disabled' : ''} title="${fmtDia(d)}${dica}" aria-label="${fmtDia(d)}${r.livre ? ', tem horário livre' : ''}">
       <span class="num">${dt.getDate()}</span>
-      ${!fora && (r.livre || r.ocupado) ? `<span class="resumo">${r.livre ? `${livres} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}</span>` : ''}
+      ${!fora && (r.livre || r.ocupado) ? `<span class="resumo" title="${r.livre ? `${livres} período${livres > 1 ? 's' : ''} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}"><span class="r-longo">${r.livre ? `${livres} livre${livres > 1 ? 's' : ''}` : 'Patrocinado'}</span><span class="r-curto">${r.livre ? `${livres} livre${livres > 1 ? 's' : ''}` : 'Patroc.'}</span></span>` : ''}
       <span class="pontos">${fora ? '' : pontos}</span></button>`;
   }
   return html + '</div>' + htmlFaixa(est.faixaMes, { mesDoDia: mes });
