@@ -1,11 +1,11 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxovl9o3';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxovl9o3';
+import { api, modoDemo } from './api.js?v=mxovqu71';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxovqu71';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxovl9o3';
+} from './util.js?v=mxovqu71';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -51,6 +51,7 @@ async function iniciar() {
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
   retomarPedidoPendente();
   ligarTutorial();
+  ligarTrocas();
 }
 
 // Tutorial "Como funciona": sozinho só na 1ª visita (se nada estiver aberto), depois pelo botão
@@ -365,7 +366,7 @@ async function renderSemana() {
     const breve = i.data > h;
     const selo = fim ? `<span class="etiqueta fim" title="${esc(per?.nome || '')}">${icone('check')} Finalizado</span>`
       : breve ? `<span class="etiqueta breve">${icone(per?.icone || 'lua')} Em breve · ${esc(per?.nome || '')}</span>` : '';
-    html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}">
+    html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}" data-ver-dia="${i.data}" tabindex="0" role="button" aria-label="Ver os patrocínios de ${esc(fmtDia(i.data))}">
       <img class="capa" src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
       <div class="item-info">
         <div class="etiquetas"><span class="etiqueta cat">${esc(i.categoria_nome || '')}${qtd}</span>
@@ -378,6 +379,8 @@ async function renderSemana() {
     </li>`;
   }
   lista.innerHTML = html;
+  lista.onclick = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li) abrirDetalhesDia(li.dataset.verDia); };
+  lista.onkeydown = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirDetalhesDia(li.dataset.verDia); } };
 }
 
 // =====================================================================
@@ -583,6 +586,14 @@ async function carregarIntervalo(de, ate) {
   est.lim ||= new Map();
   disp.forEach((x) => { est.disp.add(chave(x.data, x.periodo)); est.lim.set(chave(x.data, x.periodo), x); });
   ag.forEach((x) => est.ocup.set(chave(x.data, x.periodo), x));
+  // todos os patrocínios pagos de cada dia (um dia pode ter vários, até no mesmo período)
+  est.porDia ||= new Map();
+  for (let d = new Date(de); d <= ate; d = somaDias(d, 1)) est.porDia.delete(ymd(d));
+  const ordemP = Object.fromEntries(PERIODOS.map((p, i) => [p.id, i]));
+  ag.filter((x) => x.status === 'pago').sort((a, b) => ordemP[a.periodo] - ordemP[b.periodo]).forEach((x) => {
+    if (!est.porDia.has(x.data)) est.porDia.set(x.data, []);
+    est.porDia.get(x.data).push(x);
+  });
 }
 
 function estadoSlot(d, p) {
@@ -630,7 +641,7 @@ function pintarCalendario() {
 const segundaDe = (d) => ymd(inicioSemana(deYmd(d)));
 const capaDe = (o) => o.capa_url || o.categoria_imagem || 'img/categorias/filme.svg';
 function pagosDoDia(d) {
-  return PERIODOS.map((p) => est.ocup.get(chave(d, p.id))).filter((o) => o && o.status === 'pago');
+  return est.porDia?.get(d) || [];
 }
 // Que semana a faixa mostra: a escolhida; senão a do dia aberto, a de hoje ou a 1ª com patrocínio
 function semanaDaFaixa(escolhida, dias) {
@@ -653,10 +664,7 @@ function htmlFaixa(segunda, { mesDoDia = null, mini = false } = {}) {
     const itens = fora ? [] : pagosDoDia(d);
     if (!itens.length) { cel.push(`<span class="fc-vazio${fora ? ' fora' : ''}"></span>`); continue; }
     algum = true;
-    const o = itens[0];
-    const dica = itens.map((x) => `${x.titulo}${x.patrocinador_nome ? ' · por ' + x.patrocinador_nome : ''}`).join('\n');
-    cel.push(`<button class="fc-capa" data-capa-dia="${d}" title="${esc(fmtDiaCurto(d))}\n${esc(dica)}" aria-label="${esc(fmtDia(d))}: ${esc(itens.map((x) => x.titulo).join(', '))}">
-      <img src="${esc(capaDe(o))}" alt="" loading="lazy">${itens.length > 1 ? `<span class="fc-mais">+${itens.length - 1}</span>` : ''}</button>`);
+    cel.push(htmlCapaTroca(d, itens, mini));
   }
   const fim = somaDias(ini, 6);
   const rot = `${ini.getDate()}${ini.getMonth() !== fim.getMonth() ? ' ' + MESES[ini.getMonth()].slice(0, 3).toLowerCase() : ''} a ${fim.getDate()} ${MESES[fim.getMonth()].slice(0, 3).toLowerCase()}`;
@@ -763,12 +771,7 @@ function ligarCalendario() {
     const mes = e.target.closest('[data-mes]');
     if (mes) { est.vista = 'mes'; est.ref = new Date(est.ref.getFullYear(), Number(mes.dataset.mes), 1); renderCalendario(); return; }
     const capa = e.target.closest('[data-capa-dia]');
-    if (capa) {
-      const d = capa.dataset.capaDia;
-      if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
-      escolherDia(d);
-      return;
-    }
+    if (capa) { abrirDetalhesDia(capa.dataset.capaDia); return; }
     const b = e.target.closest('[data-dia]');
     if (!b || b.disabled) return;
     const d = b.dataset.dia;
@@ -781,6 +784,62 @@ function ligarCalendario() {
     if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); est.faixaMes = segundaDe(d); }
     escolherDia(d, b.dataset.per || null);
   };
+}
+
+// Capa de um dia: se o dia tem vários patrocínios, as capas trocam sozinhas (como no pódio)
+function htmlCapaTroca(d, itens, mini = false) {
+  const n = itens.length;
+  const nomes = itens.map((x) => x.titulo).join(', ');
+  return `<button class="fc-capa${n > 1 ? ' troca' : ''}" data-capa-dia="${d}" ${n > 1 ? `data-n="${n}"` : ''} aria-label="${esc(fmtDia(d))}: ${esc(nomes)}. Ver detalhes do dia">
+    <span class="fc-pilha">${itens.map((o, k) => `<img class="${k === 0 ? 'ativo' : ''}" src="${esc(capaDe(o))}" alt="" loading="lazy">`).join('')}</span>
+    ${n > 1 ? (mini ? `<span class="fc-cont mini">${n}</span>` : `<span class="fc-cont"><b>1</b>/${n}</span>`) : ''}</button>`;
+}
+// Um relógio só para todas as capas que trocam; cada uma no seu ritmo, pausa com o mouse em cima
+let relogioTroca = null;
+function ligarTrocas() {
+  if (relogioTroca) return;
+  const reduzir = matchMedia('(prefers-reduced-motion: reduce)');
+  let tique = 0;
+  relogioTroca = setInterval(() => {
+    if (document.hidden || reduzir.matches) return;
+    tique++;
+    document.querySelectorAll('.troca[data-n]').forEach((el, k) => {
+      if (el.matches(':hover') || el.matches(':focus-visible')) return;
+      const ritmo = 11 + (k % 3) * 2; // cerca de 2,8 a 3,8 s
+      if ((tique + k * 3) % ritmo) return;
+      const n = Number(el.dataset.n);
+      const atual = (Number(el.dataset.i || 0) + 1) % n;
+      el.dataset.i = atual;
+      el.querySelectorAll('.fc-pilha img').forEach((im, j) => im.classList.toggle('ativo', j === atual));
+      const b = el.querySelector('.fc-cont b'); if (b) b.textContent = atual + 1;
+    });
+  }, 250);
+}
+
+// Detalhes de um dia: todos os patrocínios (capa, título, episódios, quem patrocinou e o período)
+async function abrirDetalhesDia(d) {
+  if (!est.porDia?.has(d)) { try { await carregarIntervalo(deYmd(d), deYmd(d)); } catch { /* mostra o que tiver */ } }
+  const itens = pagosDoDia(d);
+  marcar('viu_dia', fmtDia(d, { weekday: 'short', day: '2-digit', month: '2-digit' }));
+  const livre = d >= hoje() && PERIODOS.some((p) => estadoSlot(d, p.id) === 'livre');
+  const m = abrirModal(`<div class="dd-cab"><span class="dd-alca" aria-hidden="true"></span>
+      <h3>${esc(fmtDia(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</h3>
+      <p class="sub">${itens.length ? `${itens.length} ${itens.length === 1 ? 'patrocínio' : 'patrocínios'} neste dia` : 'Nenhum patrocínio neste dia.'}</p></div>
+    <ul class="dd-lista">${itens.map((o) => {
+      const per = PERIODOS.find((p) => p.id === o.periodo);
+      return `<li><img class="dd-capa" src="${esc(capaDe(o))}" alt="" loading="lazy">
+        <div class="dd-info"><span class="dd-per">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>
+          <b>${esc(o.titulo || o.categoria_nome || '')}</b>
+          <small>${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</small>
+          <span class="dd-quem"><img src="${esc(fotoOu(o.patrocinador_foto, o.patrocinador_nome))}" alt="">por <b>${esc(o.patrocinador_nome || 'Anônimo')}</b></span></div></li>`;
+    }).join('')}</ul>
+    ${livre ? '<button class="btn btn-primario btn-grande dd-patrocinar">Patrocinar neste dia</button>' : ''}`, { classe: 'modal-dia' });
+  m.querySelector('.dd-patrocinar')?.addEventListener('click', () => {
+    fecharModal();
+    if ($('#folha').hidden) abrirFolha();
+    if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
+    escolherDia(d);
+  });
 }
 
 // troca só a faixa (sem buscar de novo), com uma animação curta

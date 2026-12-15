@@ -1337,3 +1337,49 @@ body.com-tutorial { overflow: hidden; }
   .tut-ilustra { padding: 10px; margin-bottom: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .tut *, .tut { animation: none !important; transition: none !important; } }
+
+/* ===== Capas que trocam sozinhas (dia com vários patrocínios) ===== */
+.fc-capa { width: 100%; }
+.fc-pilha { position: relative; display: block; width: 100%; max-width: 92px; aspect-ratio: 2 / 3; margin: 0 auto; }
+@media (min-width: 641px) { .cal-mes + .faixa-capas .fc-pilha { max-width: 42px; } }
+.faixa-capas.mini .fc-pilha { max-width: none; }
+.fc-pilha img { position: absolute; inset: 0; width: 100% !important; max-width: none !important; height: 100%; aspect-ratio: auto !important; object-fit: cover;
+  opacity: 0; transform: scale(1.04); transition: opacity .6s ease, transform .9s ease; }
+.fc-pilha img.ativo { opacity: 1; transform: none; }
+.fc-cont { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); background: rgba(10, 8, 20, .92); border: 1px solid rgba(236, 72, 153, .6);
+  color: #fbcfe8; font-size: 9.5px; font-weight: 700; border-radius: 999px; padding: 0 5px; line-height: 1.5; white-space: nowrap; pointer-events: none; }
+.fc-cont b { color: #fff; }
+.fc-cont.mini { left: auto; right: -2px; top: -3px; bottom: auto; transform: none; font-size: 7.5px; padding: 0 3px; border-width: 1px; }
+.faixa-capas .fc-grade { padding-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .fc-pilha img { transition: none; transform: none; } }
+
+/* ===== Detalhes do dia (PC: janela; celular: folha que sobe de baixo) ===== */
+.item-agenda[data-ver-dia] { cursor: pointer; }
+.item-agenda[data-ver-dia]:focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
+.modal.modal-dia { width: min(520px, 100%); padding: 22px; display: flex; flex-direction: column; max-height: min(86dvh, 720px); }
+.modal-dia .dd-cab { padding-right: 34px; margin-bottom: 12px; }
+.modal-dia .dd-cab h3 { font-size: 20px; margin: 0 0 2px; }
+.modal-dia .dd-cab h3::first-letter { text-transform: uppercase; }
+.modal-dia .dd-alca { display: none; }
+.modal-dia .dd-lista { list-style: none; margin: 0; padding: 0 2px 2px 0; display: grid; gap: 10px; overflow-y: auto; min-height: 0; }
+.modal-dia .dd-lista li { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px; border-radius: 14px; background: var(--cartao); border: 1px solid var(--borda); }
+.modal-dia .dd-capa { width: 58px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .15); display: block; }
+.modal-dia .dd-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.modal-dia .dd-info > b { font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
+.modal-dia .dd-info > small { color: var(--suave); font-size: 12.5px; }
+.modal-dia .dd-per { display: inline-flex; align-items: center; gap: 4px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #f9a8d4; }
+.modal-dia .dd-per .ico { width: 12px; height: 12px; }
+.modal-dia .dd-quem { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--suave); margin-top: 2px; min-width: 0; }
+.modal-dia .dd-quem img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; flex: 0 0 auto; }
+.modal-dia .dd-quem b { color: var(--texto); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal-dia .dd-patrocinar { margin-top: 14px; width: 100%; justify-content: center; flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .modal-fundo:has(.modal-dia) { place-items: end stretch; padding: 0; }
+  .modal.modal-dia { width: 100%; max-height: 88dvh; border-radius: 22px 22px 0 0; padding: 10px 16px calc(16px + env(safe-area-inset-bottom)); transform: translateY(40px); border-bottom: 0; }
+  .modal-fundo.aberto .modal.modal-dia { transform: none; }
+  .modal-dia .dd-alca { display: block; width: 40px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .22); margin: 0 auto 12px; }
+  .modal-dia .modal-x { top: 14px; right: 10px; }
+  .modal-dia .dd-cab h3 { font-size: 18px; }
+  .modal-dia .dd-lista li { grid-template-columns: 50px minmax(0, 1fr); gap: 10px; padding: 8px; }
+  .modal-dia .dd-capa { width: 50px; }
+}
