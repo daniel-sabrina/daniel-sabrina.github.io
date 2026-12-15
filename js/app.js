@@ -1,10 +1,10 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxojvcop';
+import { api, modoDemo } from './api.js?v=mxosktou';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxojvcop';
+} from './util.js?v=mxosktou';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -55,13 +55,27 @@ function registrarAcesso() {
     let visitante = localStorage.getItem('visitante');
     if (!visitante) { visitante = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('visitante', visitante); }
     const dispositivo = matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 'celular' : 'pc';
-    api.registrarAcesso({ origem, dominio, dispositivo, visitante }).catch(() => {});
+    api.registrarAcesso({ origem, dominio, dispositivo, visitante }).then((r) => { if (r?.id) contarTempo(r.id, visitante, Number(r.base) || 0); }).catch(() => {});
     // tira o ?de= do endereço, para não contar de novo se a pessoa compartilhar
     const tirar = ['de', 'origem', 'utm_source', 'utm_medium', 'utm_campaign', 'ref'];
     const partes = location.search.slice(1).split('&').filter(Boolean);
     const ficam = partes.filter((p) => !tirar.includes(decodeURIComponent(p.split('=')[0])));
     if (ficam.length !== partes.length) history.replaceState(null, '', location.pathname + (ficam.length ? '?' + ficam.join('&') : '') + location.hash);
   } catch { /* contagem nunca atrapalha o site */ }
+}
+
+// Conta só o tempo com a página na tela; avisa a cada 30 s e quando a pessoa sai
+function contarTempo(id, visitante, base) {
+  let total = 0, desde = document.visibilityState === 'visible' ? Date.now() : 0, enviado = -1;
+  const agora = () => total + (desde ? (Date.now() - desde) / 1000 : 0);
+  const enviar = () => { const s = Math.round(base + agora()); if (s !== enviado) { enviado = s; api.duracaoAcesso?.(id, visitante, s); } };
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { if (!desde) desde = Date.now(); }
+    else { total = agora(); desde = 0; enviar(); }
+  });
+  addEventListener('pagehide', enviar);
+  setInterval(() => { if (desde) enviar(); }, 30000);
+  setTimeout(enviar, 8000);
 }
 
 function mostrarFaixaDemo() {

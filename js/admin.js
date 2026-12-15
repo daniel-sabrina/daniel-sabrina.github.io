@@ -1,10 +1,10 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxojvcop';
+import { api, modoDemo } from './api.js?v=mxosktou';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxojvcop';
+} from './util.js?v=mxosktou';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -714,83 +714,269 @@ function ligarCatalogoMeta(el, mt, trocarImagem) {
 // =====================================================================
 //  Acessos: de onde vêm as pessoas
 // =====================================================================
-async function abaAcessos() {
-  est.acPeriodo = est.acPeriodo || 30;
-  const dias = est.acPeriodo;
-  const inicio = new Date(); inicio.setHours(0, 0, 0, 0); inicio.setDate(inicio.getDate() - (dias - 1));
-  const lista = await api.acessos(inicio.toISOString());
+// períodos: [chave, rótulo, duração, tamanho de cada barra, como chamar o período anterior]
+const AC_PERIODOS = [
+  ['30m', '30 min', 30 * 60e3, 60e3, 'nos 30 min anteriores'],
+  ['1h', '1 hora', 3600e3, 2 * 60e3, 'na hora anterior'],
+  ['24h', '24 horas', 24 * 3600e3, 3600e3, 'nas 24 h anteriores'],
+  ['48h', '48 horas', 48 * 3600e3, 3600e3, 'nas 48 h anteriores'],
+  ['hoje', 'Hoje', 0, 3600e3, 'ontem até esta hora'],
+  ['7d', '7 dias', 7, 0, 'nos 7 dias anteriores'],
+  ['30d', '30 dias', 30, 0, 'nos 30 dias anteriores'],
+  ['90d', '90 dias', 90, 0, 'nos 90 dias anteriores'],
+];
+const AC_CORES = ['#38bdf8', '#f97316', '#a3e635', '#f472b6', '#facc15', '#2dd4bf', '#fb7185', '#c084fc'];
+const AO_VIVO_MS = 75e3;
 
-  const pessoas = new Set(lista.map((a) => a.visitante || Math.random())).size;
-  const celular = lista.filter((a) => a.dispositivo === 'celular').length;
-  const porOrigem = new Map();
-  lista.forEach((a) => {
-    const o = porOrigem.get(a.origem) || { origem: a.origem, dominio: a.dominio || ORIGENS[a.origem]?.dominio || '', total: 0, pessoas: new Set() };
-    o.total++; o.pessoas.add(a.visitante); porOrigem.set(a.origem, o);
-  });
-  const origens = [...porOrigem.values()].sort((a, b) => b.total - a.total);
-  const maior = origens[0]?.total || 1;
+function janelaAcessos(chave) {
+  const [, nome, dur, passo, antes] = AC_PERIODOS.find((p) => p[0] === chave) || AC_PERIODOS[2];
+  const agora = Date.now();
+  if (chave === 'hoje') {
+    const ini = new Date(); ini.setHours(0, 0, 0, 0);
+    return { nome, antes, passo, baldes: 24, ini: +ini, fim: agora, antIni: +ini - 864e5, antFim: agora - 864e5 };
+  }
+  if (passo) {
+    const ini = Math.ceil(agora / passo) * passo - dur;
+    return { nome, antes, passo, baldes: dur / passo, ini, fim: agora, antIni: ini - dur, antFim: agora - dur, rolando: true };
+  }
+  const ini = new Date(); ini.setHours(0, 0, 0, 0); ini.setDate(ini.getDate() - (dur - 1));
+  const antIni = new Date(ini); antIni.setDate(antIni.getDate() - dur);
+  return { nome, antes, passo: 0, baldes: dur, ini: +ini, fim: agora, antIni: +antIni, antFim: agora - dur * 864e5 };
+}
 
-  // acessos por dia
-  const porDia = new Map();
-  for (let i = 0; i < dias; i++) porDia.set(ymd(somaDias(inicio, i)), 0);
-  lista.forEach((a) => { const d = ymd(new Date(a.criado_em)); if (porDia.has(d)) porDia.set(d, porDia.get(d) + 1); });
-  const maxDia = Math.max(1, ...porDia.values());
+const hhmm = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+function fmtDuracao(s) {
+  s = Math.round(s || 0);
+  if (s < 60) return `${s} s`;
+  if (s < 3600) { const m = Math.floor(s / 60), r = s % 60; return r && m < 10 ? `${m} min ${r} s` : `${m} min`; }
+  const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60); return m ? `${h} h ${m} min` : `${h} h`;
+}
+function chipDelta(agora, antes) {
+  if (!agora && !antes) return '<span class="ac-delta igual">sem mudança</span>';
+  if (!antes) return '<span class="ac-delta sobe">▲ novo</span>';
+  const p = Math.round(((agora - antes) / antes) * 100);
+  return p > 0 ? `<span class="ac-delta sobe">▲ ${p}%</span>` : p < 0 ? `<span class="ac-delta desce">▼ ${-p}%</span>` : '<span class="ac-delta igual">= igual</span>';
+}
 
-  const iconeDe = (o) => o.origem === 'direto'
-    ? `<span class="ac-ico ac-ico-letra">${icone('link')}</span>`
+async function abaAcessos(atualizando = false) {
+  clearInterval(est.acTimer);
+  est.acPeriodo = AC_PERIODOS.some((p) => p[0] === est.acPeriodo) ? est.acPeriodo : '24h';
+  est.acFiltro = est.acFiltro || '';
+  est.acMostrar = atualizando ? est.acMostrar || 40 : 40;
+  const J = janelaAcessos(est.acPeriodo);
+  const todos = await api.acessos(new Date(J.antIni).toISOString());
+  if (est.aba !== 'acessos') return;
+  const tempo = (a) => +new Date(a.criado_em);
+  const atual = todos.filter((a) => tempo(a) >= J.ini && tempo(a) <= J.fim + 60e3).sort((a, b) => tempo(b) - tempo(a));
+  const antes = todos.filter((a) => tempo(a) >= J.antIni && tempo(a) < J.antFim);
+  const temTempo = todos.some((a) => 'duracao_seg' in a);
+  const agoraNoSite = atual.filter((a) => a.ultimo_em && Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS);
+
+  // ---- números do resumo, agora e antes
+  const resumo = (l) => {
+    const comTempo = l.filter((a) => a.duracao_seg > 0);
+    return {
+      acessos: l.length,
+      pessoas: new Set(l.map((a) => a.visitante || Math.random())).size,
+      celular: l.length ? Math.round((l.filter((a) => a.dispositivo === 'celular').length / l.length) * 100) : 0,
+      tempo: comTempo.length ? comTempo.reduce((s, a) => s + a.duracao_seg, 0) / comTempo.length : 0,
+    };
+  };
+  const R = resumo(atual), RA = resumo(antes);
+
+  // ---- origens (cor, ícone, agora x antes)
+  const origens = new Map();
+  const pegar = (a) => {
+    if (!origens.has(a.origem)) origens.set(a.origem, { origem: a.origem, dominio: a.dominio || ORIGENS[a.origem]?.dominio || '', agora: 0, antes: 0, pessoas: new Set() });
+    return origens.get(a.origem);
+  };
+  atual.forEach((a) => { const o = pegar(a); o.agora++; o.pessoas.add(a.visitante); });
+  antes.forEach((a) => { pegar(a).antes++; });
+  const lista = [...origens.values()].sort((a, b) => b.agora - a.agora || b.antes - a.antes);
+  let extra = 0;
+  lista.forEach((o) => { o.cor = ORIGENS[o.origem]?.cor || AC_CORES[extra++ % AC_CORES.length]; });
+  const maiorOrigem = Math.max(1, ...lista.map((o) => Math.max(o.agora, o.antes)));
+
+  const iconeDe = (o, cls = 'ac-ico') => o.origem === 'direto'
+    ? `<span class="${cls} ac-ico-letra">${icone('link')}</span>`
     : o.dominio
-      ? `<img class="ac-ico" src="${esc(iconeOrigem(o.dominio))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ac-ico ac-ico-letra',textContent:'${esc(nomeOrigem(o.origem).charAt(0))}'}))">`
-      : `<span class="ac-ico ac-ico-letra">${esc(nomeOrigem(o.origem).charAt(0))}</span>`;
+      ? `<img class="${cls}" src="${esc(iconeOrigem(o.dominio))}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls} ac-ico-letra',textContent:'${esc(nomeOrigem(o.origem).charAt(0))}'}))">`
+      : `<span class="${cls} ac-ico-letra">${esc(nomeOrigem(o.origem).charAt(0))}</span>`;
+
+  // ---- gráfico: uma barra por minuto/hora/dia, pintada por origem, com a marca do período anterior
+  const diaDe = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return +d; };
+  const indice = (t, base) => (J.passo ? Math.floor((t - base) / J.passo) : Math.round((diaDe(t) - base) / 864e5));
+  const baldes = Array.from({ length: J.baldes }, (_, i) => ({ i, total: 0, antes: 0, por: new Map() }));
+  atual.forEach((a) => { const b = baldes[indice(tempo(a), J.ini)]; if (b) { b.total++; b.por.set(a.origem, (b.por.get(a.origem) || 0) + 1); } });
+  antes.forEach((a) => { const b = baldes[indice(tempo(a), J.antIni)]; if (b) b.antes++; });
+  const inicioBalde = (i) => (J.passo ? J.ini + i * J.passo : +somaDias(new Date(J.ini), i));
+  const rotuloBalde = (i, curto = false) => {
+    const t = inicioBalde(i);
+    if (!J.passo) return fmtDiaCurto(ymd(new Date(t)));
+    if (J.passo < 3600e3) return curto ? hhmm(t) : `${hhmm(t)} – ${hhmm(t + J.passo)}`;
+    const h = `${String(new Date(t).getHours()).padStart(2, '0')}h`;
+    const dia = diaDe(t) === diaDe(Date.now()) ? 'hoje' : diaDe(t) === diaDe(Date.now() - 864e5) ? 'ontem' : fmtDiaCurto(ymd(new Date(t)));
+    return curto ? (J.baldes > 24 || est.acPeriodo === '24h' ? `${dia} ${h}` : h) : `${dia}, ${h} – ${String((new Date(t).getHours() + 1) % 24).padStart(2, '0')}h`;
+  };
+  const maxBalde = Math.max(1, ...baldes.map((b) => Math.max(b.total, b.antes)));
+  const futuro = (i) => inicioBalde(i) > Date.now();
+  const marcas = [...new Set([0, Math.round((J.baldes - 1) / 3), Math.round(((J.baldes - 1) * 2) / 3), J.baldes - 1])];
+
+  // ---- frase do que mudou
+  const subiu = lista.filter((o) => o.agora > o.antes).sort((a, b) => b.agora - b.antes - (a.agora - a.antes))[0];
+  const caiu = lista.filter((o) => o.antes > o.agora).sort((a, b) => b.antes - b.agora - (a.antes - a.agora))[0];
+  const novas = lista.filter((o) => o.agora && !o.antes);
+  const nomeComIcone = (o) => `<span class="ac-nome-ico">${iconeDe(o, 'ac-ico-p')}<b>${esc(nomeOrigem(o.origem))}</b></span>`;
+  const frases = [];
+  if (!R.acessos && !RA.acessos) frases.push(`Ninguém entrou nesse período nem ${esc(J.antes)}.`);
+  else {
+    const dif = R.acessos - RA.acessos;
+    frases.push(`<b>${R.acessos}</b> ${R.acessos === 1 ? 'acesso' : 'acessos'} contra <b>${RA.acessos}</b> ${esc(J.antes)} ${dif > 0 ? `<span class="ac-delta sobe">+${dif}</span>` : dif < 0 ? `<span class="ac-delta desce">${dif}</span>` : '<span class="ac-delta igual">igual</span>'}`);
+    if (subiu) frases.push(`Mais cresceu: ${nomeComIcone(subiu)} <span class="ac-delta sobe">+${subiu.agora - subiu.antes}</span>`);
+    if (caiu) frases.push(`Mais caiu: ${nomeComIcone(caiu)} <span class="ac-delta desce">−${caiu.antes - caiu.agora}</span>`);
+    if (novas.length) frases.push(`${novas.length === 1 ? 'Origem nova' : 'Origens novas'}: ${novas.slice(0, 4).map(nomeComIcone).join(' ')}`);
+  }
+
+  // ---- linha do tempo
+  const primeiras = await api.primeirasVisitas([...new Set(atual.map((a) => a.visitante).filter(Boolean))]).catch(() => ({}));
+  if (est.aba !== 'acessos') return;
+  const filtrados = est.acFiltro ? atual.filter((a) => a.origem === est.acFiltro) : atual;
+  const mostrar = filtrados.slice(0, est.acMostrar);
+  const nomeDia = (t) => (diaDe(t) === diaDe(Date.now()) ? 'Hoje' : diaDe(t) === diaDe(Date.now() - 864e5) ? 'Ontem' : fmtDiaCurto(ymd(new Date(t))));
+  let diaAnterior = null;
+  const eventos = mostrar.map((a) => {
+    const o = origens.get(a.origem);
+    const t = tempo(a);
+    const vivo = a.ultimo_em && Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS;
+    const voltou = a.visitante && primeiras[a.visitante] && new Date(primeiras[a.visitante]) < t - 60e3;
+    const cab = diaDe(t) !== diaAnterior ? `<li class="ac-ev-dia">${esc(nomeDia(t))}</li>` : '';
+    diaAnterior = diaDe(t);
+    const ficou = !temTempo ? '' : vivo
+      ? `<span class="ac-vivo"><i></i>no site agora · ${esc(fmtDuracao(a.duracao_seg))}</span>`
+      : a.duracao_seg > 0 ? `<span>${icone('relogio')} ficou ${esc(fmtDuracao(a.duracao_seg))}</span>` : `<span>${icone('relogio')} saiu logo</span>`;
+    return `${cab}<li class="ac-ev" style="--cor:${o.cor}">
+      <time datetime="${esc(a.criado_em)}">${esc(hhmm(t))}</time>
+      <span class="ac-ev-ponto"></span>
+      ${iconeDe(o)}
+      <div class="ac-ev-info">
+        <div class="ac-ev-linha"><b>${esc(nomeOrigem(a.origem))}</b>${a.visitante ? `<span class="ac-tag ${voltou ? 'volta' : 'nova'}">${voltou ? 'Voltou' : 'Pessoa nova'}</span>` : ''}</div>
+        <div class="ac-ev-det">${a.dispositivo ? `<span>${icone(a.dispositivo === 'pc' ? 'pc' : 'celular')} ${a.dispositivo === 'pc' ? 'Computador' : 'Celular'}</span>` : ''}${ficou}</div>
+      </div>
+    </li>`;
+  }).join('');
 
   const base = location.origin + location.pathname.replace(/admin\.html$/, '');
   $('#aba').innerHTML = `
-    <div class="aba-cab"><div><h2>Acessos</h2><p class="sub">De onde vêm as pessoas que abrem o site. Use os links com rastreio abaixo em cada lugar que você divulga.</p></div>
-      <div class="ac-periodo" role="group">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias'], [90, '90 dias']].map(([n, t]) => `<button class="btn btn-vidro ${n === dias ? 'ativo' : ''}" data-dias="${n}">${t}</button>`).join('')}</div></div>
+    <div class="aba-cab ac-cab"><div><h2>Acessos</h2><p class="sub">De onde vêm as pessoas, a que horas entram e quanto tempo ficam. ${J.rolando || est.acPeriodo === 'hoje' ? 'Atualiza sozinho a cada 30 segundos.' : ''}</p></div>
+      ${temTempo ? `<div class="ac-agora ${agoraNoSite.length ? 'tem' : ''}"><i></i><b>${agoraNoSite.length}</b> ${agoraNoSite.length === 1 ? 'pessoa no site agora' : 'pessoas no site agora'}</div>` : ''}
+    </div>
+    <div class="ac-periodo" role="group" aria-label="Período">${AC_PERIODOS.map(([k, t]) => `<button class="btn btn-vidro ${k === est.acPeriodo ? 'ativo' : ''}" data-periodo="${k}">${t}</button>`).join('')}</div>
+
+    <div class="cartao ac-mudou"><span class="ac-mudou-tit">Antes e depois</span><div class="ac-frases">${frases.map((f) => `<p>${f}</p>`).join('')}</div></div>
 
     <div class="ac-resumo">
-      <div class="cartao ac-num"><span>Acessos</span><b>${lista.length}</b></div>
-      <div class="cartao ac-num"><span>Pessoas</span><b>${pessoas}</b></div>
-      <div class="cartao ac-num"><span>Pelo celular</span><b>${lista.length ? Math.round((celular / lista.length) * 100) : 0}%</b></div>
+      <div class="cartao ac-num"><span>Acessos</span><b>${R.acessos}</b><small>${chipDelta(R.acessos, RA.acessos)}<em>antes ${RA.acessos}</em></small></div>
+      <div class="cartao ac-num"><span>Pessoas</span><b>${R.pessoas}</b><small>${chipDelta(R.pessoas, RA.pessoas)}<em>antes ${RA.pessoas}</em></small></div>
+      <div class="cartao ac-num"><span>Tempo médio</span><b>${temTempo && R.tempo ? esc(fmtDuracao(R.tempo)) : '—'}</b><small>${temTempo && (R.tempo || RA.tempo) ? `${chipDelta(R.tempo, RA.tempo)}<em>antes ${RA.tempo ? esc(fmtDuracao(RA.tempo)) : '—'}</em>` : '<em>começa a contar agora</em>'}</small></div>
+      <div class="cartao ac-num"><span>Pelo celular</span><b>${R.celular}%</b><small><em>antes ${RA.celular}%</em></small></div>
+    </div>
+
+    <div class="cartao ac-graf-cartao">
+      <div class="ac-graf-cab"><h3 class="ac-tit">Acessos ${J.passo && J.passo < 3600e3 ? `a cada ${J.passo / 60e3 === 1 ? 'minuto' : `${J.passo / 60e3} minutos`}` : J.passo ? 'por hora' : 'por dia'}</h3>
+        <div class="ac-legenda">${lista.filter((o) => o.agora).map((o) => `<span><i style="background:${o.cor}"></i>${iconeDe(o, 'ac-ico-p')}${esc(nomeOrigem(o.origem))}</span>`).join('')}<span class="ac-leg-antes"><i></i>Período anterior</span></div></div>
+      <div class="ac-graf-area">
+        <div class="ac-graf" style="--n:${J.baldes}">${baldes.map((b) => `<button type="button" class="ac-col ${futuro(b.i) ? 'futuro' : ''}" data-i="${b.i}" aria-label="${esc(rotuloBalde(b.i))}: ${b.total}">
+          <span class="ac-pilha" style="height:${(b.total / maxBalde) * 100}%">${[...b.por].sort((x, y) => y[1] - x[1]).map(([og, n]) => `<i style="flex:${n};background:${origens.get(og).cor}"></i>`).join('')}</span>
+          ${b.antes ? `<b class="ac-fant" style="bottom:${(b.antes / maxBalde) * 100}%"></b>` : ''}
+        </button>`).join('')}</div>
+        <div class="ac-dica" id="ac-dica" hidden></div>
+      </div>
+      <div class="ac-eixo">${marcas.map((i, k) => `<span style="left:${((i + 0.5) / J.baldes) * 100}%" class="${k === 0 ? 'ini' : k === marcas.length - 1 ? 'fim' : ''}">${esc(k === marcas.length - 1 && J.rolando ? 'agora' : rotuloBalde(i, true))}</span>`).join('')}</div>
     </div>
 
     <div class="ac-grade">
       <div class="cartao">
-        <h3 class="ac-tit">Por origem</h3>
-        ${origens.length ? `<ul class="ac-origens">${origens.map((o) => `<li>
+        <h3 class="ac-tit">Por origem <small>agora × antes</small></h3>
+        ${lista.length ? `<ul class="ac-origens">${lista.map((o) => `<li>
           ${iconeDe(o)}
-          <div class="ac-o-info"><div class="ac-o-linha"><b>${esc(nomeOrigem(o.origem))}</b><span>${o.total} · ${Math.round((o.total / lista.length) * 100)}%</span></div>
-            <div class="ac-barra"><i style="width:${Math.max(3, (o.total / maior) * 100)}%"></i></div>
-            <small>${o.pessoas.size} ${o.pessoas.size === 1 ? 'pessoa' : 'pessoas'}${o.dominio && o.origem !== o.dominio ? ` · ${esc(o.dominio)}` : ''}</small></div>
-        </li>`).join('')}</ul>` : '<p class="sub">Nenhum acesso nesse período ainda.</p>'}
+          <div class="ac-o-info"><div class="ac-o-linha"><b>${esc(nomeOrigem(o.origem))}${!o.antes && o.agora ? ' <span class="ac-tag nova">Nova</span>' : ''}${o.antes && !o.agora ? ' <span class="ac-tag sumiu">Sumiu</span>' : ''}</b><span>${o.agora}${R.acessos ? ` · ${Math.round((o.agora / R.acessos) * 100)}%` : ''}</span></div>
+            <div class="ac-barra"><i style="width:${o.agora ? Math.max(3, (o.agora / maiorOrigem) * 100) : 0}%;background:${o.cor}"></i></div>
+            <div class="ac-barra ac-barra-antes"><i style="width:${o.antes ? Math.max(3, (o.antes / maiorOrigem) * 100) : 0}%"></i></div>
+            <small>${o.pessoas.size} ${o.pessoas.size === 1 ? 'pessoa' : 'pessoas'} · antes ${o.antes} ${chipDelta(o.agora, o.antes)}</small></div>
+        </li>`).join('')}</ul>` : '<p class="sub">Nenhum acesso nesse período nem no anterior.</p>'}
       </div>
-      <div class="cartao">
-        <h3 class="ac-tit">Por dia</h3>
-        <div class="ac-dias" style="--n:${dias}">${[...porDia].map(([d, n]) => `<div class="ac-dia" title="${esc(fmtDiaCurto(d))}: ${n}"><i style="height:${(n / maxDia) * 100}%"></i></div>`).join('')}</div>
-        <div class="ac-dias-rot"><span>${esc(fmtDiaCurto(ymd(inicio)))}</span><span>Hoje</span></div>
 
-        <h3 class="ac-tit" style="margin-top:22px">Criar link com rastreio</h3>
-        <p class="sub">Escolha onde vai colocar o link. Cada acesso por ele aparece com o nome e o ícone do lugar.</p>
-        <div class="ac-chips">${Object.entries(ORIGENS).filter(([k]) => k !== 'direto' && k !== 'google').map(([k, o]) => `<button class="ac-chip" data-origem="${k}"><img src="${esc(iconeOrigem(o.dominio))}" alt="">${esc(o.nome)}</button>`).join('')}</div>
-        <div class="linha-botoes ac-gerar"><input class="campo" id="ac-nome" maxlength="40" placeholder="ou digite um nome (ex.: grupo-familia)"></div>
-        <div class="ac-link" id="ac-link" hidden><code id="ac-url"></code><button class="btn btn-primario" id="ac-copiar">${icone('copiar')} Copiar</button></div>
+      <div class="cartao">
+        <h3 class="ac-tit">Linha do tempo <small>cada pessoa que entrou</small></h3>
+        ${atual.length ? `<div class="ac-filtro">
+          <button class="ac-chip ${!est.acFiltro ? 'ativo' : ''}" data-filtro="">Todas · ${atual.length}</button>
+          ${lista.filter((o) => o.agora).map((o) => `<button class="ac-chip ${est.acFiltro === o.origem ? 'ativo' : ''}" data-filtro="${esc(o.origem)}">${iconeDe(o, 'ac-ico-p')}${esc(nomeOrigem(o.origem))} · ${o.agora}</button>`).join('')}
+        </div>
+        <ul class="ac-linha">${eventos}</ul>
+        ${filtrados.length > mostrar.length ? `<button class="btn btn-vidro ac-mais" id="ac-mais">Mostrar mais (${filtrados.length - mostrar.length})</button>` : ''}
+        ${temTempo ? '' : '<p class="sub ac-aviso-tempo">O tempo de cada visita começa a aparecer depois que a atualização do banco for aplicada.</p>'}`
+        : '<p class="sub">Ninguém entrou nesse período ainda.</p>'}
       </div>
+    </div>
+
+    <div class="cartao ac-gerador">
+      <h3 class="ac-tit">Criar link com rastreio</h3>
+      <p class="sub">Escolha onde vai colocar o link. Cada acesso por ele aparece com o nome e o ícone do lugar.</p>
+      <div class="ac-chips">${Object.entries(ORIGENS).filter(([k]) => k !== 'direto' && k !== 'google').map(([k, o]) => `<button class="ac-chip" data-origem="${k}"><img src="${esc(iconeOrigem(o.dominio))}" alt="">${esc(o.nome)}</button>`).join('')}</div>
+      <div class="linha-botoes ac-gerar"><input class="campo" id="ac-nome" maxlength="40" placeholder="ou digite um nome (ex.: grupo-familia)"></div>
+      <div class="ac-link" id="ac-link" hidden><code id="ac-url"></code><button class="btn btn-primario" id="ac-copiar">${icone('copiar')} Copiar</button></div>
     </div>`;
 
-  $('#aba').querySelectorAll('[data-dias]').forEach((b) => { b.onclick = () => { est.acPeriodo = Number(b.dataset.dias); abaAcessos(); }; });
+  const aba = $('#aba');
+  aba.querySelectorAll('[data-periodo]').forEach((b) => { b.onclick = () => { est.acPeriodo = b.dataset.periodo; est.acFiltro = ''; abaAcessos(); }; });
+  aba.querySelectorAll('[data-filtro]').forEach((b) => { b.onclick = () => { est.acFiltro = b.dataset.filtro; abaAcessos(); }; });
+  if ($('#ac-mais')) $('#ac-mais').onclick = () => { est.acMostrar += 60; abaAcessos(true); };
+
+  // dica ao passar o dedo/mouse numa barra
+  const dica = $('#ac-dica'), area = aba.querySelector('.ac-graf-area');
+  const mostrarDica = (col) => {
+    const b = baldes[Number(col.dataset.i)];
+    aba.querySelectorAll('.ac-col.sel').forEach((c) => c.classList.remove('sel'));
+    col.classList.add('sel');
+    dica.innerHTML = `<b>${esc(rotuloBalde(b.i))}</b>
+      <div class="ac-dica-tot">${b.total} ${b.total === 1 ? 'acesso' : 'acessos'} <span>antes ${b.antes}</span></div>
+      ${[...b.por].sort((x, y) => y[1] - x[1]).map(([og, n]) => `<div class="ac-dica-o">${iconeDe(origens.get(og), 'ac-ico-p')}<span>${esc(nomeOrigem(og))}</span><b>${n}</b></div>`).join('') || '<div class="ac-dica-o"><span>Ninguém entrou</span></div>'}`;
+    dica.hidden = false;
+    const r = area.getBoundingClientRect(), c = col.getBoundingClientRect();
+    const larg = dica.offsetWidth;
+    dica.style.left = `${Math.min(Math.max(0, c.left - r.left + c.width / 2 - larg / 2), r.width - larg)}px`;
+  };
+  aba.querySelectorAll('.ac-col').forEach((col) => {
+    col.onpointerenter = () => mostrarDica(col);
+    col.onfocus = () => mostrarDica(col);
+    col.onclick = () => mostrarDica(col);
+  });
+  area.onpointerleave = (e) => { if (e.pointerType === 'mouse') { dica.hidden = true; aba.querySelectorAll('.ac-col.sel').forEach((c) => c.classList.remove('sel')); } };
+
+  // gerador de link
   const mostrarLink = (nome) => {
-    const limpo = String(nome || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const limpo = String(nome || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
     $('#ac-link').hidden = !limpo;
     $('#ac-url').textContent = `${base}?de=${limpo}`;
-    $('#aba').querySelectorAll('.ac-chip').forEach((c) => c.classList.toggle('ativo', c.dataset.origem === limpo));
+    aba.querySelectorAll('[data-origem]').forEach((c) => c.classList.toggle('ativo', c.dataset.origem === limpo));
   };
-  $('#aba').querySelectorAll('.ac-chip').forEach((c) => { c.onclick = () => { $('#ac-nome').value = ''; mostrarLink(c.dataset.origem); }; });
+  aba.querySelectorAll('[data-origem]').forEach((c) => { c.onclick = () => { $('#ac-nome').value = ''; mostrarLink(c.dataset.origem); }; });
   $('#ac-nome').oninput = (e) => mostrarLink(e.target.value);
   $('#ac-copiar').onclick = async (e) => {
     const t = $('#ac-url').textContent;
     try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNode($('#ac-url')); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
     e.currentTarget.innerHTML = `${icone('check')} Copiado!`;
-    setTimeout(() => { if (e.target.isConnected) $('#ac-copiar').innerHTML = `${icone('copiar')} Copiar`; }, 1800);
+    setTimeout(() => { if ($('#ac-copiar')) $('#ac-copiar').innerHTML = `${icone('copiar')} Copiar`; }, 1800);
   };
+
+  // atualiza sozinho nos períodos curtos (sem atrapalhar quem está digitando ou com um link na tela)
+  if (J.rolando || est.acPeriodo === 'hoje') {
+    est.acTimer = setInterval(() => {
+      if (est.aba !== 'acessos') { clearInterval(est.acTimer); return; }
+      if (document.visibilityState !== 'visible' || aba.contains(document.activeElement) && document.activeElement.matches('input') || !$('#ac-link')?.hidden) return;
+      abaAcessos(true);
+    }, 30000);
+  }
 }
 
 async function abaSite() {

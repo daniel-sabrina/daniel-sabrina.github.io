@@ -170,3 +170,101 @@
 .conta-op img { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex: none; }
 .conta-op b { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .conta-op .ico { width: 18px; height: 18px; color: var(--suave); flex: none; }
+
+/* Acessos 2: períodos curtos, antes e depois, gráfico por origem, linha do tempo */
+.ac-cab { align-items: center; }
+.ac-agora { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--borda); background: rgba(255, 255, 255, .04); color: var(--suave); font-size: 14px; white-space: nowrap; }
+.ac-agora i { width: 9px; height: 9px; border-radius: 50%; background: #64748b; flex: none; }
+.ac-agora.tem { color: #bbf7d0; border-color: rgba(34, 197, 94, .4); background: rgba(34, 197, 94, .1); }
+.ac-agora.tem i, .ac-vivo i { background: #22c55e; box-shadow: 0 0 0 0 rgba(34, 197, 94, .6); animation: ac-pulso 1.6s infinite; }
+.ac-agora b { color: var(--texto); }
+@keyframes ac-pulso { 70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); } 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); } }
+.ac-periodo { margin: 0 0 14px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
+.ac-periodo .btn { padding: 9px 6px; justify-content: center; white-space: nowrap; }
+
+.ac-mudou { display: flex; gap: 14px; align-items: flex-start; padding: 14px 18px; margin-bottom: 12px; background: linear-gradient(135deg, rgba(168, 85, 247, .12), rgba(236, 72, 153, .07)); border-color: rgba(168, 85, 247, .3); }
+.ac-mudou-tit { flex: none; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #d8b4fe; padding-top: 3px; }
+.ac-frases { display: flex; flex-wrap: wrap; gap: 6px 22px; min-width: 0; }
+.ac-frases p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; }
+.ac-nome-ico { display: inline-flex; align-items: center; gap: 5px; }
+.ac-ico-p { width: 20px; height: 20px; border-radius: 5px; flex: none; background: #fff; padding: 2px; object-fit: contain; }
+.ac-ico-p.ac-ico-letra { display: inline-grid; place-items: center; padding: 0; font-size: 11px; background: var(--fundo-2); }
+.ac-ico-p.ac-ico-letra .ico { width: 12px; height: 12px; }
+
+.ac-delta { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.ac-delta.sobe { color: #4ade80; background: rgba(34, 197, 94, .14); }
+.ac-delta.desce { color: #fb7185; background: rgba(244, 63, 94, .14); }
+.ac-delta.igual { color: var(--suave); background: rgba(255, 255, 255, .06); }
+
+.ac-resumo { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ac-num small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.ac-num em { font-style: normal; color: var(--suave); font-size: 12px; }
+
+.ac-graf-cartao { margin-bottom: 14px; }
+.ac-graf-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px 18px; flex-wrap: wrap; margin-bottom: 12px; }
+.ac-graf-cab .ac-tit { margin: 0; }
+.ac-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--suave); }
+.ac-legenda span { display: inline-flex; align-items: center; gap: 6px; }
+.ac-legenda span > i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.ac-leg-antes i { height: 0 !important; border-radius: 0 !important; border-top: 2px dashed rgba(255, 255, 255, .55); width: 14px !important; }
+.ac-graf-area { position: relative; }
+.ac-graf { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 3px; height: 190px; align-items: end; padding-top: 6px;
+  background: repeating-linear-gradient(to top, rgba(255, 255, 255, .05) 0 1px, transparent 1px 25%); border-bottom: 1px solid var(--borda); }
+.ac-col { position: relative; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 4px 4px 0 0; }
+.ac-col:hover, .ac-col.sel { background: rgba(255, 255, 255, .05); }
+.ac-col:focus-visible { outline: 2px solid #a855f7; }
+.ac-col.futuro { opacity: .35; cursor: default; }
+.ac-pilha { width: 100%; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; transition: height .4s ease; }
+.ac-pilha i { display: block; min-height: 2px; }
+.ac-fant { position: absolute; left: 8%; right: 8%; height: 0; border-top: 2px dashed rgba(255, 255, 255, .55); pointer-events: none; }
+.ac-eixo { position: relative; height: 20px; margin-top: 6px; font-size: 12px; color: var(--suave); }
+.ac-eixo span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+.ac-eixo span.ini { transform: none; left: 0 !important; }
+.ac-eixo span.fim { transform: none; left: auto !important; right: 0; }
+.ac-dica { position: absolute; bottom: calc(100% - 30px); z-index: 5; width: 230px; max-width: 100%; padding: 10px 12px; border-radius: 12px; background: #17142a; border: 1px solid var(--borda-forte); box-shadow: 0 12px 30px rgba(0, 0, 0, .5); font-size: 13px; pointer-events: none; }
+.ac-dica > b { display: block; margin-bottom: 4px; }
+.ac-dica-tot { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; margin-bottom: 6px; }
+.ac-dica-tot span { color: var(--suave); font-weight: 500; }
+.ac-dica-o { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.ac-dica-o span { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--suave); }
+
+.ac-tit small { font-size: 13px; font-weight: 500; color: var(--suave); margin-left: 6px; }
+.ac-barra-antes { height: 4px; margin-top: 0; }
+.ac-barra-antes i { background: rgba(255, 255, 255, .3); }
+.ac-o-info small { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ac-tag { display: inline-block; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 700; vertical-align: middle; white-space: nowrap; }
+.ac-tag.nova { color: #c4b5fd; background: rgba(168, 85, 247, .18); }
+.ac-tag.volta { color: #7dd3fc; background: rgba(56, 189, 248, .15); }
+.ac-tag.sumiu { color: #fda4af; background: rgba(244, 63, 94, .14); }
+
+.ac-filtro { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ac-filtro .ac-chip { padding: 5px 10px 5px 7px; font-size: 13px; }
+.ac-linha { list-style: none; margin: 0; padding: 0; max-height: 560px; overflow-y: auto; }
+.ac-ev-dia { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--suave); padding: 10px 0 4px; }
+.ac-ev { display: grid; grid-template-columns: 44px 14px 36px minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px 0; position: relative; }
+.ac-ev time { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; }
+.ac-ev-ponto { width: 10px; height: 10px; border-radius: 50%; background: var(--cor); box-shadow: 0 0 0 3px rgba(255, 255, 255, .06); justify-self: center; }
+.ac-ev:not(:last-child)::after { content: ''; position: absolute; left: 60px; top: calc(50% + 9px); height: calc(100% - 4px); width: 2px; background: rgba(255, 255, 255, .07); }
+.ac-ev-info { min-width: 0; }
+.ac-ev-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ac-ev-linha b { overflow-wrap: anywhere; }
+.ac-ev-det { display: flex; flex-wrap: wrap; gap: 2px 12px; color: var(--suave); font-size: 13px; margin-top: 2px; }
+.ac-ev-det span { display: inline-flex; align-items: center; gap: 4px; }
+.ac-ev-det .ico { width: 14px; height: 14px; }
+.ac-vivo { color: #86efac; font-weight: 600; }
+.ac-vivo i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.ac-mais { width: 100%; margin-top: 10px; justify-content: center; }
+.ac-aviso-tempo { margin-top: 10px; font-size: 13px; }
+.ac-gerador { margin-top: 14px; }
+
+@media (max-width: 1100px) { .ac-periodo { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .ac-resumo { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ac-mudou { flex-direction: column; gap: 8px; } }
+@media (max-width: 480px) {
+  .ac-periodo .btn { padding: 8px 2px; font-size: 13px; }
+  .ac-graf { height: 150px; gap: 1px; }
+  .ac-frases p { font-size: 14px; }
+  .ac-ev { grid-template-columns: 40px 12px 30px minmax(0, 1fr); gap: 8px; }
+  .ac-ev .ac-ico { width: 30px; height: 30px; padding: 4px; }
+  .ac-ev:not(:last-child)::after { left: 53px; }
+  .ac-agora { font-size: 13px; padding: 7px 12px; }
+}

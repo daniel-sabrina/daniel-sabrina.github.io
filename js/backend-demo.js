@@ -1,6 +1,6 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxojvcop';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxosktou';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -283,13 +283,26 @@ export function criar() {
     },
     async registrarAcesso(a) {
       bd.acessos = bd.acessos || [];
-      if (bd.acessos.some((x) => x.visitante === a.visitante && Date.now() - new Date(x.criado_em) < 30 * 60000)) return;
-      bd.acessos.unshift({ ...a, criado_em: new Date().toISOString() });
+      const agora = new Date().toISOString();
+      const ja = bd.acessos.find((x) => x.visitante === a.visitante && Date.now() - new Date(x.ultimo_em || x.criado_em) < 30 * 60000);
+      if (ja) { ja.ultimo_em = agora; salvar(); return { id: ja.id, base: ja.duracao_seg || 0 }; }
+      const id = Date.now();
+      bd.acessos.unshift({ ...a, id, criado_em: agora, ultimo_em: agora, duracao_seg: 0 });
       salvar();
+      return { id, base: 0 };
+    },
+    duracaoAcesso(id, visitante, seg) {
+      const x = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
+      if (x) { x.duracao_seg = Math.max(x.duracao_seg || 0, Math.min(Math.round(seg), 21600)); x.ultimo_em = new Date().toISOString(); salvar(); }
     },
     async acessos(desde) {
       await espera();
       return copia((bd.acessos || []).filter((x) => x.criado_em >= desde));
+    },
+    async primeirasVisitas(visitantes) {
+      const m = {};
+      [...(bd.acessos || [])].sort((a, b) => a.criado_em.localeCompare(b.criado_em)).forEach((x) => { if (visitantes.includes(x.visitante) && !m[x.visitante]) m[x.visitante] = x.criado_em; });
+      return m;
     },
     async contas() {
       await espera();

@@ -178,10 +178,28 @@ export function criar(cfg) {
       return checar(await sb.from('patrocinios').update({ user_id: userId }).is('user_id', null).ilike('nome_livre', padrao).select('id'));
     },
     async registrarAcesso(a) {
-      await sb.rpc('registrar_acesso', { p_origem: a.origem, p_dominio: a.dominio, p_dispositivo: a.dispositivo, p_visitante: a.visitante });
+      const { data } = await sb.rpc('registrar_acesso', { p_origem: a.origem, p_dominio: a.dominio, p_dispositivo: a.dispositivo, p_visitante: a.visitante });
+      return data && typeof data === 'object' ? data : null; // { id, base }
+    },
+    // tempo com o site aberto; ao sair da página vai com keepalive para não se perder
+    duracaoAcesso(id, visitante, seg) {
+      return fetch(`${cfg.supabaseUrl}/rest/v1/rpc/duracao_acesso`, {
+        method: 'POST', keepalive: true,
+        headers: { apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_id: id, p_visitante: visitante, p_seg: Math.round(seg) }),
+      }).catch(() => {});
     },
     async acessos(desde) {
-      return checar(await sb.from('acessos').select('criado_em, origem, dominio, dispositivo, visitante').gte('criado_em', desde).order('criado_em', { ascending: false }).limit(20000));
+      const q = (cols) => sb.from('acessos').select(cols).gte('criado_em', desde).order('criado_em', { ascending: false }).limit(20000);
+      const r = await q('id, criado_em, ultimo_em, duracao_seg, origem, dominio, dispositivo, visitante');
+      return checar(r.error ? await q('id, criado_em, origem, dominio, dispositivo, visitante') : r);
+    },
+    // a primeira vez que cada pessoa apareceu (para saber quem é nova e quem voltou)
+    async primeirasVisitas(visitantes) {
+      if (!visitantes.length) return {};
+      const r = checar(await sb.from('acessos').select('visitante, criado_em').in('visitante', visitantes.slice(0, 400)).order('criado_em').limit(20000));
+      const m = {}; r.forEach((x) => { if (!m[x.visitante]) m[x.visitante] = x.criado_em; });
+      return m;
     },
     async excluirPatrocinio(id) {
       checar(await sb.from('patrocinios').delete().eq('id', id));

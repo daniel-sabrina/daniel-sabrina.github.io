@@ -83,6 +83,9 @@ const ICONES = {
   busca: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  celular: '<rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/>',
+  pc: '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
+  relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   copiar: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
   estrela: '<path d="M12 2l3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z" fill="currentColor"/>',
   pix: '<path d="M12 2.5l4 4-4 4-4-4zM12 13.5l4 4-4 4-4-4zM2.5 12l4-4 4 4-4 4zM13.5 12l4-4 4 4-4 4z"/>',
@@ -252,19 +255,19 @@ export function tipoAceita(tipo, classe) {
 // ---------- Origem dos acessos (de onde a pessoa veio) ----------
 // nome da origem → domínio (para mostrar o ícone) e nome bonito
 export const ORIGENS = {
-  cinefy: { dominio: 'cinefy.gg', nome: 'Cinefy' },
-  instagram: { dominio: 'instagram.com', nome: 'Instagram' },
-  whatsapp: { dominio: 'whatsapp.com', nome: 'WhatsApp' },
-  youtube: { dominio: 'youtube.com', nome: 'YouTube' },
-  twitch: { dominio: 'twitch.tv', nome: 'Twitch' },
-  tiktok: { dominio: 'tiktok.com', nome: 'TikTok' },
-  facebook: { dominio: 'facebook.com', nome: 'Facebook' },
-  kick: { dominio: 'kick.com', nome: 'Kick' },
-  discord: { dominio: 'discord.com', nome: 'Discord' },
-  x: { dominio: 'x.com', nome: 'X (Twitter)' },
-  google: { dominio: 'google.com', nome: 'Google' },
-  telegram: { dominio: 'telegram.org', nome: 'Telegram' },
-  direto: { dominio: '', nome: 'Direto (link digitado ou salvo)' },
+  cinefy: { dominio: 'cinefy.gg', nome: 'Cinefy', cor: '#a855f7' },
+  instagram: { dominio: 'instagram.com', nome: 'Instagram', cor: '#e1306c' },
+  whatsapp: { dominio: 'whatsapp.com', nome: 'WhatsApp', cor: '#25d366' },
+  youtube: { dominio: 'youtube.com', nome: 'YouTube', cor: '#ff3b3b' },
+  twitch: { dominio: 'twitch.tv', nome: 'Twitch', cor: '#9146ff' },
+  tiktok: { dominio: 'tiktok.com', nome: 'TikTok', cor: '#22d3ee' },
+  facebook: { dominio: 'facebook.com', nome: 'Facebook', cor: '#1877f2' },
+  kick: { dominio: 'kick.com', nome: 'Kick', cor: '#53fc18' },
+  discord: { dominio: 'discord.com', nome: 'Discord', cor: '#5865f2' },
+  x: { dominio: 'x.com', nome: 'X (Twitter)', cor: '#e5e7eb' },
+  google: { dominio: 'google.com', nome: 'Google', cor: '#4285f4' },
+  telegram: { dominio: 'telegram.org', nome: 'Telegram', cor: '#29a9eb' },
+  direto: { dominio: '', nome: 'Direto (link digitado ou salvo)', cor: '#94a3b8' },
 };
 // domínio de quem mandou a pessoa → nome da origem
 const POR_DOMINIO = [
