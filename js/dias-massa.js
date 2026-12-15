@@ -1,0 +1,101 @@
+// "Em massa, neste mês" (aba Dias liberados): o que as caixas mostram e o que "Aplicar ao mês" grava.
+// Funções puras, sem tela nem banco, para poderem ser testadas (testes/dias-massa.test.mjs).
+
+export const PERIODOS_IDS = ['manha', 'tarde', 'noite'];
+const NOMES_PER = { manha: 'Manhã', tarde: 'Tarde', noite: 'Noite' };
+const NOMES_DOW = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const ORDEM_DOW = [1, 2, 3, 4, 5, 6, 0]; // segunda primeiro
+
+const doisDig = (n) => String(n).padStart(2, '0');
+const limpaLim = (v) => (v == null || v === '' || !(Number(v) > 0) ? null : Number(v));
+
+// Só os dias do mês (não os dias de outro mês que aparecem esmaecidos no calendário), de hoje em diante
+export function diasDoMes(ano, mes, hoje) {
+  const fim = new Date(ano, mes + 1, 0).getDate();
+  const lista = [];
+  for (let d = 1; d <= fim; d++) {
+    const data = `${ano}-${doisDig(mes + 1)}-${doisDig(d)}`;
+    if (data < hoje) continue;
+    lista.push({ data, dow: new Date(ano, mes, d).getDay() });
+  }
+  return lista;
+}
+
+// Como as caixas começam: o que já está valendo no mês.
+// on: Map "AAAA-MM-DD|periodo" -> { max_eps, max_horas }
+// persPreferidos: os períodos que o dono usou da última vez (assim a caixa de Manhã não aparece marcada
+// só porque um sábado teve manhã liberada à mão).
+export function estadoInicial({ ano, mes, hoje, on, persPreferidos = null }) {
+  const dias = diasDoMes(ano, mes, hoje);
+  const comAlgo = PERIODOS_IDS.filter((p) => dias.some((d) => on.has(`${d.data}|${p}`)));
+  const pref = (persPreferidos || []).filter((p) => PERIODOS_IDS.includes(p));
+  const pers = pref.length ? PERIODOS_IDS.filter((p) => pref.includes(p)) : comAlgo;
+  if (!comAlgo.length || !pers.some((p) => comAlgo.includes(p))) {
+    const vazio = { dows: [1, 2, 3, 4, 5], pers: pref.length ? pers : ['noite'], limites: { max_eps: null, max_horas: null }, padrao: true, misturado: false };
+    return { ...vazio, uniforme: !comAlgo.length };
+  }
+  const dows = [...new Set(dias.filter((d) => pers.some((p) => on.has(`${d.data}|${p}`))).map((d) => d.dow))];
+  // limite: só preenche se todos os horários liberados tiverem o mesmo
+  const valores = [];
+  dias.forEach((d) => pers.forEach((p) => { const l = on.get(`${d.data}|${p}`); if (l) valores.push(l); }));
+  // se forem diferentes, usa o que a maioria tem (para "Aplicar" não apagar o limite de quase todos os dias)
+  const maisComum = (campo) => {
+    const cont = new Map();
+    valores.forEach((l) => { const x = limpaLim(l[campo]); cont.set(x, (cont.get(x) || 0) + 1); });
+    return [...cont].sort((p, q) => q[1] - p[1])[0][0];
+  };
+  const todosIguais = (campo) => valores.every((l) => limpaLim(l[campo]) === limpaLim(valores[0][campo]));
+  const eps = maisComum('max_eps'), horas = maisComum('max_horas');
+  const r = {
+    dows: ORDEM_DOW.filter((d) => dows.includes(d)), pers,
+    limites: { max_eps: eps, max_horas: horas },
+    padrao: false, misturado: !todosIguais('max_eps') || !todosIguais('max_horas'),
+  };
+  // o mês está igualzinho às caixas? (senão, a tela avisa que aplicar vai deixar todos iguais)
+  const p = planoMes({ ano, mes, hoje, on, ...r });
+  r.uniforme = !p.liberar.length && !p.bloquear.length;
+  return r;
+}
+
+// O que "Aplicar ao mês" faz, nos períodos marcados:
+//  dia da semana marcado    → liberado, com exatamente o limite escolhido (vazio = sem limite)
+//  dia da semana desmarcado → bloqueado
+// Períodos desmarcados ficam como estão. Horários já patrocinados nunca mudam.
+// ocupados: Set "AAAA-MM-DD|periodo"
+export function planoMes({ ano, mes, hoje, dows, pers, limites = {}, on, ocupados = new Set() }) {
+  const lim = { max_eps: limpaLim(limites.max_eps), max_horas: limpaLim(limites.max_horas) };
+  const liberar = [], bloquear = [], intocados = [];
+  for (const { data, dow } of diasDoMes(ano, mes, hoje)) {
+    for (const p of pers) {
+      const k = `${data}|${p}`;
+      const atual = on.get(k);
+      const quer = dows.includes(dow);
+      if (ocupados.has(k)) { if (!quer || (atual && (limpaLim(atual.max_eps) !== lim.max_eps || limpaLim(atual.max_horas) !== lim.max_horas))) intocados.push(k); continue; }
+      if (quer) {
+        if (!atual || limpaLim(atual.max_eps) !== lim.max_eps || limpaLim(atual.max_horas) !== lim.max_horas) liberar.push({ data, periodo: p, ...lim });
+      } else if (atual) {
+        bloquear.push({ data, periodo: p });
+      }
+    }
+  }
+  return { liberar, bloquear, intocados, limites: lim };
+}
+
+const lista = (xs) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
+
+// Frase curta do que vai acontecer, mostrada antes de aplicar
+export function resumoPlano(plano, { dows, pers }) {
+  if (!pers.length) return 'Marque pelo menos um período.';
+  const nomesPer = lista(pers.map((p) => NOMES_PER[p]));
+  const sim = ORDEM_DOW.filter((d) => dows.includes(d)).map((d) => NOMES_DOW[d]);
+  const nao = ORDEM_DOW.filter((d) => !dows.includes(d)).map((d) => NOMES_DOW[d]);
+  const { liberar, bloquear, intocados, limites } = plano;
+  if (!liberar.length && !bloquear.length) return 'Nada muda: o mês já está assim.';
+  const partes = [];
+  const lim = [limites.max_eps ? `até ${limites.max_eps} ep.` : '', limites.max_horas ? `até ${String(limites.max_horas).replace('.', ',')} h` : ''].filter(Boolean).join(' e ') || 'sem limite';
+  if (liberar.length) partes.push(`liberar ${nomesPer} em ${lista(sim)} (${liberar.length} ${liberar.length === 1 ? 'horário' : 'horários'}, ${lim})`);
+  if (bloquear.length) partes.push(`bloquear ${nomesPer} em ${lista(nao)} (${bloquear.length} ${bloquear.length === 1 ? 'horário' : 'horários'})`);
+  let txt = `Vai ${partes.join(' e ')}.`;
+  if (intocados.length) txt += ` ${intocados.length} ${intocados.length === 1 ? 'horário já patrocinado fica' : 'horários já patrocinados ficam'} como ${intocados.length === 1 ? 'está' : 'estão'}.`;
+  return txt;
+}

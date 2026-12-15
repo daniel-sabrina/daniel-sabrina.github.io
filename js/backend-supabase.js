@@ -154,9 +154,10 @@ export function criar(cfg) {
         const comLimite = lista.some((x) => 'max_eps' in x || 'max_horas' in x);
         checar(await sb.from('disponibilidade').upsert(lista, { onConflict: 'data,periodo', ignoreDuplicates: !comLimite }));
       } else {
-        for (const { data, periodo } of lista) {
-          checar(await sb.from('disponibilidade').delete().eq('data', data).eq('periodo', periodo));
-        }
+        // um pedido por período (com todas as datas), em vez de um por horário
+        const porPeriodo = new Map();
+        lista.forEach(({ data, periodo }) => { if (!porPeriodo.has(periodo)) porPeriodo.set(periodo, []); porPeriodo.get(periodo).push(data); });
+        for (const [periodo, datas] of porPeriodo) checar(await sb.from('disponibilidade').delete().eq('periodo', periodo).in('data', datas));
       }
     },
     async patrocinios({ status = null } = {}) {

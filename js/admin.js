@@ -1,10 +1,11 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxou5fr2';
+import { api, modoDemo } from './api.js?v=mxov2yz9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxou5fr2';
+} from './util.js?v=mxov2yz9';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxov2yz9';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -92,6 +93,13 @@ async function abaDias() {
   const oc = new Map(ag.map((x) => [`${x.data}|${x.periodo}`, x]));
   const h = hoje();
 
+  // caixas do "Em massa": começam mostrando o que já vale no mês
+  const onMap = new Map(disp.map((x) => [`${x.data}|${x.periodo}`, x]));
+  const ocupados = new Set(oc.keys());
+  let persPreferidos = null;
+  try { persPreferidos = JSON.parse(localStorage.getItem('massa-periodos') || 'null'); } catch { /* ignora */ }
+  const ini0 = estadoInicial({ ano: m.getFullYear(), mes: m.getMonth(), hoje: h, on: onMap, persPreferidos });
+
   let grade = DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const dt = somaDias(ini, i);
@@ -120,12 +128,15 @@ async function abaDias() {
     <div class="dias-corpo"><div class="cartao dias-cal" style="padding:14px"><div class="dias-grade">${grade}</div>
       <div class="legenda"><span><i class="ponto livre"></i> Liberado</span><span><i class="ponto limite"></i> Com limite</span><span><i class="ponto ocupado"></i> Já patrocinado</span><span><i class="ponto bloqueado"></i> Bloqueado</span></div></div>
     <div class="cartao massa">
-      <strong>Em massa, neste mês:</strong>
-      <div class="grupo">${DIAS_CURTOS.map((d, i) => `<label class="chk"><input type="checkbox" name="ds" value="${(i + 1) % 7}" ${i < 5 ? 'checked' : ''}>${d}</label>`).join('')}</div>
-      <div class="grupo">${PERIODOS.map((p) => `<label class="chk"><input type="checkbox" name="pr" value="${p.id}" ${p.id === 'noite' ? 'checked' : ''}>${p.nome}</label>`).join('')}</div>
-      <div class="grupo lim-massa"><label>Máx. episódios <input class="campo" id="m-eps" type="number" min="1" placeholder="sem limite"></label>
-        <label>Máx. horas <input class="campo" id="m-horas" type="number" min="0.5" step="0.5" placeholder="sem limite"></label></div>
-      <div class="grupo"><button class="btn btn-primario btn-mini" id="m-lib">Liberar</button><button class="btn btn-vidro btn-mini" id="m-blo">Bloquear</button></div>
+      <strong>Em massa, neste mês</strong>
+      <span class="dica">Marcado = liberado. Desmarcado = bloqueado, nos períodos marcados.</span>
+      <div class="grupo">${DIAS_CURTOS.map((d, i) => `<label class="chk"><input type="checkbox" name="ds" value="${(i + 1) % 7}" ${ini0.dows.includes((i + 1) % 7) ? 'checked' : ''}>${d}</label>`).join('')}</div>
+      <div class="grupo">${PERIODOS.map((p) => `<label class="chk"><input type="checkbox" name="pr" value="${p.id}" ${ini0.pers.includes(p.id) ? 'checked' : ''}>${p.nome}</label>`).join('')}</div>
+      <div class="grupo lim-massa"><label>Máx. episódios <input class="campo" id="m-eps" type="number" min="1" value="${ini0.limites.max_eps ?? ''}" placeholder="sem limite"></label>
+        <label>Máx. horas <input class="campo" id="m-horas" type="number" min="0.5" step="0.5" value="${ini0.limites.max_horas ?? ''}" placeholder="sem limite"></label></div>
+      ${ini0.uniforme ? '' : '<p class="dica massa-aviso">Os dias deste mês não estão todos iguais. Aplicar deixa os períodos marcados exatamente como nas caixas.</p>'}
+      <p class="massa-resumo" id="m-resumo"></p>
+      <div class="grupo"><button class="btn btn-primario btn-mini" id="m-aplicar">Aplicar ao mês</button></div>
     </div></div>`;
 
   $('#d-ant').onclick = () => { est.mes = new Date(m.getFullYear(), m.getMonth() - 1, 1); abaDias(); };
@@ -142,23 +153,32 @@ async function abaDias() {
     }
     abaDias();
   };
-  const emMassa = async (liberar) => {
-    const dows = [...document.querySelectorAll('input[name=ds]:checked')].map((x) => Number(x.value));
-    const pers = [...document.querySelectorAll('input[name=pr]:checked')].map((x) => x.value);
-    const limitesMassa = { max_eps: Number($('#m-eps').value) || null, max_horas: Number($('#m-horas').value) || null };
-    const lista = [];
-    for (let d = new Date(m.getFullYear(), m.getMonth(), 1); d.getMonth() === m.getMonth(); d = somaDias(d, 1)) {
-      const s = ymd(d);
-      if (s < h || !dows.includes(d.getDay())) continue;
-      pers.forEach((p) => { if (!oc.has(`${s}|${p}`)) lista.push({ data: s, periodo: p, ...(liberar && (limitesMassa.max_eps || limitesMassa.max_horas) ? limitesMassa : {}) }); });
-    }
-    if (!lista.length) { aviso('Nada para mudar com essa seleção.', 'erro'); return; }
-    await api.definirDisponibilidade(lista, liberar);
-    aviso(`${lista.length} horário(s) ${liberar ? 'liberado(s)' : 'bloqueado(s)'}.`);
-    abaDias();
+  const lerMassa = () => ({
+    dows: [...document.querySelectorAll('input[name=ds]:checked')].map((x) => Number(x.value)),
+    pers: [...document.querySelectorAll('input[name=pr]:checked')].map((x) => x.value),
+    limites: { max_eps: $('#m-eps').value, max_horas: $('#m-horas').value },
+  });
+  const planoAtual = () => { const sel = lerMassa(); return { sel, plano: planoMes({ ano: m.getFullYear(), mes: m.getMonth(), hoje: h, on: onMap, ocupados, ...sel }) }; };
+  const atualizarResumo = () => {
+    const { sel, plano } = planoAtual();
+    $('#m-resumo').textContent = resumoPlano(plano, sel);
+    $('#m-aplicar').disabled = !plano.liberar.length && !plano.bloquear.length;
   };
-  $('#m-lib').onclick = () => emMassa(true);
-  $('#m-blo').onclick = () => emMassa(false);
+  document.querySelector('.massa').addEventListener('input', atualizarResumo);
+  atualizarResumo();
+  $('#m-aplicar').onclick = async (e) => {
+    const { plano } = planoAtual();
+    if (!plano.liberar.length && !plano.bloquear.length) return;
+    const b = e.currentTarget;
+    carregando(b, true, 'Aplicando…');
+    try {
+      await api.definirDisponibilidade(plano.liberar, true);
+      await api.definirDisponibilidade(plano.bloquear, false);
+      try { localStorage.setItem('massa-periodos', JSON.stringify(lerMassa().pers)); } catch { /* ignora */ }
+      aviso(`Pronto: ${plano.liberar.length} liberado(s), ${plano.bloquear.length} bloqueado(s)${plano.intocados.length ? `, ${plano.intocados.length} já patrocinado(s) sem mudança` : ''}.`);
+      abaDias();
+    } catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+  };
 }
 
 // Um dia: liberar/bloquear cada período e definir o limite de episódios e de horas.

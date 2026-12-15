@@ -493,3 +493,22 @@
 @media (min-width: 861px) and (min-height: 560px) {
   body.tela-fixa #fs .editor-campos > div:not(.inteiro) { display: flex; flex-direction: column; justify-content: flex-end; }
 }
+.massa-resumo { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(168, 85, 247, .1); border: 1px solid rgba(168, 85, 247, .3); font-size: 13px; line-height: 1.45; color: var(--texto); }
+.massa .dica { font-size: 12px; }
+#m-aplicar:disabled { opacity: .5; cursor: default; }
+.massa-aviso { margin: 0; color: #fcd34d; }
+.massa > strong, .massa > .dica, .massa-resumo, .massa-aviso { width: 100%; }
+@media (min-width: 861px) and (min-height: 560px) {
+  body.tela-fixa .massa { flex-wrap: nowrap; gap: 8px; }
+  body.tela-fixa .massa > * { flex-shrink: 0; }
+  body.tela-fixa .massa > .dica, body.tela-fixa .massa-aviso { line-height: 1.35; font-size: 11.5px; }
+  body.tela-fixa .massa .lim-massa { display: grid; grid-template-columns: 1fr 1fr; }
+  body.tela-fixa .massa .lim-massa label { font-size: 12px; }
+  body.tela-fixa .massa .lim-massa .campo { padding: 7px 8px; }
+  body.tela-fixa .massa-resumo { font-size: 12.5px; padding: 8px 10px; }
+}
+@media (min-width: 861px) and (min-height: 560px) {
+  body.tela-fixa .massa .grupo:has(input[name=ds]) { display: grid; grid-template-columns: repeat(4, 1fr); }
+  body.tela-fixa .massa .grupo:has(input[name=pr]) { display: grid; grid-template-columns: repeat(3, 1fr); }
+  body.tela-fixa .massa .grupo:has(input[name=ds]) .chk, body.tela-fixa .massa .grupo:has(input[name=pr]) .chk { padding: 5px 6px; justify-content: center; gap: 4px; font-size: 12px; }
+}
