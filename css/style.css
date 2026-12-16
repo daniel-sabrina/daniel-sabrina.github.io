@@ -1820,3 +1820,12 @@ body.com-tutorial { overflow: hidden; }
   #folha[data-passo="cal"] .legenda span { gap: 4px; white-space: nowrap; }
 }
 @media (max-width: 340px) { #folha[data-passo="cal"] .legenda { font-size: 10.5px; } }
+
+/* Semana: título do patrocínio numa linha só; quando não cabe, corre como letreiro */
+.slot.ocupado .st { display: block; white-space: nowrap; overflow: hidden; text-overflow: clip; overflow-wrap: normal; line-height: 1.3; }
+.slot.ocupado .st:has(.correndo) {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); }
+.slot.ocupado .st .ct { display: inline-block; font-weight: inherit; white-space: nowrap; }
+.slot.ocupado .st .ct.correndo { animation: letreiro var(--dur, 6s) ease-in-out infinite alternate; }
+.slot.ocupado .troca-txt > span.ativo { display: inline-block; }
+@keyframes letreiro { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--corre, 0)); } }

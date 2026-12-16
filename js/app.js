@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpzlvvz';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpzlvvz';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpzlvvz';
-import { ligarVoltar } from './voltar.js?v=mxpzlvvz';
+import { api, modoDemo } from './api.js?v=mxpzot52';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpzot52';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpzot52';
+import { ligarVoltar } from './voltar.js?v=mxpzot52';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpzlvvz';
+} from './util.js?v=mxpzot52';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -1073,39 +1073,29 @@ function caberResumos() {
 }
 window.addEventListener('resize', () => { clearTimeout(caberResumos.t); caberResumos.t = setTimeout(() => { caberResumos(); caberSemana(); }, 120); });
 
-// Semana no celular: os 7 dias dividem a altura da tela. Título que não cabe na célula
-// diminui a letra; se ainda não couber, usa o nome curto (antes do ":"), sem cortar com "…".
-function caberSemana() {
-  const celulas = document.querySelectorAll('#cal-corpo .cal-semana .slot');
-  const curto = (txt) => {
-    const a = txt.split(/\s*[:\-–|]\s+/)[0].trim();
-    if (a && a.length < txt.length) return a;
-    return txt.split(/\s+/).slice(0, 2).join(' ');
-  };
-  // vaza: a célula passa da altura, ou o título é cortado dentro dela
-  const vaza = (c) => {
-    if (c.scrollHeight > c.clientHeight + 1) return true;
-    const st = c.querySelector('.st'), cr = c.getBoundingClientRect(), sr = st.getBoundingClientRect();
-    return st.scrollHeight > st.clientHeight + 1 || sr.bottom > cr.bottom - 2 || [...st.querySelectorAll('.troca-txt > span.ativo')].some((x) => x.scrollHeight > st.clientHeight + 1);
-  };
-  celulas.forEach((c) => {
-    const st = c.querySelector('.st');
-    if (!st) return;
-    st.style.fontSize = '';
-    const ex = c.querySelector('.st-extra'); if (ex) ex.hidden = false;
-    st.querySelectorAll('[data-longo]').forEach((x) => { x.textContent = x.dataset.longo; });
-    if (!st.children.length && st.dataset.longo) st.textContent = st.dataset.longo;
-    if (!vaza(c)) return;
-    let tam = parseFloat(getComputedStyle(st).fontSize);
-    while (vaza(c) && tam > 9) { tam -= 0.5; st.style.fontSize = tam + 'px'; }
-    if (!vaza(c)) return;
-    // ainda não coube: tira o "N patrocínios" de baixo, depois usa o nome curto, depois só a 1ª palavra
-    const extra = c.querySelector('.st-extra');
-    if (extra) { extra.hidden = true; if (!vaza(c)) return; }
-    const alvos = st.querySelectorAll('.troca-txt > span').length ? [...st.querySelectorAll('.troca-txt > span')] : [st];
-    alvos.forEach((x) => { if (!x.dataset.longo) x.dataset.longo = x.textContent; x.textContent = curto(x.dataset.longo); });
-    if (vaza(c)) alvos.forEach((x) => { x.textContent = x.dataset.longo.split(/\s+/)[0]; });
+// Semana: o título do patrocínio fica numa linha só; se não couber, o texto corre devagar
+// de um lado para o outro (letreiro), mostrando o nome inteiro sem cortar com "…".
+function correrTitulos(raiz = document) {
+  raiz.querySelectorAll('.cal-semana .slot.ocupado .st').forEach((st) => {
+    const ct = st.querySelector('.troca-txt > span.ativo .ct') || st.querySelector(':scope > .ct');
+    st.querySelectorAll('.ct').forEach((x) => { if (x !== ct) x.classList.remove('correndo'); });
+    if (!ct) return;
+    const falta = ct.scrollWidth - st.clientWidth;
+    if (falta > 2) {
+      ct.style.setProperty('--corre', `-${falta + 4}px`);
+      ct.style.setProperty('--dur', `${Math.max(3, (falta + 4) / 22 + 2.4).toFixed(1)}s`);
+      ct.classList.add('correndo');
+    } else ct.classList.remove('correndo');
   });
+}
+function caberSemana() {
+  // horário livre sem espaço: tira o "N patrocínios" de baixo
+  document.querySelectorAll('#cal-corpo .cal-semana .slot.livre').forEach((c) => {
+    const ex = c.querySelector('.st-extra'); if (!ex) return;
+    ex.hidden = false;
+    if (c.scrollHeight > c.clientHeight + 1) ex.hidden = true;
+  });
+  correrTitulos();
 }
 
 // ---------- Faixa de capas: embaixo do calendário, cada capa na coluna do seu dia ----------
@@ -1165,7 +1155,7 @@ function htmlSlot(d, p) {
     return `<button class="slot livre${n ? ' com-patro' : ''}${sel}${troca}" data-dia="${d}" data-per="${p.id}" aria-label="${p.nome} de ${fmtDia(d)}: ${tempo}" title="${esc(textoSituacao(p.nome, s, itensSlot(d, p.id)) + (s.restante != null ? ` (${textoCabe(s.restante)})` : ''))}">${capas}${per}<span class="st">${tempo}</span>${n ? `<span class="st-extra">${n} patrocínio${n > 1 ? 's' : ''}</span>` : ''}</button>`;
   }
   if (st === 'ocupado') {
-    const titulos = n > 1 ? `<span class="troca-txt">${pagos.map((o, k) => `<span class="${k === 0 ? 'ativo' : ''}">${esc(o.titulo)}</span>`).join('')}</span>` : esc(pagos[0]?.titulo || '');
+    const titulos = n > 1 ? `<span class="troca-txt">${pagos.map((o, k) => `<span class="${k === 0 ? 'ativo' : ''}"><b class="ct">${esc(o.titulo)}</b></span>`).join('')}</span>` : `<b class="ct">${esc(pagos[0]?.titulo || '')}</b>`;
     return `<button class="slot ocupado${troca}" data-capa-dia="${d}" data-capa-per="${p.id}" title="${esc(pagos.map((o) => `${o.titulo} · por ${o.patrocinador_nome || ''}`).join(' | '))}">${capas}${per}<span class="st">${titulos}</span>${n > 1 ? `<span class="fc-cont"><b>1</b>/${n}</span>` : ''}</button>`;
   }
   if (st === 'reservado') return `<div class="slot reservado">${per}<span class="st">Reservado</span></div>`;
@@ -1311,6 +1301,7 @@ function ligarTrocas() {
       const atual = (Number(el.dataset.i || 0) + 1) % n;
       el.dataset.i = atual;
       el.querySelectorAll('.fc-pilha img, .slot-capas img, .troca-txt > span').forEach((im) => im.classList.toggle('ativo', [...im.parentElement.children].indexOf(im) === atual));
+      if (el.querySelector('.troca-txt')) correrTitulos(el);
       const b = el.querySelector('.fc-cont b'); if (b) b.textContent = atual + 1;
     });
   }, 250);
