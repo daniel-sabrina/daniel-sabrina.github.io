@@ -1830,12 +1830,29 @@ body.com-tutorial { overflow: hidden; }
 .slot.ocupado .troca-txt > span.ativo { display: inline-block; }
 @keyframes letreiro { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--corre, 0)); } }
 
-/* ===== Pódio no celular: a aba inteira rola; a lista aparece toda, sem caixinha interna ===== */
+/* ===== Pódio no celular: nada passa para o lado; lista com 5 pessoas e rolagem própria ===== */
+html, body { overflow-x: clip; max-width: 100%; }
+.podio-lista .rank-area { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.rank-mais { display: none; }
 @media (max-width: 860px) {
-  body[data-aba="podio"] .tela { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  body.app .tela { overflow-x: hidden; }
+  .bloco-podio, .bloco-podio .podio-palco { overflow-x: clip; }
+  /* a aba pode rolar um pouco em tela baixa, mas nunca para o lado */
+  body[data-aba="podio"] .tela { overflow-y: auto; overscroll-behavior: contain;
     grid-template-rows: max-content; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
-  body[data-aba="podio"] .bloco-podio { overflow: visible; min-height: auto; height: auto; justify-content: flex-start; }
+  body[data-aba="podio"] .bloco-podio { overflow-y: visible; min-height: auto; height: auto; justify-content: flex-start; }
   body[data-aba="podio"] .bloco-podio .podio-lista { flex: none; min-height: 0; container-type: normal; }
-  body[data-aba="podio"] .bloco-podio .rank-lista { overflow: visible; display: grid; max-height: none; }
-  body[data-aba="podio"] .bloco-podio .rank-cab { position: static; }
+  /* cada pessoa tem a mesma altura (título em até 2 linhas): 5 cabem certinho na área */
+  body[data-aba="podio"] .bloco-podio .rank { height: 60px; box-sizing: border-box; }
+  body[data-aba="podio"] .bloco-podio .rank-titulo { max-height: 2.6em; overflow: hidden; }
+  .podio-palco .lugar-nome { overflow-wrap: normal; word-break: normal; }
+  body[data-aba="podio"] .bloco-podio .rank-lista { display: grid; gap: 6px; overflow-y: auto; overscroll-behavior: contain;
+    max-height: calc(5 * 60px + 4 * 6px + 1px); padding-right: 2px; scroll-behavior: auto; }
+  body[data-aba="podio"] .bloco-podio .rank-area::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px;
+    pointer-events: none; border-radius: 0 0 12px 12px; background: linear-gradient(180deg, transparent, rgba(8, 7, 15, .85)); opacity: 0; transition: opacity .25s; }
+  body[data-aba="podio"] .bloco-podio .rank-area.tem-mais::after { opacity: 1; }
+  body[data-aba="podio"] .bloco-podio .rank-mais { display: block; margin: 8px 0 0; text-align: center; font-size: 12px; font-weight: 600; color: #f9a8d4; animation: rank-mais 1.6s ease-in-out infinite; }
+  body[data-aba="podio"] .bloco-podio .rank-mais[hidden] { display: none; }
 }
+@keyframes rank-mais { 0%, 100% { transform: translateY(0); opacity: .75; } 50% { transform: translateY(3px); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .rank-mais { animation: none !important; } }

@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqcib4y';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqcib4y';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqcib4y';
-import { ligarVoltar } from './voltar.js?v=mxqcib4y';
+import { api, modoDemo } from './api.js?v=mxqd5uo8';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxqd5uo8';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqd5uo8';
+import { ligarVoltar } from './voltar.js?v=mxqd5uo8';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqcib4y';
+} from './util.js?v=mxqd5uo8';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -674,6 +674,7 @@ async function renderPodio() {
     </div>`;
   };
   $('#podio-palco').innerHTML = lugar(2) + lugar(1) + lugar(3);
+  requestAnimationFrame(caberNomesPodio);
   renderRanking(top, agora).catch(() => { $('#podio-lista').hidden = true; });
 }
 
@@ -724,8 +725,9 @@ async function renderRanking(top, agora) {
     </li>`;
   };
   const lista = `<ol class="rank-lista">${ranking.map(linha).join('')}</ol>`;
-  el.innerHTML = `<h3 class="rank-cab"><span>Todos que patrocinaram</span><button type="button" class="rank-ver">${ranking.length} ${ranking.length === 1 ? 'pessoa' : 'pessoas'} · ver todos</button></h3>${lista}`;
+  el.innerHTML = `<h3 class="rank-cab"><span>Todos que patrocinaram</span><button type="button" class="rank-ver">${ranking.length} ${ranking.length === 1 ? 'pessoa' : 'pessoas'} · ver todos</button></h3><div class="rank-area">${lista}</div><p class="rank-mais" hidden>Role para ver mais ↓</p>`;
   el.hidden = false;
+  prepararListaPodio(el);
   // "ver todos": a lista inteira numa janela (útil em tela baixa, onde sobra pouco espaço no cartão)
   el.querySelector('.rank-ver').onclick = () => {
     const m = abrirModal(`<h3>Ranking de ${esc(MESES[agora.getMonth()].toLowerCase())}</h3>
@@ -734,6 +736,59 @@ async function renderRanking(top, agora) {
   };
   girarRanking(el);
 }
+// Celular: a lista mostra 5 pessoas inteiras; o resto rola só dentro dela.
+// Na 1ª vez que aparece (e se houver mais de 5), dá uma "empurradinha" para mostrar que rola.
+function prepararListaPodio(el) {
+  const ol = el.querySelector('.rank-lista'), area = el.querySelector('.rank-area'), mais = el.querySelector('.rank-mais');
+  if (!ol) return;
+  const atualizar = () => {
+    const sobra = ol.scrollHeight - ol.clientHeight - ol.scrollTop;
+    const tem = ol.scrollHeight > ol.clientHeight + 2;
+    area.classList.toggle('tem-mais', tem && sobra > 4);
+    mais.hidden = !tem || ol.scrollTop > 8;
+  };
+  ol.addEventListener('scroll', atualizar, { passive: true });
+  medirListaPodio(el);
+  requestAnimationFrame(() => { medirListaPodio(el); atualizar(); dicaListaPodio(); });
+}
+// (a altura de 5 pessoas vem do CSS: cada linha tem altura fixa) — aqui só atualiza o degradê/aviso
+function medirListaPodio(el = document.getElementById('podio-lista')) {
+  caberNomesPodio();
+  el?.querySelector('.rank-lista')?.dispatchEvent(new Event('scroll'));
+}
+// Nome comprido de uma palavra só (ex.: "carloseduardo94") no pódio: diminui a letra
+// até caber inteiro, em vez de quebrar a palavra no meio ou passar da tela
+function caberNomesPodio() {
+  document.querySelectorAll('.podio-palco .lugar-nome').forEach((n) => {
+    n.style.fontSize = '';
+    n.style.overflowWrap = '';
+    if (!n.offsetWidth) return;
+    let tam = parseFloat(getComputedStyle(n).fontSize);
+    while (n.scrollWidth > n.clientWidth + 1 && tam > 9) { tam -= 0.5; n.style.fontSize = tam + 'px'; }
+    if (n.scrollWidth > n.clientWidth + 1) n.style.overflowWrap = 'anywhere';
+  });
+}
+function dicaListaPodio() {
+  const ol = document.querySelector('#podio-lista .rank-lista');
+  if (!ol || !ol.offsetHeight || ol.scrollHeight <= ol.clientHeight + 2) return;
+  if (sessionStorage.getItem('dica-podio-v1')) return;
+  sessionStorage.setItem('dica-podio-v1', '1');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // fica só o degradê e o aviso
+  // desce ~56px e volta, com movimento suave (feito à mão: funciona em qualquer navegador)
+  const alvo = Math.min(56, ol.scrollHeight - ol.clientHeight);
+  const ir = (de, ate, ms, depois) => {
+    const t0 = performance.now();
+    const passo = (t) => {
+      const k = Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      ol.scrollTop = de + (ate - de) * e;
+      if (k < 1) requestAnimationFrame(passo); else depois?.();
+    };
+    requestAnimationFrame(passo);
+  };
+  setTimeout(() => ir(0, alvo, 550, () => setTimeout(() => ir(alvo, 0, 650), 250)), 450);
+}
+window.addEventListener('resize', () => { clearTimeout(medirListaPodio.t); medirListaPodio.t = setTimeout(() => medirListaPodio(), 150); });
+
 // capas e títulos de cada pessoa trocando em loop
 function girarRanking(raiz) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -1389,6 +1444,7 @@ function ligarTela() {
   document.querySelector('.abas-celular').onclick = (e) => {
     const a = e.target.closest('[data-ir]')?.dataset.ir;
     if (a) document.body.dataset.aba = a;
+    if (a === 'podio') requestAnimationFrame(() => { medirListaPodio(); dicaListaPodio(); });
   };
 }
 
