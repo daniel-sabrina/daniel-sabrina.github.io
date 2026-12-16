@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqeitvr';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqeitvr';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqeitvr';
-import { ligarVoltar } from './voltar.js?v=mxqeitvr';
+import { api, modoDemo } from './api.js?v=mxqerje9';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxqerje9';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqerje9';
+import { ligarVoltar } from './voltar.js?v=mxqerje9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqeitvr';
+} from './util.js?v=mxqerje9';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -1331,7 +1331,38 @@ function htmlAno() {
 
 const NOME_VISTA = { semana: 'Semana', mes: 'Mês', ano: 'Ano' };
 const diaCurto = (d) => { const x = deYmd(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
+// Registro geral do calendário: todo clique/toque de verdade (não os automáticos) dentro da
+// janela do calendário e dos detalhes do dia. Os cliques que já têm registro próprio
+// (vista, setas, dia, mês, período, capa, Patrocinar) não são contados de novo aqui.
+const JA_REGISTRADOS = '.abas [data-vista], #cal-ant, #cal-prox, #cal-hoje, #cal-corpo [data-mes], #cal-corpo [data-capa-dia], #cal-corpo [data-dia], .fp-enviar, .pd-periodos [data-per], .dd-patrocinar';
+function textoDoClique(el) {
+  const limpo = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+  let t = limpo(el.getAttribute('aria-label') || el.getAttribute('title'));
+  if (!t && el.labels?.[0]) t = limpo(el.labels[0].textContent);
+  // texto visível: só a 1ª linha (ex.: "Animes" em vez de "Animes a partir de R$ 5,00…")
+  if (!t) t = limpo(String(el.innerText || el.textContent || '').split('\n').map((x) => x.trim()).find(Boolean));
+  if (!t) t = limpo(el.getAttribute('placeholder') || el.getAttribute('name') || el.id);
+  if (!t) return '';
+  if (t.length > 40) t = t.slice(0, 40).replace(/\s+\S*$/, ''); // corta numa palavra inteira
+  return t;
+}
+function registrarCliquesCalendario() {
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted) return; // só clique/toque de verdade
+    const folha = $('#folha');
+    const naFolha = folha && !folha.hidden && folha.contains(e.target);
+    const noDia = e.target.closest?.('.modal-dia');
+    if (!naFolha && !noDia) return;
+    const el = e.target.closest('button, a, [role="button"], input, select, textarea, label, summary');
+    if (!el || el.closest(JA_REGISTRADOS)) return;
+    const txt = textoDoClique(el);
+    if (!txt) return;
+    const onde = noDia ? 'Detalhes do dia' : folha.dataset.passo === 'dia' ? 'Dia escolhido' : NOME_VISTA[est.vista] || '';
+    marcar('cal_clique', `${onde} · ${txt}`);
+  }, true);
+}
 function ligarCalendario() {
+  registrarCliquesCalendario();
   document.querySelector('.abas').onclick = (e) => {
     const v = e.target.closest('[data-vista]')?.dataset.vista;
     if (v && v !== est.vista) { est.vista = v; marcar('cal_vista', NOME_VISTA[v]); if (est.dia) est.ref = deYmd(est.dia); renderCalendario(); }
@@ -1358,7 +1389,11 @@ function ligarCalendario() {
       const itens = pagosDoDia(capa.dataset.capaDia);
       const doPer = capa.dataset.capaPer ? itens.filter((x) => x.periodo === capa.dataset.capaPer) : null;
       const foco = doPer ? itens.indexOf(doPer[Number(capa.dataset.i || 0)] || doPer[0]) : Number(capa.dataset.i || 0);
-      marcar('cal_capa', `${diaCurto(capa.dataset.capaDia)} · ${NOME_VISTA[est.vista]}`);
+      if (capa.closest('.faixa-capas')) {
+        // capa da faixa de baixo ("Patrocinados de … a …"): guarda também qual título estava na capa
+        const tit = itens[foco]?.titulo || itens[0]?.titulo || '';
+        marcar('cal_faixa', `${NOME_VISTA[est.vista]} · ${diaCurto(capa.dataset.capaDia)} · ${tit}`);
+      } else marcar('cal_capa', `${diaCurto(capa.dataset.capaDia)} · ${NOME_VISTA[est.vista]}`);
       abrirDetalhesDia(capa.dataset.capaDia, foco);
       return;
     }

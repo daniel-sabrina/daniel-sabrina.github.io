@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxqeitvr';
+import { api, modoDemo } from './api.js?v=mxqerje9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxqeitvr';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqeitvr';
-import { ligarVoltar } from './voltar.js?v=mxqeitvr';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqeitvr';
+} from './util.js?v=mxqerje9';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqerje9';
+import { ligarVoltar } from './voltar.js?v=mxqerje9';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqerje9';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -1002,6 +1002,8 @@ const PASSOS = {
   cal_periodo: ['Calendário: clicou no período', 'relogio'],
   cal_capa: ['Calendário: clicou na capa', 'play'],
   cal_patrocinar: ['Calendário: foi patrocinar', 'cartao'],
+  cal_faixa: ['Calendário: clicou na capa (faixa de baixo)', 'play'],
+  cal_clique: ['Calendário: clicou em', 'direita'],
 };
 // ações do calendário mostradas na visão "Calendário": chave, rótulo curto, cor, como reconhece
 const CAL_ACOES = [
@@ -1010,12 +1012,33 @@ const CAL_ACOES = [
   ['mes', 'Mês', '#2dd4bf', (x) => x.tipo === 'cal_vista' && x.detalhe === 'Mês'],
   ['ano', 'Ano', '#a3e635', (x) => x.tipo === 'cal_vista' && x.detalhe === 'Ano'],
   ['navegou', '‹ › e Hoje', '#94a3b8', (x) => x.tipo === 'cal_navegou'],
-  ['dia', 'Clicou em dia', '#f472b6', (x) => x.tipo === 'cal_dia' || x.tipo === 'escolheu_dia'],
+  ['dia', 'Clicou em dia', '#f472b6', (x) => x.tipo === 'cal_dia'],
   ['mesclick', 'Clicou no mês', '#facc15', (x) => x.tipo === 'cal_mes'],
   ['periodo', 'Período', '#fb923c', (x) => x.tipo === 'cal_periodo' || x.tipo === 'escolheu_periodo'],
-  ['capa', 'Capa / detalhes', '#c084fc', (x) => x.tipo === 'cal_capa' || x.tipo === 'viu_dia'],
+  ['capa', 'Capa no dia', '#c084fc', (x) => x.tipo === 'cal_capa'],
+  ['faixa', 'Clicou na capa (faixa de baixo)', '#e879f9', (x) => x.tipo === 'cal_faixa'],
   ['patro', 'Foi patrocinar', '#ef4444', (x) => x.tipo === 'cal_patrocinar'],
+  ['outro', 'Outros cliques', '#64748b', (x) => x.tipo === 'cal_clique'],
 ];
+// frase legível de cada ação do calendário, para o registro geral
+function frasesCal(x) {
+  const d = x.detalhe || '';
+  const p = d.split(' · ');
+  switch (x.tipo) {
+    case 'abriu_calendario': return `Abriu o calendário (${d || 'Ver calendário'})`;
+    case 'cal_vista': return `Trocou para ${d}`;
+    case 'cal_navegou': return `${p[1] || ''} · ${p[0] === 'Hoje' ? 'tocou em Hoje' : p[0] + (p[2] ? ': ' + p[2] : '')}`;
+    case 'cal_dia': return `${p[1] || ''} · clicou no dia ${p[0]}`;
+    case 'cal_mes': return `Ano · clicou no mês ${d}`;
+    case 'cal_periodo': return `Semana · clicou em ${p[0]} do dia ${p[1] || ''}`;
+    case 'escolheu_periodo': return `Dia escolhido · período ${d}`;
+    case 'cal_capa': return `${p[1] || ''} · capa do dia ${p[0]}`;
+    case 'cal_faixa': return `${p[0]} · capa de baixo: ${p.slice(2).join(' · ') || '—'} (${p[1] || ''})`;
+    case 'cal_patrocinar': return `Foi patrocinar: ${d}`;
+    case 'cal_clique': return `${p[0]} · clicou em "${p.slice(1).join(' · ')}"`;
+    default: return d ? `${(PASSOS[x.tipo] || [x.tipo])[0]}: ${d}` : (PASSOS[x.tipo] || [x.tipo])[0];
+  }
+}
 const acaoCal = (x) => CAL_ACOES.find((a) => a[3](x));
 const FUNIL = [
   ['Entraram no site', () => true],
@@ -1263,7 +1286,7 @@ async function abaAcessos(atualizando = false) {
     const b = calBaldes[indice(+new Date(x.criado_em), J.ini)];
     if (b) b.set(a[0], (b.get(a[0]) || 0) + 1);
     const dia = /(\d{2}\/\d{2})/.exec(x.detalhe || '')?.[1];
-    if (dia && ['dia', 'periodo', 'capa'].includes(a[0])) diasClic.set(dia, (diasClic.get(dia) || 0) + 1);
+    if (dia && ['dia', 'periodo', 'capa', 'faixa'].includes(a[0])) diasClic.set(dia, (diasClic.get(dia) || 0) + 1);
     if (a[0] === 'abrir') { const de = x.detalhe || 'Ver calendário'; abertoDe.set(de, (abertoDe.get(de) || 0) + 1); }
     if (!calVisitas.has(x.acesso_id)) calVisitas.set(x.acesso_id, []);
     calVisitas.get(x.acesso_id).push(x);
@@ -1271,6 +1294,13 @@ async function abaAcessos(atualizando = false) {
   const calMax = Math.max(1, ...calBaldes.map((m) => [...m.values()].reduce((s, n) => s + n, 0)));
   const diasTop = [...diasClic].sort((a, b) => b[1] - a[1]).slice(0, 10);
   const abertoTop = [...abertoDe].sort((a, b) => b[1] - a[1]);
+  const capasClic = new Map();
+  calEv.filter((x) => x.tipo === 'cal_faixa').forEach((x) => { const tit = (x.detalhe || '').split(' · ').slice(2).join(' · ') || '—'; capasClic.set(tit, (capasClic.get(tit) || 0) + 1); });
+  const capasTop = [...capasClic].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  // registro geral: cada clique, do mais novo ao mais antigo, com o tipo de calendário aberto naquela visita
+  const registroCal = [];
+  calVisitas.forEach((ev) => { let tipoCal = 'Ver calendário'; ev.forEach((x) => { if (x.tipo === 'abriu_calendario') tipoCal = x.detalhe || 'Ver calendário'; registroCal.push({ x, tipoCal, acao: acaoCal(x)[0] }); }); });
+  registroCal.sort((a, b) => +new Date(b.x.criado_em) - +new Date(a.x.criado_em));
   const porId = new Map(todos.map((a) => [a.id, a]));
   const barraLista = (itens, cor, ico) => `<ul class="ac-partes">${itens.map(([nome, n]) => `<li>${icone(ico(nome))}<div><div class="ac-o-linha"><span>${esc(nome)}</span><b>${n}</b></div><div class="ac-barra"><i style="width:${Math.max(3, (n / itens[0][1]) * 100)}%;background:${cor}"></i></div></div></li>`).join('')}</ul>`;
   const htmlCalVisita = ([id, ev]) => {
@@ -1335,7 +1365,7 @@ async function abaAcessos(atualizando = false) {
   const agoraAntes = document.getElementById('ac-agora-bloco')?.innerHTML;
   const miniAntes = document.getElementById('ac-agora-mini')?.innerHTML;
   est.acVista = est.acVista || 'geral';
-  const VISTAS = [['geral', 'Visão geral'], ['origens', 'Origens e links'], ['tempo', `Linha do tempo · ${atual.length}`], ['andaram', 'Por onde andaram'], ['calendario', `Calendário · ${calEv.length}`], ...(temTempo ? [['agora', 'No site agora']] : [])];
+  const VISTAS = [['geral', 'Visão geral'], ['origens', 'Origens e links'], ['tempo', `Linha do tempo · ${atual.length}`], ['andaram', 'Por onde andaram'], ['calendario', `Calendário · ${calEv.length}`], ['calreg', 'Registro do calendário'], ...(temTempo ? [['agora', 'No site agora']] : [])];
   const tituloGraf = `Acessos ${J.passo && J.passo < 3600e3 ? `a cada ${J.passo / 60e3 === 1 ? 'minuto' : `${J.passo / 60e3} minutos`}` : J.passo ? 'por hora' : 'por dia'}`;
   const kpi = (rot, val, delta, antes) => `<div class="cartao ac-num"><span>${rot}</span><b>${val}</b><small>${delta}${antes ? `<em>antes ${antes}</em>` : ''}</small></div>`;
   $('#aba').innerHTML = `<div class="ac-raiz">
@@ -1429,6 +1459,8 @@ async function abaAcessos(atualizando = false) {
           <h3 class="ac-tit">Dias mais clicados</h3>
           <div class="ac-rola" data-rola="caldias">
             ${diasTop.length ? barraLista(diasTop, '#f472b6', () => 'calendario') : '<p class="sub">Nenhum dia clicado ainda.</p>'}
+            <h3 class="ac-tit ac-tit-2">Capas mais clicadas <small>faixa de baixo</small></h3>
+            ${capasTop.length ? barraLista(capasTop, '#e879f9', () => 'play') : '<p class="sub">Ninguém clicou numa capa da faixa ainda.</p>'}
             <h3 class="ac-tit ac-tit-2">Abriram o calendário por</h3>
             ${abertoTop.length ? barraLista(abertoTop, '#a78bfa', (de) => (de === 'Ver calendário' ? 'calendario' : 'play')) : '<p class="sub">Ninguém abriu ainda.</p>'}
           </div>
@@ -1436,6 +1468,25 @@ async function abaAcessos(atualizando = false) {
         <div class="cartao ac-cartao-rola ac-cal-visitas">
           <h3 class="ac-tit">Quem usou e o que fez <small>${calVisitas.size} ${calVisitas.size === 1 ? 'visita' : 'visitas'}</small></h3>
           <div class="ac-rola" data-rola="calvisitas">${calVisitasHtml.length ? `<ul class="ac-cal-lista">${calVisitasHtml.map(htmlCalVisita).join('')}</ul>` : '<p class="sub">Ninguém usou o calendário nesse período.</p>'}</div>
+        </div>
+      </section>
+
+      <section class="ac-vista" data-v="calreg">
+        <div class="cartao ac-cartao-rola ac-calreg">
+          <div class="ac-calreg-cab"><h3 class="ac-tit">Registro do calendário <small>tudo o que clicaram, do mais novo ao mais antigo</small></h3></div>
+          <div class="ac-filtro ac-calreg-filtro">
+            <button class="ac-chip ativo" data-calfiltro="">Todas · ${registroCal.length}</button>
+            ${CAL_ACOES.filter((a) => calTot.get(a[0])).map(([k, nome, cor]) => `<button class="ac-chip" data-calfiltro="${k}"><i class="ac-dica-cor" style="background:${cor}"></i>${esc(nome)} · ${calTot.get(k)}</button>`).join('')}
+          </div>
+          <div class="ac-rola" data-rola="calreg">${registroCal.length ? `<ul class="ac-calreg-lista">${registroCal.slice(0, 400).map(({ x, tipoCal, acao }) => {
+            const a = porId.get(x.acesso_id) || {};
+            const pf = perfis.get(a.user_id);
+            const t = +new Date(x.criado_em);
+            const cor = CAL_ACOES.find((c) => c[0] === acao)[2];
+            const quem = pf ? `${fotoPessoa(pf, 'ac-av ac-av-p')}<button class="ac-nome-btn" data-pessoa="${esc(pf.id)}">${esc(pf.nome || 'Sem nome')}</button>`
+              : `<span class="ac-av ac-av-p ac-av-vis">${icone('usuario')}</span><span>visitante <code>${esc(String(a.visitante || x.acesso_id).slice(0, 6))}</code></span>`;
+            return `<li data-acao="${acao}" style="--c:${cor}"><time>${esc(nomeDia(t))} ${esc(hhmm(t))}</time><span class="ac-calreg-quem">${quem}</span><span class="ac-calreg-tipo">${esc(tipoCal)}</span><span class="ac-calreg-acao"><i></i>${esc(frasesCal(x))}</span></li>`;
+          }).join('')}</ul>` : '<p class="sub">Ninguém clicou no calendário nesse período.</p>'}</div>
         </div>
       </section>
 
@@ -1480,6 +1531,14 @@ async function abaAcessos(atualizando = false) {
   });
   area.onpointerleave = (e) => { if (e.pointerType === 'mouse') { dica.hidden = true; aba.querySelectorAll('.ac-col.sel').forEach((c) => c.classList.remove('sel')); } };
 
+  // filtro do registro do calendário (só esconde/mostra as linhas)
+  aba.querySelectorAll('[data-calfiltro]').forEach((b) => {
+    b.onclick = () => {
+      aba.querySelectorAll('[data-calfiltro]').forEach((c) => c.classList.toggle('ativo', c === b));
+      const k = b.dataset.calfiltro;
+      aba.querySelectorAll('.ac-calreg-lista > li').forEach((li) => { li.hidden = !!k && li.dataset.acao !== k; });
+    };
+  });
   // dica do gráfico do calendário
   const calDica = $('#ac-cal-dica'), calArea = aba.querySelector('.ac-cal-graf .ac-graf-area');
   aba.querySelectorAll('.ac-col-cal').forEach((col) => {
