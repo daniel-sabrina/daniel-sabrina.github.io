@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpdv1lu';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdv1lu';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdv1lu';
-import { ligarVoltar } from './voltar.js?v=mxpdv1lu';
+import { api, modoDemo } from './api.js?v=mxpdz9y6';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdz9y6';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdz9y6';
+import { ligarVoltar } from './voltar.js?v=mxpdz9y6';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpdv1lu';
+} from './util.js?v=mxpdz9y6';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -276,10 +276,10 @@ function abrirLogin(motivo = '', escolha = null) {
   marcar('pediu_login', escolha ? 'escolheu no catálogo' : motivo ? 'para patrocinar' : '');
   try { sessionStorage.setItem('rastro-login', '1'); } catch { /* ignora */ }
   const capa = escolha?.capa || '';
-  const topo = escolha ? `<div class="ent-topo">
+  const topo = escolha ? `<div class="ent-topo${escolha.larga ? ' ent-larga' : ''}">
       <div class="ent-fundo" style="background-image:url('${esc(capa || 'img/categorias/filme.svg')}')"></div>
       <img class="ent-capa" src="${esc(capa || 'img/categorias/filme.svg')}" alt="">
-      <div class="ent-escolha"><small>Você escolheu</small><b>${esc(escolha.titulo)}</b>${escolha.detalhe ? `<span>${esc(escolha.detalhe)}</span>` : ''}</div>
+      <div class="ent-escolha"><small>${esc(escolha.rotulo || 'Você escolheu')}</small><b>${esc(escolha.titulo)}</b>${escolha.detalhe ? `<span>${esc(escolha.detalhe)}</span>` : ''}</div>
     </div>` : `<div class="ent-topo ent-topo-marca"><img class="ent-avatar" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt=""></div>`;
   const m = abrirModal(`
     ${topo}
@@ -323,7 +323,9 @@ async function retomarRascunho() {
   try { salvo = JSON.parse(sessionStorage.getItem(CHAVE_RASCUNHO) || 'null'); } catch { /* ignora */ }
   if (!salvo || !est.usuario) return;
   sessionStorage.removeItem(CHAVE_RASCUNHO);
+  if (salvo.meta) { abrirMetas(salvo.meta); return; }
   const c = est.categorias.find((x) => String(x.id) === String(salvo.categoria));
+  if (c && salvo.soCategoria) { abrirFolha(c); return; }
   if (!c || !salvo.dia) return;
   abrirFolha(salvo.fixa ? c : null);
   est.dia = salvo.dia; est.periodo = salvo.periodo; est.ref = deYmd(salvo.dia); est.faixaMes = segundaDe(salvo.dia);
@@ -670,8 +672,18 @@ function renderOpcoes() {
   }
   el.onclick = (e) => {
     const m = e.target.closest('[data-meta]')?.dataset.meta;
-    if (m) { abrirMetas(m); return; }
     const c = e.target.closest('[data-cat]')?.dataset.cat;
+    // sem conta: primeiro entra (janela bonita com a imagem do que clicou), depois continua dali
+    if ((m || c) && !est.usuario) {
+      const meta = m && est.metas.find((x) => String(x.id) === String(m));
+      const cat = c && est.categorias.find((x) => String(x.id) === c);
+      try { sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(meta ? { meta: meta.id } : { categoria: cat.id, soCategoria: true })); } catch { /* ignora */ }
+      abrirLogin('', meta
+        ? { titulo: meta.titulo, capa: meta.imagem_url || 'img/meta.svg', detalhe: `Meta coletiva · ${brl(meta.arrecadado)} de ${brl(meta.valor_meta)}`, larga: true, rotulo: 'Você quer apoiar' }
+        : { titulo: cat.nome, capa: cat.imagem_url || 'img/categorias/filme.svg', detalhe: `a partir de ${brl(menorPreco(cat))}`, larga: true, rotulo: 'Você quer patrocinar' });
+      return;
+    }
+    if (m) { abrirMetas(m); return; }
     if (c) abrirFolha(est.categorias.find((x) => String(x.id) === c));
   };
 }

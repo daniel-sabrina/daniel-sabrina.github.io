@@ -984,8 +984,9 @@ body.app { height: var(--altura, 100dvh); }
 /* Cartão de metas em carrossel */
 .opc-meta { position: relative; }
 .meta-slides { display: grid; width: 100%; }
-.meta-slide { grid-area: 1 / 1; display: flex; flex-direction: column; opacity: 0; transition: opacity .7s ease; pointer-events: none; min-width: 0; }
-.meta-slide.ativo { opacity: 1; }
+/* troca sem sobrepor: a meta que sai some primeiro, depois a nova aparece */
+.meta-slide { grid-area: 1 / 1; display: flex; flex-direction: column; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s linear .3s; pointer-events: none; min-width: 0; }
+.meta-slide.ativo { opacity: 1; visibility: visible; transition: opacity .45s ease .3s, visibility 0s linear .3s; }
 .meta-slide .opc-corpo { flex: 1; }
 .meta-pontos { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; padding: 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
 .meta-pontos i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .4); transition: width .3s, background .3s; }
@@ -1716,3 +1717,7 @@ body.com-tutorial { overflow: hidden; }
 
 /* PC: o pódio fica como era (sem a lista); a lista é só do celular */
 @media (min-width: 861px) { .bloco-podio .podio-lista { display: none; } }
+/* janela de entrar com imagem larga (tipo de patrocínio ou meta) */
+.ent-larga { flex-direction: column; align-items: flex-start; }
+.ent-larga .ent-capa { width: 100%; max-width: 260px; aspect-ratio: 16 / 9; }
+@media (min-width: 481px) { .ent-larga { flex-direction: row; align-items: flex-end; } .ent-larga .ent-capa { width: 168px; } }
