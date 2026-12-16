@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqerje9';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqerje9';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqerje9';
-import { ligarVoltar } from './voltar.js?v=mxqerje9';
+import { api, modoDemo } from './api.js?v=mxqk26os';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxqk26os';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqk26os';
+import { ligarVoltar } from './voltar.js?v=mxqk26os';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqerje9';
+} from './util.js?v=mxqk26os';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -82,13 +82,17 @@ function ligarTutorial() {
 function registrarAcesso() {
   try {
     if (/^(localhost|127\.)/.test(location.hostname) && !modoDemo) return;
+    // aparelho do dono marcado no painel ("Não registrar este aparelho"): nada é contado, nem sem login
+    if (localStorage.getItem('nao-registrar') === '1') { pararRastro(); return; }
     const { origem, dominio } = origemDoAcesso();
     let visitante = localStorage.getItem('visitante');
     if (!visitante) { visitante = Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('visitante', visitante); }
     const dispositivo = matchMedia('(pointer: coarse)').matches || innerWidth < 760 ? 'celular' : 'pc';
     rastro.visitante = visitante;
     api.registrarAcesso({ origem, dominio, dispositivo, visitante }).then((r) => {
-      if (!r?.id) { rastro.fila = null; return; }
+      // se o dono entrou enquanto isso, só liga esta visita à conta dele (o servidor não conta mais nada)
+      if (r?.id && rastro.parado) api.duracaoAcesso?.(r.id, visitante, 0);
+      if (!r?.id || rastro.parado) { pararRastro(); return; }
       contarTempo(r.id, visitante, Number(r.base) || 0);
       rastro.id = r.id;
       (rastro.fila || []).forEach((e) => api.eventoAcesso?.(r.id, visitante, e.tipo, e.detalhe));
@@ -104,9 +108,12 @@ function registrarAcesso() {
 }
 
 // Por onde a pessoa anda no site (anônimo: só seções e ações, nunca nome, e-mail ou mensagem)
-const rastro = { id: null, visitante: null, fila: [], ultimo: null };
+const rastro = { id: null, visitante: null, fila: [], ultimo: null, parado: false };
+// o dono (ou aparelho marcado) não entra na contagem: para tudo nesta página
+function pararRastro() { rastro.parado = true; rastro.id = null; rastro.fila = null; }
 function marcar(tipo, detalhe = '') {
   try {
+    if (rastro.parado) return;
     detalhe = String(detalhe || '').slice(0, 60);
     // durante o tutorial, os toques de exemplo não contam como passos de verdade
     if (document.body.classList.contains('com-tutorial') && !tipo.includes('tutorial')) return;
@@ -168,6 +175,7 @@ function contarTempo(id, visitante, base) {
     const s = Math.round(base + agora()), secao = secaoAtual();
     if (s === enviado && secao === secaoEnviada && !forcar) return;
     enviado = s; secaoEnviada = secao; ultimoEnvio = Date.now();
+    if (rastro.parado) return;
     api.duracaoAcesso?.(id, visitante, s, secao);
   };
   // quando a pessoa muda de parte do site, avisa logo (no máximo a cada 4 s)
@@ -233,6 +241,10 @@ function tratarRetornoPagamento() {
 async function carregarConta() {
   est.perfil = est.usuario ? await api.perfil() : null;
   est.dono = est.usuario ? await api.souDono().catch(() => false) : false;
+  if (est.dono && !rastro.parado) {
+    if (rastro.id) api.duracaoAcesso?.(rastro.id, rastro.visitante, 0); // liga a visita ao dono, para sumir do painel
+    pararRastro();
+  }
   renderConta();
 }
 

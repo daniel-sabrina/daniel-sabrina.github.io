@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxqerje9';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxqerje9';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxqk26os';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxqk26os';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -137,6 +137,14 @@ export function criar() {
   const ouvintes = [];
   const avisar = () => ouvintes.forEach((cb) => cb(bd.usuario));
   const perfilDe = (id) => bd.perfis.find((p) => p.id === id);
+  // igual ao servidor: o dono (no demo, quem está logado) e a lista "não registrar" não são gravados
+  const ignoradoDemo = (vis) => {
+    const fora = new Set([bd.usuario?.id, ...(bd.excluidos || []).map((e) => e.user_id)].filter(Boolean));
+    if (bd.usuario && fora.has(bd.usuario.id)) return true;
+    if (!vis) return false;
+    if ((bd.excluidos || []).some((e) => e.visitante && vis.startsWith(e.visitante))) return true;
+    return (bd.acessos || []).some((a) => a.visitante === vis && fora.has(a.user_id));
+  };
   const tipoDe = (c) => { const n = String(c?.nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return /filme/.test(n) ? 'filme' : /anime/.test(n) ? 'anime' : /desenho/.test(n) ? 'desenho' : /dorama/.test(n) ? 'dorama' : /serie/.test(n) ? 'serie' : null; };
   // minutos de um patrocínio (os de exemplo não têm: usa a faixa de preço × quantidade)
   const minutosDe = (p) => {
@@ -350,6 +358,7 @@ export function criar() {
     },
     async registrarAcesso(a) {
       bd.acessos = bd.acessos || [];
+      if (ignoradoDemo(a.visitante)) return null;
       const agora = new Date().toISOString();
       const ja = bd.acessos.find((x) => x.visitante === a.visitante && Date.now() - new Date(x.ultimo_em || x.criado_em) < 30 * 60000);
       if (ja) { ja.ultimo_em = agora; ja.user_id = ja.user_id || bd.usuario?.id || null; salvar(); return { id: ja.id, base: ja.duracao_seg || 0 }; }
@@ -360,6 +369,7 @@ export function criar() {
     },
     duracaoAcesso(id, visitante, seg, secao) {
       const x = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
+      if (x && ignoradoDemo(visitante)) { x.user_id = x.user_id || bd.usuario?.id || null; salvar(); return; }
       if (x) {
         x.duracao_seg = Math.max(x.duracao_seg || 0, Math.min(Math.round(seg), 21600)); x.ultimo_em = new Date().toISOString();
         if (secao) x.secao_atual = String(secao).slice(0, 60);
@@ -383,6 +393,7 @@ export function criar() {
       const ac = (bd.acessos || []).find((y) => y.id === id && y.visitante === visitante);
       if (!ac) return;
       if (!ac.user_id && bd.usuario) ac.user_id = bd.usuario.id;
+      if (ignoradoDemo(visitante)) { salvar(); return; }
       bd.eventos = bd.eventos || [];
       bd.eventos.push({ acesso_id: id, criado_em: new Date().toISOString(), tipo, detalhe: String(detalhe || '').slice(0, 60) || null });
       salvar();
@@ -394,6 +405,17 @@ export function criar() {
       await espera();
       return copia((bd.acessos || []).filter((x) => x.criado_em >= desde));
     },
+    // quem não entra nas contas de Acessos (o dono nunca entra)
+    async idsDonos() { return bd.usuario ? [bd.usuario.id] : []; },
+    async exclusoes() { return copia(bd.excluidos || []); },
+    async excluirDeAcessos(x) {
+      bd.excluidos = bd.excluidos || [];
+      const ja = bd.excluidos.find((e) => (x.user_id && e.user_id === x.user_id) || (x.visitante && e.visitante === x.visitante));
+      if (ja) return copia(ja);
+      const novo = { id: Date.now(), criado_em: new Date().toISOString(), user_id: x.user_id || null, visitante: x.visitante || null, nome: x.nome || null };
+      bd.excluidos.push(novo); salvar(); return copia(novo);
+    },
+    async tirarExclusao(id) { bd.excluidos = (bd.excluidos || []).filter((e) => e.id !== id); salvar(); },
     async primeirasVisitas(visitantes) {
       const m = {};
       [...(bd.acessos || [])].sort((a, b) => a.criado_em.localeCompare(b.criado_em)).forEach((x) => { if (visitantes.includes(x.visitante) && !m[x.visitante]) m[x.visitante] = x.criado_em; });

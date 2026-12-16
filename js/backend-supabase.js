@@ -269,6 +269,26 @@ export function criar(cfg) {
         .gte('ultimo_em', new Date(Date.now() - 90e3).toISOString()).order('criado_em', { ascending: false }).limit(200);
       return r.error ? [] : r.data;
     },
+    // quem não entra nas contas de Acessos: os donos e a lista "não registrar"
+    async idsDonos() {
+      const r = await sb.from('admins').select('user_id');
+      const ids = r.error ? [] : r.data.map((x) => x.user_id);
+      return usuarioAtual && !ids.includes(usuarioAtual.id) ? [...ids, usuarioAtual.id] : ids;
+    },
+    // null quando a tabela ainda não existe (falta rodar o SQL)
+    async exclusoes() {
+      const r = await sb.from('acessos_excluidos').select('id, criado_em, user_id, visitante, nome').order('criado_em', { ascending: false });
+      return r.error ? null : r.data;
+    },
+    async excluirDeAcessos(x) {
+      const linha = { user_id: x.user_id || null, visitante: x.visitante || null, nome: x.nome ? String(x.nome).slice(0, 80) : null };
+      const r = await sb.from('acessos_excluidos').insert(linha).select().single();
+      if (r.error && r.error.code === '23505') return linha; // já estava na lista
+      return checar(r);
+    },
+    async tirarExclusao(id) {
+      checar(await sb.from('acessos_excluidos').delete().eq('id', id));
+    },
     async perfisPorId(ids) {
       if (!ids.length) return [];
       return checar(await sb.from('perfis').select('id, nome, foto_url, criado_em').in('id', ids.slice(0, 500)));

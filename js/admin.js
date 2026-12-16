@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxqerje9';
+import { api, modoDemo } from './api.js?v=mxqk26os';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxqerje9';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqerje9';
-import { ligarVoltar } from './voltar.js?v=mxqerje9';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqerje9';
+} from './util.js?v=mxqk26os';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqk26os';
+import { ligarVoltar } from './voltar.js?v=mxqk26os';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqk26os';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -1104,7 +1104,7 @@ let agoraConhecidos = null;
 async function renderAgora() {
   const el = document.getElementById('ac-agora-bloco');
   if (!el || !api.acessosAgora) return;
-  const lista = (await api.acessosAgora().catch(() => [])).filter((a) => Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS);
+  const lista = (await api.acessosAgora().catch(() => [])).filter((a) => Date.now() - new Date(a.ultimo_em) < AO_VIVO_MS && !est.acFora?.filtro.ignora(a));
   const ids = [...new Set(lista.map((a) => a.user_id).filter(Boolean))];
   const [perfis, primeiras] = await Promise.all([
     ids.length ? api.perfisPorId(ids).catch(() => []) : [],
@@ -1137,6 +1137,125 @@ async function renderAgora() {
     mini.innerHTML = `<span class="ac-mini-tit"><i></i>No site agora</span><span class="ac-mini-linha"><b>${lista.length}</b>${lista.length ? `<span class="ac-rostos">${rostos}${lista.length > 4 ? `<span class="ac-av ac-av-mini ac-mais-n">+${lista.length - 4}</span>` : ''}</span>` : '<small>ninguém</small>'}</span>`;
   }
   el.querySelectorAll('[data-pessoa]').forEach((b) => { b.onclick = () => abrirPessoa(b.dataset.pessoa, porId.get(b.dataset.pessoa)); });
+}
+
+// ---------------------------------------------------------------------
+//  Quem não entra nas contas de Acessos
+//  - o dono (qualquer conta de admin) nunca entra, logado ou não, neste ou noutro aparelho em que já entrou
+//  - "Não registrar este aparelho": marca o navegador; o site não conta nada dele, nem sem login
+//  - lista escolhida pelo dono: pessoas com conta ou visitantes (pelo código curto)
+// ---------------------------------------------------------------------
+async function carregarFora() {
+  const [donos, lista] = await Promise.all([
+    api.idsDonos ? api.idsDonos().catch(() => []) : [],
+    api.exclusoes ? api.exclusoes().catch(() => null) : null,
+  ]);
+  return { donos, lista };
+}
+const meuVisitante = () => { try { return localStorage.getItem('visitante') || ''; } catch { return ''; } };
+const aparelhoFora = () => { try { return localStorage.getItem('nao-registrar') === '1'; } catch { return false; } };
+function montarFiltroFora(fora, linhas) {
+  const contas = new Set([...fora.donos, ...(fora.lista || []).map((e) => e.user_id)].filter(Boolean));
+  const prefixos = (fora.lista || []).map((e) => e.visitante).filter(Boolean);
+  if (aparelhoFora() && meuVisitante()) prefixos.push(meuVisitante());
+  // navegadores que já entraram com a conta de alguém de fora: as visitas sem login deles também saem
+  const vis = new Set(linhas.filter((a) => a.visitante && contas.has(a.user_id)).map((a) => a.visitante));
+  const ignora = (a) => contas.has(a.user_id) || (!!a.visitante && (vis.has(a.visitante) || prefixos.some((x) => a.visitante.startsWith(x))));
+  return { ignora, contas, vis };
+}
+
+async function abrirNaoRegistrar() {
+  const m = abrirModal('<div class="nr"><p class="sub">Carregando…</p></div>', { classe: 'largo', aoFechar: () => { if (est.aba === 'acessos') abaAcessos(true); } });
+  const caixa = m.querySelector('.nr');
+  const desenhar = async () => {
+    const fora = await carregarFora();
+    const brutos = est.acFora?.brutos || [];
+    const semTabela = fora.lista === null;
+    const lista = fora.lista || [];
+    const filtro = montarFiltroFora(fora, brutos);
+    const ids = [...new Set([...brutos.map((a) => a.user_id), ...lista.map((e) => e.user_id)].filter(Boolean))];
+    const perfis = new Map((ids.length && api.perfisPorId ? await api.perfisPorId(ids).catch(() => []) : []).map((p) => [p.id, p]));
+    // quem apareceu no período escolhido e ainda conta
+    const contas = new Map(), visitantes = new Map();
+    brutos.forEach((a) => {
+      if (filtro.ignora(a)) return;
+      if (a.user_id) { const c = contas.get(a.user_id) || { n: 0 }; c.n++; contas.set(a.user_id, c); }
+      else if (a.visitante) {
+        const v = visitantes.get(a.visitante) || { n: 0, ultimo: a.criado_em, a };
+        v.n++; if (a.criado_em > v.ultimo) { v.ultimo = a.criado_em; v.a = a; }
+        visitantes.set(a.visitante, v);
+      }
+    });
+    const aqui = aparelhoFora();
+    const ligado = !aqui && filtro.vis.has(meuVisitante()); // já entrou aqui com a conta de dono
+    const quando = (t) => `${fmtDiaCurto(ymd(new Date(t)))} ${hhmm(new Date(t))}`;
+    const vezes = (n) => `${n} ${n === 1 ? 'visita' : 'visitas'}`;
+    const off = semTabela ? 'disabled' : '';
+    caixa.innerHTML = `
+      <h3>Não registrar</h3>
+      <p class="sub">Quem está aqui não entra em nenhuma conta de Acessos: visitas, pessoas, tempo, origens, linha do tempo, calendário e "No site agora". Os dados antigos somem do painel na hora e nada novo é gravado. Você (dono) nunca é contado.</p>
+      <div class="nr-aparelho ${aqui || ligado ? 'fora' : ''}">
+        <div class="nr-ap-txt">${icone(matchMedia('(pointer: coarse)').matches ? 'celular' : 'pc')}<b>${aqui ? 'Este aparelho não é registrado' : ligado ? 'Este aparelho não é registrado (você já entrou nele como dono)' : 'Este aparelho é registrado quando você não está logado'}</b></div>
+        <button type="button" class="btn btn-mini ${aqui ? 'btn-vidro' : ''}" data-aparelho>${aqui ? 'Voltar a registrar' : 'Não registrar este aparelho'}</button>
+      </div>
+      ${semTabela ? '<p class="nr-aviso">Para escolher pessoas, falta rodar no Supabase o SQL <code>supabase/migracao-2026-12-nao-registrar.sql</code>. O botão do aparelho já funciona.</p>' : ''}
+      <div class="nr-grade">
+        <section><h4>Não registrados · ${lista.length}</h4>
+          ${lista.length ? `<ul class="nr-lista">${lista.map((e) => {
+            const pf = e.user_id && perfis.get(e.user_id);
+            const quem = e.user_id ? `${fotoPessoa(pf || { nome: e.nome }, 'ac-av ac-av-p')}<span>${esc(pf?.nome || e.nome || 'Conta')}</span>`
+              : `<span class="ac-av ac-av-p ac-av-vis">${icone('usuario')}</span><span>${esc(e.nome || 'visitante')} <code>${esc(e.visitante.slice(0, 6))}</code></span>`;
+            return `<li>${quem}<button type="button" class="btn btn-vidro btn-mini" data-tirar="${esc(String(e.id))}">Voltar a contar</button></li>`;
+          }).join('')}</ul>` : '<p class="sub">Ninguém na lista.</p>'}
+        </section>
+        <section><h4>Pessoas com conta</h4>
+          ${contas.size ? `<ul class="nr-lista">${[...contas].sort((x, y) => y[1].n - x[1].n).map(([id, c]) => {
+            const pf = perfis.get(id);
+            return `<li>${fotoPessoa(pf, 'ac-av ac-av-p')}<span>${esc(pf?.nome || 'Sem nome')}<small>${vezes(c.n)}</small></span><button type="button" class="btn btn-mini" data-conta="${esc(id)}" data-nome="${esc(pf?.nome || '')}" ${off}>Não registrar</button></li>`;
+          }).join('')}</ul>` : '<p class="sub">Nenhuma pessoa com conta no período escolhido.</p>'}
+        </section>
+        <section><h4>Visitantes sem conta</h4>
+          <form class="nr-codigo"><input class="campo" name="codigo" maxlength="24" placeholder="Código (ex.: abc12x)" autocomplete="off" ${off}><button class="btn btn-mini" ${off}>Não registrar</button></form>
+          ${visitantes.size ? `<ul class="nr-lista">${[...visitantes].sort((x, y) => y[1].ultimo.localeCompare(x[1].ultimo)).slice(0, 80).map(([v, c]) => `<li><span class="ac-av ac-av-p ac-av-vis">${icone('usuario')}</span><span>visitante <code>${esc(v.slice(0, 6))}</code><small>${esc(nomeOrigem(c.a.origem))} · ${c.a.dispositivo === 'pc' ? 'PC' : 'celular'} · ${vezes(c.n)} · ${esc(quando(c.ultimo))}</small></span><button type="button" class="btn btn-mini" data-vis="${esc(v)}" ${off}>Não registrar</button></li>`).join('')}</ul>` : '<p class="sub">Nenhum visitante sem conta no período escolhido.</p>'}
+        </section>
+      </div>`;
+    const agir = async (b, fn) => {
+      b.disabled = true;
+      try { await fn(); await desenhar(); } catch (err) { aviso(err.message, 'erro'); b.disabled = false; }
+    };
+    caixa.querySelector('[data-aparelho]').onclick = (ev) => agir(ev.currentTarget, async () => {
+      const vis = meuVisitante();
+      if (!aparelhoFora()) {
+        localStorage.setItem('nao-registrar', '1');
+        // as visitas antigas deste navegador também somem (quando a lista existe)
+        if (vis && !semTabela) await api.excluirDeAcessos({ visitante: vis, nome: 'Aparelho do dono' }).catch(() => {});
+        aviso('Pronto: este aparelho não é mais registrado, nem sem login.');
+      } else {
+        localStorage.removeItem('nao-registrar');
+        const e = lista.find((x) => x.visitante && x.visitante === vis);
+        if (e) await api.tirarExclusao(e.id).catch(() => {});
+        aviso('Este aparelho volta a ser registrado quando você não estiver logado.');
+      }
+    });
+    caixa.querySelectorAll('[data-tirar]').forEach((b) => { b.onclick = () => agir(b, async () => {
+      const e = lista.find((x) => String(x.id) === b.dataset.tirar);
+      await api.tirarExclusao(e.id);
+      if (e.visitante && e.visitante === meuVisitante()) localStorage.removeItem('nao-registrar');
+    }); });
+    caixa.querySelectorAll('[data-conta]').forEach((b) => { b.onclick = () => agir(b, () => api.excluirDeAcessos({ user_id: b.dataset.conta, nome: b.dataset.nome })); });
+    caixa.querySelectorAll('[data-vis]').forEach((b) => { b.onclick = () => agir(b, () => api.excluirDeAcessos({ visitante: b.dataset.vis })); });
+    const form = caixa.querySelector('.nr-codigo');
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      const cod = form.codigo.value.trim().replace(/[^a-zA-Z0-9]/g, '');
+      if (cod.length < 5) { aviso('Digite pelo menos 5 letras ou números do código do visitante.', 'erro'); return; }
+      // o código curto do registro: completa com o visitante que começa assim, se houver um só
+      const achados = [...new Set(brutos.map((a) => a.visitante).filter((v) => v && v.startsWith(cod)))];
+      if (achados.length > 1) { aviso('Mais de um visitante começa assim. Digite mais letras.', 'erro'); return; }
+      agir(form.querySelector('button'), () => api.excluirDeAcessos({ visitante: achados[0] || cod }));
+    };
+  };
+  desenhar().catch((e) => { caixa.innerHTML = `<p class="sub">${esc(e.message)}</p>`; });
 }
 
 // Tudo de uma pessoa com conta: visitas, por onde andou e patrocínios
@@ -1179,10 +1298,17 @@ async function abaAcessos(atualizando = false) {
   est.acFiltro = est.acFiltro || '';
   est.acMostrar = atualizando ? est.acMostrar || 40 : 40;
   const J = janelaAcessos(est.acPeriodo);
-  const [todos, listaPassos] = await Promise.all([
+  const [todosBrutos, passosBrutos, fora] = await Promise.all([
     api.acessos(new Date(J.antIni).toISOString()),
     api.eventosAcessos ? api.eventosAcessos(new Date(J.ini).toISOString()).catch(() => []) : [],
+    carregarFora(),
   ]);
+  // o dono e quem está na lista "não registrar" somem de todas as contas (dados antigos também)
+  const filtroFora = montarFiltroFora(fora, todosBrutos);
+  est.acFora = { ...fora, filtro: filtroFora, brutos: todosBrutos };
+  const idsFora = new Set(todosBrutos.filter(filtroFora.ignora).map((a) => a.id));
+  const todos = todosBrutos.filter((a) => !idsFora.has(a.id));
+  const listaPassos = passosBrutos.filter((x) => !idsFora.has(x.acesso_id));
   const passosDe = new Map();
   listaPassos.forEach((p) => { if (!passosDe.has(p.acesso_id)) passosDe.set(p.acesso_id, []); passosDe.get(p.acesso_id).push(p); });
   if (est.aba !== 'acessos') return;
@@ -1371,6 +1497,7 @@ async function abaAcessos(atualizando = false) {
   $('#aba').innerHTML = `<div class="ac-raiz">
     <div class="ac-topo">
       <h2>Acessos</h2>
+      <button type="button" class="ac-fora-btn" id="ac-fora" title="Quem não entra nas contas">${icone('cadeado')}<span>Não registrar${(fora.lista || []).length ? ` · ${fora.lista.length}` : ''}</span></button>
       <div class="ac-periodo" role="group" aria-label="Período">${AC_PERIODOS.map(([k, t]) => `<button class="${k === est.acPeriodo ? 'ativo' : ''}" data-periodo="${k}">${t}</button>`).join('')}</div>
     </div>
 
@@ -1509,6 +1636,7 @@ async function abaAcessos(atualizando = false) {
   aba.querySelectorAll('[data-periodo]').forEach((b) => { b.onclick = () => { est.acPeriodo = b.dataset.periodo; est.acFiltro = ''; abaAcessos(); }; });
   aba.querySelectorAll('[data-filtro]').forEach((b) => { b.onclick = () => { est.acFiltro = b.dataset.filtro; abaAcessos(); }; });
   if ($('#ac-mais')) $('#ac-mais').onclick = () => { est.acMostrar += 60; abaAcessos(true); };
+  $('#ac-fora').onclick = () => abrirNaoRegistrar();
 
   // dica ao passar o dedo/mouse numa barra
   const dica = $('#ac-dica'), area = aba.querySelector('.ac-graf-area');
