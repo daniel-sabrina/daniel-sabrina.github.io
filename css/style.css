@@ -1829,3 +1829,13 @@ body.com-tutorial { overflow: hidden; }
 .slot.ocupado .st .ct.correndo { animation: letreiro var(--dur, 6s) ease-in-out infinite alternate; }
 .slot.ocupado .troca-txt > span.ativo { display: inline-block; }
 @keyframes letreiro { 0%, 18% { transform: translateX(0); } 82%, 100% { transform: translateX(var(--corre, 0)); } }
+
+/* ===== Pódio no celular: a aba inteira rola; a lista aparece toda, sem caixinha interna ===== */
+@media (max-width: 860px) {
+  body[data-aba="podio"] .tela { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    grid-template-rows: max-content; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  body[data-aba="podio"] .bloco-podio { overflow: visible; min-height: auto; height: auto; justify-content: flex-start; }
+  body[data-aba="podio"] .bloco-podio .podio-lista { flex: none; min-height: 0; container-type: normal; }
+  body[data-aba="podio"] .bloco-podio .rank-lista { overflow: visible; display: grid; max-height: none; }
+  body[data-aba="podio"] .bloco-podio .rank-cab { position: static; }
+}
