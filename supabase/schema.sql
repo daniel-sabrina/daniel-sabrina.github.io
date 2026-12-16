@@ -168,7 +168,7 @@ language sql stable security definer set search_path = public as $$
   from base
   group by chave
   order by sum(valor) desc, max(nome)
-  limit 3;
+  limit 100;
 $$;
 
 -- ---------- Regras de acesso (RLS) ----------

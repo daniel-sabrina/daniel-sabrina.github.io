@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpcahmq';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpcahmq';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpdc302';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpdc302';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -208,7 +208,7 @@ export function criar() {
         atual.total += Number(p.valor);
         soma.set(chave, atual);
       }
-      return [...soma.values()].sort((a, b) => b.total - a.total).slice(0, 3)
+      return [...soma.values()].sort((a, b) => b.total - a.total).slice(0, 100)
         .map((x, i) => ({ ...x, posicao: i + 1, total: bd.site.mostrar_valores_podio ? x.total : null }));
     },
 

@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpcahmq';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpcahmq';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpcahmq';
-import { ligarVoltar } from './voltar.js?v=mxpcahmq';
+import { api, modoDemo } from './api.js?v=mxpdc302';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdc302';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdc302';
+import { ligarVoltar } from './voltar.js?v=mxpdc302';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpcahmq';
+} from './util.js?v=mxpdc302';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -437,54 +437,76 @@ async function renderPodio() {
     </div>`;
   };
   $('#podio-palco').innerHTML = lugar(2) + lugar(1) + lugar(3);
-  renderVitrine(top, agora).catch(() => { $('#podio-vitrine').innerHTML = ''; });
+  renderRanking(top, agora).catch(() => { $('#podio-lista').hidden = true; });
 }
 
-// Embaixo de cada lugar do pódio: as capas do que a pessoa patrocinou no mês, trocando em loop.
-let timerVitrine = null;
-async function renderVitrine(top, agora) {
-  const el = $('#podio-vitrine');
-  [].concat(timerVitrine || []).forEach(clearInterval);
+// Embaixo do pódio: todos que patrocinaram no mês (1º, 2º, 3º no topo, depois 4º, 5º...),
+// cada um com as capas do que patrocinou trocando em loop. A lista rola quando é grande.
+let timerRanking = [];
+async function renderRanking(top, agora) {
+  const el = $('#podio-lista');
+  timerRanking.forEach(clearInterval); timerRanking = [];
   const de = ymd(new Date(agora.getFullYear(), agora.getMonth(), 1));
   const ate = ymd(new Date(agora.getFullYear(), agora.getMonth() + 1, 0));
   const itens = (await api.agenda(de, ate)).filter((i) => i.status === 'pago' && i.patrocinador_nome);
+  const chaveNome = (n) => String(n || '').trim().toLowerCase();
   const porNome = new Map();
   for (const i of itens) {
-    const k = i.patrocinador_nome.trim().toLowerCase();
-    if (!porNome.has(k)) porNome.set(k, []);
-    porNome.get(k).push(i);
+    const k = chaveNome(i.patrocinador_nome);
+    if (!porNome.has(k)) porNome.set(k, { nome: i.patrocinador_nome, foto_url: i.patrocinador_foto, lista: [] });
+    porNome.get(k).lista.push(i);
   }
-  const detalhe = (i) => {
-    const q = Number(i.quantidade) || 1;
-    return `${i.categoria_nome || ''}${textoEps(i) ? ` · ${textoEps(i)}` : ''}`;
+  // ranking: o do banco (todos, em ordem de valor); se o banco só mandar o top 3,
+  // completa com quem aparece na agenda do mês, pela quantidade de patrocínios
+  const ranking = [...top].sort((a, b) => a.posicao - b.posicao);
+  const ja = new Set(ranking.map((p) => chaveNome(p.nome)));
+  if (ranking.length <= 3) {
+    [...porNome.entries()].filter(([k]) => !ja.has(k))
+      .sort((a, b) => b[1].lista.length - a[1].lista.length || a[1].nome.localeCompare(b[1].nome))
+      .forEach(([, x]) => ranking.push({ posicao: ranking.length + 1, nome: x.nome, foto_url: x.foto_url, total: null }));
+  }
+  if (!ranking.length) { el.hidden = true; el.innerHTML = ''; return; }
+  const linha = (p) => {
+    const lista = porNome.get(chaveNome(p.nome))?.lista || [];
+    const n = lista.length;
+    const capas = n ? lista.map((i, k) => `<img class="${k === 0 ? 'ativo' : ''}" src="${esc(capaDe(i))}" alt="" loading="lazy">`).join('')
+      : `<span class="rank-sem-capa">${icone('coracao')}</span>`;
+    const titulos = n ? lista.map((i, k) => `<span class="${k === 0 ? 'ativo' : ''}">${esc(i.titulo || i.categoria_nome || '')}${textoEps(i) ? ` · ${esc(textoEps(i))}` : ''}</span>`).join('')
+      : '<span class="ativo">Apoiou uma meta</span>';
+    return `<li class="rank${p.posicao <= 3 ? ` top r${p.posicao}` : ''}" data-n="${n}">
+      <span class="rank-pos">${p.posicao}º</span>
+      <img class="rank-foto" src="${esc(fotoOu(p.foto_url, p.nome))}" alt="">
+      <span class="rank-info"><b>${esc(p.nome || 'Apoiador')}</b><small class="rank-titulo">${titulos}</small></span>
+      <span class="rank-dir">${p.total != null ? `<em>${brl(p.total)}</em>` : ''}${n > 1 ? `<small class="rank-n"><b>1</b>/${n}</small>` : ''}</span>
+      <span class="rank-capa">${capas}</span>
+    </li>`;
   };
-  const coluna = (pos) => {
-    const p = top.find((x) => x.posicao === pos);
-    const lista = p ? (porNome.get(String(p.nome || '').trim().toLowerCase()) || []) : [];
-    if (!lista.length) return `<div class="vitrine v${pos} vazia"></div>`;
-    return `<div class="vitrine v${pos}" data-n="${lista.length}">
-      ${lista.map((i, n) => `<figure class="vitrine-item ${n === 0 ? 'ativo' : ''}">
-        <img src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
-        <figcaption><b title="${esc(i.titulo)}">${esc(i.titulo)}</b><small>${esc(detalhe(i))}</small></figcaption>
-      </figure>`).join('')}
-      ${lista.length > 1 ? `<div class="vitrine-pontos">${lista.map((_, n) => `<i class="${n === 0 ? 'ativo' : ''}"></i>`).join('')}</div>` : ''}
-    </div>`;
+  const lista = `<ol class="rank-lista">${ranking.map(linha).join('')}</ol>`;
+  el.innerHTML = `<h3 class="rank-cab"><span>Todos que patrocinaram</span><button type="button" class="rank-ver">${ranking.length} ${ranking.length === 1 ? 'pessoa' : 'pessoas'} · ver todos</button></h3>${lista}`;
+  el.hidden = false;
+  // "ver todos": a lista inteira numa janela (útil em tela baixa, onde sobra pouco espaço no cartão)
+  el.querySelector('.rank-ver').onclick = () => {
+    const m = abrirModal(`<h3>Ranking de ${esc(MESES[agora.getMonth()].toLowerCase())}</h3>
+      <p class="sub">Todos que patrocinaram no mês, do 1º lugar em diante.</p>${lista}`, { classe: 'modal-ranking' });
+    girarRanking(m);
   };
-  el.innerHTML = coluna(2) + coluna(1) + coluna(3);
-  el.classList.toggle('sem-itens', !itens.length);
+  girarRanking(el);
+}
+// capas e títulos de cada pessoa trocando em loop
+function girarRanking(raiz) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  // cada lugar troca no seu ritmo: quanto mais capas, mais rápido
-  timerVitrine = [];
-  el.querySelectorAll('.vitrine[data-n]').forEach((v) => {
-    const n = Number(v.dataset.n);
+  raiz.querySelectorAll('.rank').forEach((li) => {
+    const n = Number(li.dataset.n);
     if (n < 2) return;
     let passo = 0;
-    timerVitrine.push(setInterval(() => {
+    const id = setInterval(() => {
+      if (!li.isConnected) { clearInterval(id); return; } // janela fechada ou pódio redesenhado
       if (document.hidden) return;
       const atual = ++passo % n;
-      v.querySelectorAll('.vitrine-item').forEach((f, k) => f.classList.toggle('ativo', k === atual));
-      v.querySelectorAll('.vitrine-pontos i').forEach((f, k) => f.classList.toggle('ativo', k === atual));
-    }, tempoTroca(n)));
+      li.querySelectorAll('.rank-capa img, .rank-titulo > span').forEach((x) => x.classList.toggle('ativo', [...x.parentElement.children].indexOf(x) === atual));
+      const c = li.querySelector('.rank-n b'); if (c) c.textContent = atual + 1;
+    }, tempoTroca(n) + 600);
+    timerRanking.push(id);
   });
 }
 

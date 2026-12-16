@@ -1589,3 +1589,111 @@ body.com-tutorial { overflow: hidden; }
 }
 .cm-dia .resumo.so-curto .r-longo { display: none; }
 .cm-dia .resumo.so-curto .r-curto { display: inline; }
+
+/* ===== Pódio: lista de todos que patrocinaram (1º, 2º, 3º no topo, depois 4º, 5º...) ===== */
+.podio-lista { position: relative; display: flex; flex-direction: column; min-height: 0; margin-top: 12px; }
+.podio-lista[hidden] { display: none; }
+.rank-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 8px; font-family: var(--fonte-corpo, inherit); font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--suave); }
+.rank-cab small { font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--fraco); }
+.rank-lista { list-style: none; margin: 0; padding: 0 4px 0 0; display: grid; gap: 6px; overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+.rank { display: grid; grid-template-columns: 34px 36px minmax(0, 1fr) auto 32px; align-items: center; gap: 10px; padding: 5px 8px 5px 6px; border-radius: 12px;
+  background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .06); transition: background .2s, border-color .2s; }
+.rank:hover { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .12); }
+.rank-pos { display: grid; place-items: center; height: 28px; border-radius: 9px; font-family: var(--fonte-titulo); font-size: 14px; font-weight: 800; color: var(--suave); background: rgba(255, 255, 255, .06); }
+.rank.r1 .rank-pos { color: #1c1300; background: linear-gradient(135deg, #fde68a, #f59e0b); box-shadow: 0 0 16px -4px rgba(251, 191, 36, .7); }
+.rank.r2 .rank-pos { color: #0f172a; background: linear-gradient(135deg, #f1f5f9, #94a3b8); }
+.rank.r3 .rank-pos { color: #2a1204; background: linear-gradient(135deg, #fdba74, #c2410c); }
+.rank.r1 { border-color: rgba(251, 191, 36, .28); background: linear-gradient(90deg, rgba(251, 191, 36, .10), rgba(255, 255, 255, .03)); }
+.rank.r2 { border-color: rgba(203, 213, 225, .2); }
+.rank.r3 { border-color: rgba(240, 144, 74, .22); }
+.rank-foto { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: var(--fundo-2); border: 2px solid rgba(255, 255, 255, .12); }
+.rank.r1 .rank-foto { border-color: rgba(251, 191, 36, .7); }
+.rank.r2 .rank-foto { border-color: rgba(203, 213, 225, .6); }
+.rank.r3 .rank-foto { border-color: rgba(240, 144, 74, .6); }
+.rank-info { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.rank-info > b { font-size: 14px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.rank-titulo { position: relative; font-size: 12px; line-height: 1.3; color: var(--suave); min-width: 0; }
+.rank-titulo > span { display: none; overflow-wrap: anywhere; }
+.rank-titulo > span.ativo { display: block; animation: rank-entra .5s ease; }
+.rank-dir { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.rank-dir em { font-style: normal; font-size: 12px; font-weight: 700; color: #f9a8d4; white-space: nowrap; }
+.rank-n { font-size: 10.5px; font-weight: 700; color: var(--fraco); white-space: nowrap; }
+.rank-n b { color: #fff; }
+.rank-capa { position: relative; width: 32px; height: 46px; border-radius: 7px; overflow: hidden; background: #000; border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .8); }
+.rank.r1 .rank-capa { border-color: rgba(251, 191, 36, .5); }
+.rank-capa img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transform: scale(1.06); transition: opacity .6s, transform .6s; }
+.rank-capa img.ativo { opacity: 1; transform: none; }
+.rank-sem-capa { position: absolute; inset: 0; display: grid; place-items: center; color: #f9a8d4; background: linear-gradient(160deg, rgba(236, 72, 153, .25), rgba(168, 85, 247, .15)); }
+.rank-sem-capa .ico { width: 16px; height: 16px; }
+@keyframes rank-entra { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rank-titulo > span.ativo { animation: none; } }
+
+/* PC: o pódio fica mais compacto e a lista ocupa o resto do cartão, com rolagem */
+@media (min-width: 861px) {
+  .bloco-podio { justify-content: flex-start; }
+  .bloco-podio .podio-palco { margin-top: 4px; flex: none; }
+  .bloco-podio .podio-nota { display: none; }
+  .bloco-podio .podio-lista { flex: 1 1 0; min-height: 0; }
+  .bloco-podio .l1 .anel { width: 78px; height: 78px; }
+  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 60px; height: 60px; }
+  .bloco-podio .l1 .pedestal { height: 64px; font-size: 32px; }
+  .bloco-podio .l2 .pedestal { height: 48px; font-size: 26px; }
+  .bloco-podio .l3 .pedestal { height: 38px; font-size: 22px; }
+  .bloco-podio .lugar-pessoa { padding-bottom: 8px; }
+  .bloco-podio .lugar-nome { margin-top: 6px; font-size: 14px; }
+  .bloco-podio .l1 .lugar-nome { font-size: 15.5px; }
+  .bloco-podio .coroa .ico { width: 24px; height: 24px; }
+}
+@media (min-width: 861px) and (min-height: 1000px) {
+  .bloco-podio .l1 .anel { width: 96px; height: 96px; }
+  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 72px; height: 72px; }
+  .bloco-podio .l1 .pedestal { height: 90px; font-size: 42px; }
+  .bloco-podio .l2 .pedestal { height: 66px; font-size: 32px; }
+  .bloco-podio .l3 .pedestal { height: 50px; font-size: 26px; }
+}
+/* Celular: a lista fica embaixo do pódio e rola no espaço que sobra */
+@media (max-width: 860px) {
+  body[data-aba="podio"] .bloco-podio .podio-lista { flex: 1 1 0; min-height: 96px; }
+  .rank { grid-template-columns: 30px 32px minmax(0, 1fr) auto 34px; gap: 8px; padding: 5px 6px 5px 5px; }
+  .rank-pos { height: 26px; font-size: 13px; }
+  .rank-foto { width: 32px; height: 32px; }
+  .rank-info > b { font-size: 13.5px; }
+  .rank-capa { width: 34px; height: 48px; }
+}
+.rank-ver { border: 0; background: none; padding: 2px 4px; margin: -2px -4px; border-radius: 6px; font: inherit; font-size: 11.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: #f9a8d4; cursor: pointer; white-space: nowrap; }
+.rank-ver:hover { background: rgba(236, 72, 153, .14); color: #fff; }
+/* cartão baixo: se não couber nem uma linha, fica só o "ver todos" */
+.podio-lista { container-type: size; }
+@container (max-height: 70px) { .rank-lista { display: none; } }
+.modal.modal-ranking { max-width: 520px; width: min(520px, calc(100vw - 24px)); }
+.modal-ranking .rank-lista { max-height: min(62vh, 560px); margin-top: 12px; }
+/* PC com pouca altura: pódio bem compacto para sobrar lugar para a lista */
+@media (min-width: 861px) and (max-height: 720px) {
+  .bloco-podio .l1 .anel { width: 58px; height: 58px; }
+  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 46px; height: 46px; }
+  .bloco-podio .l1 .pedestal { height: 42px; font-size: 24px; }
+  .bloco-podio .l2 .pedestal { height: 32px; font-size: 19px; }
+  .bloco-podio .l3 .pedestal { height: 26px; font-size: 16px; }
+  .bloco-podio .lugar-pessoa { padding-bottom: 6px; }
+  .bloco-podio .lugar-nome { margin-top: 4px; font-size: 13px; }
+  .bloco-podio .l1 .lugar-nome { font-size: 13.5px; }
+  .bloco-podio .coroa .ico { width: 18px; height: 18px; }
+  .bloco-podio .podio-lista { margin-top: 8px; }
+}
+@media (min-width: 861px) and (min-height: 721px) and (max-height: 860px) {
+  .bloco-podio .l1 .anel { width: 56px; height: 56px; }
+  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 44px; height: 44px; }
+  .bloco-podio .l1 .pedestal { height: 40px; font-size: 23px; }
+  .bloco-podio .l2 .pedestal { height: 30px; font-size: 18px; }
+  .bloco-podio .l3 .pedestal { height: 24px; font-size: 16px; }
+  .bloco-podio .lugar-nome { margin-top: 4px; font-size: 13px; }
+  .bloco-podio .podio-lista { margin-top: 8px; }
+  .bloco-podio .lugar-pessoa { padding-bottom: 6px; }
+  .bloco-podio .coroa .ico { width: 20px; height: 20px; }
+}
+/* PC bem baixo: não cabe a lista; o "ver todos" vai para o canto do cartão */
+@media (min-width: 861px) and (max-height: 720px) {
+  .bloco-podio .podio-lista { position: static; flex: none; height: 0; min-height: 0; margin: 0; }
+  .bloco-podio .rank-cab { position: absolute; top: 14px; right: 14px; margin: 0; z-index: 2; }
+  .bloco-podio .rank-cab > span { display: none; }
+}

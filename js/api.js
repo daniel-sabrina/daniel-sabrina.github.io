@@ -1,8 +1,8 @@
 // Escolhe de onde vêm os dados: Supabase (site real) ou modo demonstração (navegador).
-import { CONFIG } from './config.js?v=mxpcahmq';
+import { CONFIG } from './config.js?v=mxpdc302';
 
 const forcarDemo = new URLSearchParams(location.search).has('demo');
 export const modoDemo = forcarDemo || !(CONFIG.supabaseUrl && CONFIG.supabaseAnonKey);
 
-const modulo = modoDemo ? await import('./backend-demo.js?v=mxpcahmq') : await import('./backend-supabase.js?v=mxpcahmq');
+const modulo = modoDemo ? await import('./backend-demo.js?v=mxpdc302') : await import('./backend-supabase.js?v=mxpdc302');
 export const api = modulo.criar(CONFIG);
