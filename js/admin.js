@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxpf903b';
+import { api, modoDemo } from './api.js?v=mxpfqmjm';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
-  ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxpf903b';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpf903b';
-import { ligarVoltar } from './voltar.js?v=mxpf903b';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpf903b';
+  ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
+} from './util.js?v=mxpfqmjm';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpfqmjm';
+import { ligarVoltar } from './voltar.js?v=mxpfqmjm';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxpfqmjm';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -454,6 +454,7 @@ function editarPatrocinio(p, { conta = null } = {}) {
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Temporada (opcional)</span><input class="campo" name="temporada" type="number" min="0" max="300" value="${p.temporada ?? ''}" placeholder="ex.: 1"></div>
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Começa no episódio (opcional)</span><input class="campo" name="ep_inicio" type="number" min="1" value="${p.ep_inicio ?? ''}" placeholder="ex.: 5"></div>
       ${novo ? '' : `<div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Quantidade</span><input class="campo" name="quantidade_ed" type="number" min="1" value="${p.quantidade || 1}"></div>`}
+      <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Duração total (minutos)</span><input class="campo" name="minutos" type="number" min="1" max="6000" value="${p.minutos ?? ''}" placeholder="conta no pódio"><small class="dica-min" id="fp-min-dica">Conta no pódio (horas de conteúdo).</small></div>
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Dia</span><input class="campo" type="date" name="data" value="${esc(p.data || '')}"></div>
       <div class="campos-horario" ${ehMeta ? 'hidden' : ''}><span class="rotulo">Período</span><select class="campo" name="periodo">${PERIODOS.map((x) => `<option value="${x.id}" ${p.periodo === x.id ? 'selected' : ''}>${x.nome}</option>`).join('')}</select></div>
       <div><span class="rotulo">Valor (R$)</span><input class="campo" name="valor" type="number" min="0" step="0.01" value="${Number(p.valor || 0)}"></div>
@@ -507,6 +508,21 @@ function editarPatrocinio(p, { conta = null } = {}) {
     mostrarSel();
     trocarQuem();
   }
+  // duração: pelo catálogo (TMDB) × quantidade, ou o padrão do tipo; o dono pode mudar à mão
+  let minItem = null, minManual = p.minutos != null;
+  const catAtual = () => est.categorias.find((x) => String(x.id) === String(f.elements.categoria_id?.value ?? p.categoria_id)) || null;
+  const qtdAtual = () => Math.max(1, Number(f.elements.quantidade?.value || f.elements.quantidade_ed?.value || p.quantidade) || 1);
+  const calcMin = () => {
+    if (minManual) return;
+    const tipo = tipoCatalogo(catAtual() || { nome: p.categoria_nome });
+    const por = minItem || minutosPorItem({ tipo });
+    f.elements.minutos.value = tipo === 'filme' ? por : por * qtdAtual();
+    $('#fp-min-dica', m).textContent = minItem ? `Pela duração do catálogo${tipo === 'filme' ? '' : ` (${minItem} min × ${qtdAtual()})`}. Conta no pódio.` : 'Duração padrão do tipo. Escolha a capa no TMDB para usar a duração real. Conta no pódio.';
+  };
+  f.elements.minutos.oninput = () => { minManual = true; $('#fp-min-dica', m).textContent = 'Você ajustou à mão. Conta no pódio.'; };
+  ['categoria_id', 'quantidade', 'quantidade_ed'].forEach((n) => f.elements[n]?.addEventListener('input', calcMin));
+  f.elements.categoria_id?.addEventListener('change', calcMin);
+  calcMin();
   const destino = f.elements.destino;
   if (destino) {
     destino.onchange = () => {
@@ -555,6 +571,7 @@ function editarPatrocinio(p, { conta = null } = {}) {
         if (!b) return;
         const it = itens[Number(b.dataset.i)];
         p.capa_url = it.capa;
+        if (it.id) api.buscarDuracao(it.id, it.midia).then((min) => { if (min) { minItem = min; minManual = false; calcMin(); } }).catch(() => {});
         $('#fp-capa', m).src = it.capa;
         if (!f.elements.titulo.value.trim()) f.elements.titulo.value = it.titulo;
       };
@@ -580,7 +597,7 @@ function editarPatrocinio(p, { conta = null } = {}) {
         Object.assign(reg, { meta_id: mt.id, categoria_nome: 'Meta coletiva', titulo: mt.titulo, capa_url: mt.imagem_url, data: null, periodo: null });
       }
     } else {
-      Object.assign(reg, { titulo: v.titulo || null, data: v.data || null, periodo: v.periodo,
+      Object.assign(reg, { minutos: Number(v.minutos) > 0 ? Math.round(Number(v.minutos)) : null, titulo: v.titulo || null, data: v.data || null, periodo: v.periodo,
         temporada: v.temporada === '' ? null : Number(v.temporada), ep_inicio: Number(v.ep_inicio) || null });
       if (!novo && v.quantidade_ed) reg.quantidade = Math.max(1, Number(v.quantidade_ed) || 1);
       if (novo) {
@@ -614,7 +631,7 @@ function editarPatrocinio(p, { conta = null } = {}) {
 async function buscarTmdb(termo) {
   const itens = await api.buscarCatalogo(termo);
   if (!itens.length) return [];
-  return itens.map((x) => ({ titulo: x.titulo, ano: x.ano, capa: x.capa }));
+  return itens.map((x) => ({ titulo: x.titulo, ano: x.ano, capa: x.capa, id: x.id, midia: x.midia }));
 }
 
 // =====================================================================

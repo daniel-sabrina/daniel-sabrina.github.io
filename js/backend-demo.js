@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpf903b';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpf903b';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpfqmjm';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpfqmjm';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -204,11 +204,13 @@ export function criar() {
         if (q.getFullYear() !== ref.getFullYear() || q.getMonth() !== ref.getMonth()) continue;
         const chave = p.user_id || 'livre:' + (p.nome_livre || '').toLowerCase();
         const pf = perfilDe(p.user_id);
-        const atual = soma.get(chave) || { nome: pf?.nome ?? p.nome_livre, foto_url: pf?.foto_url ?? p.foto_livre, total: 0 };
+        const atual = soma.get(chave) || { nome: pf?.nome ?? p.nome_livre, foto_url: pf?.foto_url ?? p.foto_livre, total: 0, minutos: 0, quando: '' };
         atual.total += Number(p.valor);
+        atual.minutos += p.meta_id ? 0 : (Number(p.minutos) || Math.max(1, Number(p.quantidade) || 1) * (/filme/i.test(p.categoria_nome || '') ? 120 : /anime|desenho/i.test(p.categoria_nome || '') ? 25 : /s.rie|dorama/i.test(p.categoria_nome || '') ? 45 : 30));
+        const qd = p.pago_em || p.criado_em || ''; if (qd > atual.quando) atual.quando = qd;
         soma.set(chave, atual);
       }
-      return [...soma.values()].sort((a, b) => b.total - a.total).slice(0, 100)
+      return [...soma.values()].sort((a, b) => b.minutos - a.minutos || b.total - a.total || String(a.quando).localeCompare(String(b.quando))).slice(0, 100)
         .map((x, i) => ({ ...x, posicao: i + 1, total: bd.site.mostrar_valores_podio ? x.total : null }));
     },
 

@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpf903b';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpf903b';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpf903b';
-import { ligarVoltar } from './voltar.js?v=mxpf903b';
+import { api, modoDemo } from './api.js?v=mxpfqmjm';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpfqmjm';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpfqmjm';
+import { ligarVoltar } from './voltar.js?v=mxpfqmjm';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpf903b';
+} from './util.js?v=mxpfqmjm';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -668,7 +668,7 @@ async function renderPodio() {
         </div>
         <div class="lugar-nome" title="${esc(nome)}">${esc(nome)}</div>
         <div class="titulo-rank">${titulos[pos - 1]}</div>
-        ${p?.total != null ? `<div class="lugar-total">${brl(p.total)}</div>` : ''}
+        ${p ? `<div class="lugar-total">${placarPodio(p)}</div>` : ''}
       </div>
       <div class="pedestal">${pos}</div>
     </div>`;
@@ -680,6 +680,12 @@ async function renderPodio() {
 // Embaixo do pódio: todos que patrocinaram no mês (1º, 2º, 3º no topo, depois 4º, 5º...),
 // cada um com as capas do que patrocinou trocando em loop. A lista rola quando é grande.
 let timerRanking = [];
+// o que aparece no pódio: horas de conteúdo (e o valor, se o dono deixou mostrar)
+function placarPodio(p) {
+  const h = p.minutos != null ? (p.minutos > 0 ? textoHoras(p.minutos) : 'Apoio a meta') : '';
+  return [h, p.total != null ? brl(p.total) : ''].filter(Boolean).join(' · ');
+}
+
 async function renderRanking(top, agora) {
   const el = $('#podio-lista');
   timerRanking.forEach(clearInterval); timerRanking = [];
@@ -695,11 +701,12 @@ async function renderRanking(top, agora) {
   }
   // ranking: o do banco (todos, em ordem de valor); se o banco só mandar o top 3,
   // completa com quem aparece na agenda do mês, pela quantidade de patrocínios
+  const minutosDe = (l) => l.reduce((s, i) => s + (Number(i.minutos) || 0), 0);
   const ranking = [...top].sort((a, b) => a.posicao - b.posicao);
   const ja = new Set(ranking.map((p) => chaveNome(p.nome)));
   if (ranking.length <= 3) {
     [...porNome.entries()].filter(([k]) => !ja.has(k))
-      .sort((a, b) => b[1].lista.length - a[1].lista.length || a[1].nome.localeCompare(b[1].nome))
+      .sort((a, b) => minutosDe(b[1].lista) - minutosDe(a[1].lista) || a[1].nome.localeCompare(b[1].nome))
       .forEach(([, x]) => ranking.push({ posicao: ranking.length + 1, nome: x.nome, foto_url: x.foto_url, total: null }));
   }
   if (!ranking.length) { el.hidden = true; el.innerHTML = ''; return; }
@@ -714,7 +721,7 @@ async function renderRanking(top, agora) {
       <span class="rank-pos">${p.posicao}º</span>
       <img class="rank-foto" src="${esc(fotoOu(p.foto_url, p.nome))}" alt="">
       <span class="rank-info"><b>${esc(p.nome || 'Apoiador')}</b><small class="rank-titulo">${titulos}</small></span>
-      <span class="rank-dir">${p.total != null ? `<em>${brl(p.total)}</em>` : ''}${n > 1 ? `<small class="rank-n"><b>1</b>/${n}</small>` : ''}</span>
+      <span class="rank-dir">${p.minutos != null || p.total != null ? `<em>${placarPodio(p)}</em>` : ''}${n > 1 ? `<small class="rank-n"><b>1</b>/${n}</small>` : ''}</span>
       <span class="rank-capa">${capas}</span>
     </li>`;
   };
