@@ -1628,29 +1628,6 @@ body.com-tutorial { overflow: hidden; }
 @keyframes rank-entra { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .rank-titulo > span.ativo { animation: none; } }
 
-/* PC: o pódio fica mais compacto e a lista ocupa o resto do cartão, com rolagem */
-@media (min-width: 861px) {
-  .bloco-podio { justify-content: flex-start; }
-  .bloco-podio .podio-palco { margin-top: 4px; flex: none; }
-  .bloco-podio .podio-nota { display: none; }
-  .bloco-podio .podio-lista { flex: 1 1 0; min-height: 0; }
-  .bloco-podio .l1 .anel { width: 78px; height: 78px; }
-  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 60px; height: 60px; }
-  .bloco-podio .l1 .pedestal { height: 64px; font-size: 32px; }
-  .bloco-podio .l2 .pedestal { height: 48px; font-size: 26px; }
-  .bloco-podio .l3 .pedestal { height: 38px; font-size: 22px; }
-  .bloco-podio .lugar-pessoa { padding-bottom: 8px; }
-  .bloco-podio .lugar-nome { margin-top: 6px; font-size: 14px; }
-  .bloco-podio .l1 .lugar-nome { font-size: 15.5px; }
-  .bloco-podio .coroa .ico { width: 24px; height: 24px; }
-}
-@media (min-width: 861px) and (min-height: 1000px) {
-  .bloco-podio .l1 .anel { width: 96px; height: 96px; }
-  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 72px; height: 72px; }
-  .bloco-podio .l1 .pedestal { height: 90px; font-size: 42px; }
-  .bloco-podio .l2 .pedestal { height: 66px; font-size: 32px; }
-  .bloco-podio .l3 .pedestal { height: 50px; font-size: 26px; }
-}
 /* Celular: a lista fica embaixo do pódio e rola no espaço que sobra */
 @media (max-width: 860px) {
   body[data-aba="podio"] .bloco-podio .podio-lista { flex: 1 1 0; min-height: 96px; }
@@ -1667,36 +1644,6 @@ body.com-tutorial { overflow: hidden; }
 @container (max-height: 70px) { .rank-lista { display: none; } }
 .modal.modal-ranking { max-width: 520px; width: min(520px, calc(100vw - 24px)); }
 .modal-ranking .rank-lista { max-height: min(62vh, 560px); margin-top: 12px; }
-/* PC com pouca altura: pódio bem compacto para sobrar lugar para a lista */
-@media (min-width: 861px) and (max-height: 720px) {
-  .bloco-podio .l1 .anel { width: 58px; height: 58px; }
-  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 46px; height: 46px; }
-  .bloco-podio .l1 .pedestal { height: 42px; font-size: 24px; }
-  .bloco-podio .l2 .pedestal { height: 32px; font-size: 19px; }
-  .bloco-podio .l3 .pedestal { height: 26px; font-size: 16px; }
-  .bloco-podio .lugar-pessoa { padding-bottom: 6px; }
-  .bloco-podio .lugar-nome { margin-top: 4px; font-size: 13px; }
-  .bloco-podio .l1 .lugar-nome { font-size: 13.5px; }
-  .bloco-podio .coroa .ico { width: 18px; height: 18px; }
-  .bloco-podio .podio-lista { margin-top: 8px; }
-}
-@media (min-width: 861px) and (min-height: 721px) and (max-height: 860px) {
-  .bloco-podio .l1 .anel { width: 56px; height: 56px; }
-  .bloco-podio .l2 .anel, .bloco-podio .l3 .anel { width: 44px; height: 44px; }
-  .bloco-podio .l1 .pedestal { height: 40px; font-size: 23px; }
-  .bloco-podio .l2 .pedestal { height: 30px; font-size: 18px; }
-  .bloco-podio .l3 .pedestal { height: 24px; font-size: 16px; }
-  .bloco-podio .lugar-nome { margin-top: 4px; font-size: 13px; }
-  .bloco-podio .podio-lista { margin-top: 8px; }
-  .bloco-podio .lugar-pessoa { padding-bottom: 6px; }
-  .bloco-podio .coroa .ico { width: 20px; height: 20px; }
-}
-/* PC bem baixo: não cabe a lista; o "ver todos" vai para o canto do cartão */
-@media (min-width: 861px) and (max-height: 720px) {
-  .bloco-podio .podio-lista { position: static; flex: none; height: 0; min-height: 0; margin: 0; }
-  .bloco-podio .rank-cab { position: absolute; top: 14px; right: 14px; margin: 0; z-index: 2; }
-  .bloco-podio .rank-cab > span { display: none; }
-}
 
 /* ===== Janela de entrar (bonita): capa do que a pessoa escolheu + Google ===== */
 .modal.modal-entrar { padding: 0; overflow: hidden; width: min(440px, 100%); max-height: calc(100dvh - 24px); overflow-y: auto; }
@@ -1766,3 +1713,6 @@ body.com-tutorial { overflow: hidden; }
 #cad-nome { text-align: center; font-size: 17px; padding: 14px; }
 .modal-cadastro .modal-acoes { margin-top: 18px; }
 .modal-cadastro .btn-grande[disabled] { opacity: .45; cursor: not-allowed; }
+
+/* PC: o pódio fica como era (sem a lista); a lista é só do celular */
+@media (min-width: 861px) { .bloco-podio .podio-lista { display: none; } }
