@@ -14,6 +14,7 @@ const emailDoLogin = (x) => (String(x).includes('@') ? String(x).trim().toLowerC
 function erroConta(e) {
   const m = String(e?.message || '').toLowerCase();
   if (m.includes('invalid login')) return 'Usuário ou senha incorretos.';
+  if (m.includes('banned')) return 'Essa conta está bloqueada. Fale com a gente no chat da live.';
   if (m.includes('not confirmed')) return 'Confirme seu e-mail primeiro: abra o link que enviamos para você.';
   if (m.includes('already registered') || m.includes('already been registered')) return 'Esse nome de usuário já existe. Escolha outro.';
   if (m.includes('password') && (m.includes('6') || m.includes('short') || m.includes('weak'))) return 'A senha precisa ter pelo menos 6 caracteres.';
@@ -148,6 +149,19 @@ export function criar(cfg) {
       const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { duracao: { id, midia } } });
       if (error || data?.erro) return null;
       return data.minutos || null;
+    },
+
+    // ---------- Contas (só o dono, pela função do servidor) ----------
+    async adminContas(acao, dados = {}) {
+      const { data, error } = await sb.functions.invoke('admin-contas', { body: { acao, ...dados } });
+      if (error) {
+        let msg = error.message;
+        try { msg = (await error.context.json()).erro || msg; } catch { /* sem corpo */ }
+        if (/failed to send|not found|404/i.test(msg)) msg = 'A função "admin-contas" ainda não foi publicada no Supabase.';
+        throw new Error(msg);
+      }
+      if (data?.erro) throw new Error(data.erro);
+      return data;
     },
 
     // ---------- Pagamento ----------

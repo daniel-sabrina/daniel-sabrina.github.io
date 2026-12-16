@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpem758';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpem758';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpewrwh';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpewrwh';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -225,6 +225,7 @@ export function criar() {
       await espera(400);
       const c = (bd.contas || []).find((x) => x.usuario === login.trim().toLowerCase().replace(/^@/, ''));
       if (!c || c.senha !== senha) throw new Error('Usuário ou senha incorretos. (Na demonstração, crie uma conta primeiro.)');
+      if ((bd.bloqueados || []).includes(c.id)) throw new Error('Essa conta está bloqueada.');
       bd.usuario = { id: c.id, email: c.email }; salvar(); avisar();
       return bd.usuario;
     },
@@ -421,6 +422,29 @@ export function criar() {
     },
     async excluirPatrocinio(id) { bd.patrocinios = bd.patrocinios.filter((x) => x.id !== id); salvar(); },
     async enviarImagem(blob) { return blobParaDataUrl(blob); },
+    async adminContas(acao, d = {}) {
+      await espera(250);
+      bd.contas = bd.contas || []; bd.bloqueados = bd.bloqueados || [];
+      if (acao === 'listar') {
+        const soma = new Map();
+        bd.patrocinios.filter((p) => p.status === 'pago' && p.user_id).forEach((p) => { const x = soma.get(p.user_id) || { n: 0, total: 0 }; x.n++; x.total += Number(p.valor) || 0; soma.set(p.user_id, x); });
+        return { contas: bd.perfis.map((p) => {
+          const c = bd.contas.find((x) => x.id === p.id);
+          const s = soma.get(p.id) || { n: 0, total: 0 };
+          return { id: p.id, tipo: c ? 'usuario' : 'google', usuario: c?.usuario || null, email: c ? null : `${(p.nome || 'pessoa').split(' ')[0].toLowerCase()}@gmail.com`,
+            nome: p.nome, foto_url: p.foto_url, confirmado: !!p.confirmado, criado_em: p.criado_em || '2026-12-01T12:00:00Z', ultimo_login: null,
+            bloqueado: bd.bloqueados.includes(p.id), dono: p.id === bd.usuario?.id, patrocinios: s.n, total: s.total };
+        }).sort((a, b) => String(b.criado_em).localeCompare(String(a.criado_em))) };
+      }
+      const p = perfilDe(d.id); if (!p) throw new Error('Conta não encontrada.');
+      const c = bd.contas.find((x) => x.id === d.id);
+      if (acao === 'perfil') { if (typeof d.nome === 'string') p.nome = d.nome.trim().slice(0, 40); if ('foto_url' in d) p.foto_url = d.foto_url || null; if (d.confirmado) p.confirmado = true; }
+      else if (acao === 'senha') { if (!c) throw new Error('Essa conta entra pelo Google.'); if (String(d.senha).length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.'); c.senha = d.senha; }
+      else if (acao === 'usuario') { if (!c) throw new Error('Essa conta entra pelo Google: não tem nome de usuário.'); const u = String(d.usuario).trim().toLowerCase(); if (!/^[a-z0-9_.]{3,20}$/.test(u)) throw new Error('O nome de usuário precisa ter de 3 a 20 letras ou números (pode _ e ponto).'); if (bd.contas.some((x) => x.usuario === u && x.id !== c.id)) throw new Error('Esse nome de usuário já existe.'); c.usuario = u; }
+      else if (acao === 'bloquear') { bd.bloqueados = bd.bloqueados.filter((x) => x !== d.id); if (d.bloquear) bd.bloqueados.push(d.id); }
+      salvar();
+      return { ok: true };
+    },
   };
   return api;
 }

@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxpem758';
+import { api, modoDemo } from './api.js?v=mxpewrwh';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxpem758';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpem758';
-import { ligarVoltar } from './voltar.js?v=mxpem758';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpem758';
+} from './util.js?v=mxpewrwh';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpewrwh';
+import { ligarVoltar } from './voltar.js?v=mxpewrwh';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpewrwh';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -76,7 +76,7 @@ function telaAcesso(tipo, usuario) {
 }
 
 function abrirAba() {
-  const fn = { dias: abaDias, patrocinios: abaPatrocinios, tipos: abaTipos, metas: abaMetas, acessos: abaAcessos, site: abaSite }[est.aba];
+  const fn = { dias: abaDias, patrocinios: abaPatrocinios, contas: abaContas, tipos: abaTipos, metas: abaMetas, acessos: abaAcessos, site: abaSite }[est.aba];
   document.body.classList.add('tela-fixa'); // no PC, cada aba cabe na tela e rola só por dentro
   $('#aba').innerHTML = '<div class="esqueleto" style="height:300px"></div>';
   fn().catch((e) => { console.error(e); aviso(e.message, 'erro'); });
@@ -284,6 +284,120 @@ async function abaPatrocinios() {
   $('.lista-adm').onclick = (e) => {
     const id = e.target.closest('[data-ed]')?.dataset.ed;
     if (id) editarPatrocinio(lista.find((x) => String(x.id) === id));
+  };
+}
+
+// =====================================================================
+//  Contas (Google e usuário e senha): ver, trocar nome e foto, senha, bloquear
+// =====================================================================
+const NOME_TIPO = { usuario: 'Usuário e senha', google: 'Google', email: 'E-mail' };
+async function abaContas() {
+  let lista;
+  try { lista = (await api.adminContas('listar')).contas; } catch (e) {
+    $('#aba').innerHTML = `<div class="aba-cab"><div><h2>Contas</h2></div></div><div class="cartao vazio">${esc(e.message)}</div>`;
+    return;
+  }
+  if (est.aba !== 'contas') return;
+  est.ctFiltro = est.ctFiltro || '';
+  est.ctBusca = est.ctBusca || '';
+  const tot = { todos: lista.length, usuario: lista.filter((c) => c.tipo === 'usuario').length, google: lista.filter((c) => c.tipo !== 'usuario').length };
+  $('#aba').innerHTML = `
+    <div class="aba-cab"><div><h2>Contas</h2>
+      <p class="sub">Todas as pessoas com conta no site. Troque nome e foto, crie uma senha nova para quem esqueceu ou bloqueie uma conta.</p></div>
+      <div class="linha-botoes">
+        <input class="campo" id="ct-busca" placeholder="Buscar nome ou usuário" value="${esc(est.ctBusca)}" style="width:220px">
+        <select class="campo" id="ct-filtro" style="width:auto">
+          <option value="">Todas (${tot.todos})</option>
+          <option value="usuario" ${est.ctFiltro === 'usuario' ? 'selected' : ''}>Usuário e senha (${tot.usuario})</option>
+          <option value="google" ${est.ctFiltro === 'google' ? 'selected' : ''}>Google (${tot.google})</option>
+        </select></div></div>
+    <div class="lista-adm rola-aba" id="ct-lista"></div>`;
+  const desenhar = () => {
+    const b = est.ctBusca.trim().toLowerCase();
+    const vis = lista.filter((c) => (!est.ctFiltro || (est.ctFiltro === 'usuario' ? c.tipo === 'usuario' : c.tipo !== 'usuario'))
+      && (!b || [c.nome, c.usuario, c.email].some((x) => String(x || '').toLowerCase().includes(b))));
+    $('#ct-lista').innerHTML = vis.length ? vis.map((c) => `<div class="cartao linha-conta${c.bloqueado ? ' bloqueada' : ''}">
+        <img class="ct-foto" src="${esc(fotoOu(c.foto_url, c.nome || c.usuario))}" alt="">
+        <div style="min-width:0"><h4>${esc(c.nome || c.usuario || '—')}${c.dono ? ' <span class="ct-tag dono">Dono</span>' : ''}${c.bloqueado ? ' <span class="ct-tag bloq">Bloqueada</span>' : ''}${!c.confirmado ? ' <span class="ct-tag">Sem foto ainda</span>' : ''}</h4>
+          <div class="meta-l">${c.tipo === 'usuario' ? `@${esc(c.usuario)}` : esc(c.email || '')} · ${esc(NOME_TIPO[c.tipo] || c.tipo)}</div>
+          <div class="meta-l">Desde ${new Date(c.criado_em).toLocaleDateString('pt-BR')}${c.patrocinios ? ` · ${c.patrocinios} patrocínio${c.patrocinios > 1 ? 's' : ''} · ${brl(c.total)}` : ' · nenhum patrocínio'}</div></div>
+        <div class="acoes"><button class="btn btn-vidro btn-mini" data-ct="${esc(c.id)}">Editar</button></div></div>`).join('')
+      : '<div class="vazio">Nenhuma conta encontrada.</div>';
+  };
+  desenhar();
+  $('#ct-busca').oninput = (e) => { est.ctBusca = e.target.value; desenhar(); };
+  $('#ct-filtro').onchange = (e) => { est.ctFiltro = e.target.value; desenhar(); };
+  $('#ct-lista').onclick = (e) => {
+    const id = e.target.closest('[data-ct]')?.dataset.ct;
+    if (id) editarConta(lista.find((x) => x.id === id));
+  };
+}
+
+async function editarConta(c) {
+  let fotoNova = null, tirarFoto = false;
+  const porUsuario = c.tipo === 'usuario';
+  // patrocínios lançados à mão (sem conta), agrupados pelo nome, para juntar com esta conta
+  const manuais = new Map();
+  (await api.patrocinios().catch(() => [])).filter((p) => !p.user_id && p.nome_livre && p.status !== 'cancelado').forEach((p) => {
+    const k = p.nome_livre.trim().toLowerCase();
+    const g = manuais.get(k) || { nome: p.nome_livre.trim(), n: 0, total: 0, foto: p.foto_livre };
+    g.n++; g.total += Number(p.valor) || 0; manuais.set(k, g);
+  });
+  const parecido = (g) => [c.nome, c.usuario].filter(Boolean).some((x) => { const a = x.toLowerCase(), b = g.nome.toLowerCase(); return a === b || a.includes(b) || b.includes(a); });
+  const grupos = [...manuais.values()].sort((a, b) => parecido(b) - parecido(a) || a.nome.localeCompare(b.nome));
+  const m = abrirModal(`
+    <h3>Editar conta</h3>
+    <p class="sub">${porUsuario ? `Entra com usuário e senha: <b>@${esc(c.usuario)}</b>` : `Entra pelo Google: ${esc(c.email || '')}`}</p>
+    <form id="fc" class="form-grid">
+      <div class="inteiro patro-ed">
+        <img id="ct-prev" class="ct-foto grande" src="${esc(fotoOu(c.foto_url, c.nome || c.usuario))}" alt="">
+        <div class="linha-botoes"><button type="button" class="btn btn-vidro btn-mini" id="ct-trocar">${icone('camera')} Trocar foto</button>
+          ${c.foto_url ? '<button type="button" class="btn btn-vidro btn-mini" id="ct-tirar">Tirar foto</button>' : ''}</div>
+      </div>
+      <label class="inteiro"><span class="rotulo">Nome que aparece no site</span><input class="campo" name="nome" maxlength="40" value="${esc(c.nome || '')}" required></label>
+      ${porUsuario ? `
+      <label><span class="rotulo">Nome de usuário</span><input class="campo" name="usuario" maxlength="20" value="${esc(c.usuario)}" autocapitalize="none" spellcheck="false"></label>
+      <label><span class="rotulo">Nova senha</span><input class="campo" name="senha" type="text" minlength="6" maxlength="72" placeholder="vazio = mantém a atual" autocomplete="off"></label>` : ''}
+      <div class="inteiro ct-manuais"><span class="rotulo">Juntar patrocínios lançados à mão com esta conta</span>
+        ${grupos.length ? `<p class="ct-ajuda">Marque o nome que você usou ao lançar (ex.: o apelido da pessoa). Os patrocínios passam para esta conta e somam no pódio.</p>
+        <div class="ct-grupos">${grupos.map((g, i) => `<label class="ct-grupo${parecido(g) ? ' sugerido' : ''}"><input type="checkbox" name="juntar" value="${i}">
+          <img src="${esc(fotoOu(g.foto, g.nome))}" alt=""><span><b>${esc(g.nome)}</b><small>${g.n} patrocínio${g.n > 1 ? 's' : ''} · ${brl(g.total)}${parecido(g) ? ' · parece ser a mesma pessoa' : ''}</small></span></label>`).join('')}</div>`
+        : '<p class="ct-ajuda">Não há patrocínios lançados à mão sem conta.</p>'}</div>
+      <div class="inteiro ct-bloq"><label class="chk"><input type="checkbox" name="bloquear" ${c.bloqueado ? 'checked' : ''} ${c.dono ? 'disabled' : ''}> Conta bloqueada (não consegue entrar)</label></div>
+      <div class="inteiro modal-acoes"><button type="button" class="btn btn-vidro" id="ct-cancelar">Cancelar</button><button class="btn btn-primario" type="submit">Salvar</button></div>
+    </form>`, { classe: 'modal-conta-adm' });
+  $('#ct-cancelar', m).onclick = fecharModal;
+  $('#ct-trocar', m).onclick = async () => {
+    const arq = await escolherArquivo(); if (!arq) return;
+    fotoNova = await reduzirImagem(arq, 480, 0.88); tirarFoto = false;
+    $('#ct-prev', m).src = URL.createObjectURL(fotoNova);
+  };
+  const tirar = $('#ct-tirar', m);
+  if (tirar) tirar.onclick = () => { fotoNova = null; tirarFoto = true; $('#ct-prev', m).src = fotoOu(null, c.nome || c.usuario); };
+  const campoU = m.querySelector('[name=usuario]');
+  if (campoU) campoU.oninput = () => { const v = campoU.value.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_.]/g, ''); if (v !== campoU.value) campoU.value = v; };
+  $('#fc', m).onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(e.target));
+    const b = e.submitter || $('button[type=submit]', m);
+    carregando(b, true, 'Salvando…');
+    try {
+      const dados = { id: c.id, nome: v.nome };
+      if (fotoNova) { dados.foto_url = await api.enviarImagem(fotoNova, 'perfis'); dados.confirmado = true; }
+      else if (tirarFoto) dados.foto_url = null;
+      await api.adminContas('perfil', dados);
+      if (porUsuario && v.usuario && v.usuario !== c.usuario) await api.adminContas('usuario', { id: c.id, usuario: v.usuario });
+      if (porUsuario && v.senha) await api.adminContas('senha', { id: c.id, senha: v.senha });
+      const juntar = new FormData(e.target).getAll('juntar').map((i) => grupos[Number(i)]);
+      let juntados = 0;
+      for (const g of juntar) juntados += (await api.ligarConta(g.nome, c.id))?.length || 0;
+      const bloq = !!v.bloquear;
+      if (!c.dono && bloq !== c.bloqueado) await api.adminContas('bloquear', { id: c.id, bloquear: bloq });
+      fecharModal();
+      const extra = juntados ? ` ${juntados} patrocínio${juntados > 1 ? 's' : ''} juntado${juntados > 1 ? 's' : ''} a esta conta.` : '';
+      aviso(v.senha ? `Salvo. Senha nova de @${v.usuario || c.usuario}: ${v.senha}.${extra}` : `Conta salva.${extra}`, 'ok', v.senha || juntados ? 9000 : 3500);
+      abaContas();
+    } catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
   };
 }
 
