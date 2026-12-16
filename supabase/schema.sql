@@ -145,7 +145,7 @@ select
 from public.metas m;
 
 -- ---------- Pódio do mês ----------
--- pódio por horas de conteúdo (ver migracao-2026-12-podio-horas.sql)
+-- pódio por preço (ver migracao-2026-12-podio-preco.sql)
 drop function if exists public.podio(date);
 
 create function public.podio(p_mes date default null)
@@ -178,13 +178,13 @@ language sql stable security definer set search_path = public as $$
     from base group by chave
   )
   select
-    (row_number() over (order by min desc, valor desc, quando asc, nome))::int,
+    (row_number() over (order by valor desc, quando asc, nome))::int,
     nome,
     foto_url,
     case when (select mostrar_valores_podio from public.site where id = 1) then valor end,
     min
   from soma
-  order by min desc, valor desc, quando asc, nome
+  order by valor desc, quando asc, nome
   limit 100;
 $$;
 
