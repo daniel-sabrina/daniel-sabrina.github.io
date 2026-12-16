@@ -1763,3 +1763,22 @@ body.com-tutorial { overflow: hidden; }
   .modal.modal-conta { padding: 26px 20px 22px; }
   .cx-sec { font-size: 12px; letter-spacing: .05em; }
 }
+
+/* ajuste da foto (arrastar e aproximar) */
+.cad-recorte { position: relative; width: var(--lado); height: var(--lado); margin: 4px auto 0; border-radius: 50%; overflow: hidden; touch-action: none; cursor: grab; user-select: none;
+  box-shadow: 0 0 0 3px #13101e, 0 0 0 6px #ec4899, 0 10px 30px rgba(0, 0, 0, .45); background: #0b0912; }
+.cad-recorte.arrastando { cursor: grabbing; }
+.cad-recorte img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; -webkit-user-drag: none; }
+.cad-zoom { display: flex; align-items: center; gap: 10px; max-width: 240px; margin: 20px auto 0; color: var(--suave); }
+.cad-zoom .ico { width: 18px; height: 18px; flex: none; }
+.cad-zoom input { flex: 1; accent-color: #ec4899; height: 24px; }
+.cad-outra { position: relative; display: inline-block; margin-top: 12px; font-size: 13.5px; font-weight: 600; color: #f9a8d4; cursor: pointer; padding: 4px 10px; border-radius: 6px; }
+.cad-outra:hover { background: rgba(236, 72, 153, .12); }
+.cad-outra input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.cad-foto { overflow: visible; }
+.cad-foto img { display: block; }
+@media (max-width: 480px) {
+  .modal.modal-cadastro { padding-left: 18px; padding-right: 18px; }
+  .modal-cadastro h3 { font-size: 20px; }
+  .modal-cadastro .sub { font-size: 14px; margin-bottom: 14px; }
+}

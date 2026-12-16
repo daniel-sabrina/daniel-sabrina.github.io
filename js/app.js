@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpehkq1';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpehkq1';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpehkq1';
-import { ligarVoltar } from './voltar.js?v=mxpehkq1';
+import { api, modoDemo } from './api.js?v=mxpem758';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpem758';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpem758';
+import { ligarVoltar } from './voltar.js?v=mxpem758';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpehkq1';
+} from './util.js?v=mxpem758';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -411,15 +411,69 @@ async function retomarRascunho() {
 function abrirCadastro() {
   return new Promise((resolver) => {
     const fotoGoogle = est.perfil?.foto_url || '';
-    let fotoNova = null;       // arquivo enviado agora
+    let fotoNova = null;       // foto recortada (quadrada) pronta para enviar
     let usarGoogle = false;    // ou a foto da conta Google
+    let orig = null;           // foto escolhida agora, ainda sendo ajustada
+    let zoom = 1, ox = 0, oy = 0;
+    const LADO = 200;          // tamanho do círculo de ajuste (px)
     let nome = est.perfil?.nome || '';
     let feito = false;
     const m = abrirModal('<div id="cad"></div>', { classe: 'modal-cadastro', aoFechar: () => resolver(feito) });
     const caixa = $('#cad', m);
     const previa = () => (fotoNova ? URL.createObjectURL(fotoNova) : usarGoogle ? fotoGoogle : '');
+    // ajuste da foto: arrasta para enquadrar e aproxima com a barra (como no WhatsApp)
+    const medidas = () => { const base = LADO / Math.min(orig.width, orig.height); return { w: orig.width * base * zoom, h: orig.height * base * zoom }; };
+    const prender = () => { const { w, h } = medidas(); const mx = (w - LADO) / 2, my = (h - LADO) / 2; ox = Math.max(-mx, Math.min(mx, ox)); oy = Math.max(-my, Math.min(my, oy)); };
+    const desenhar = () => {
+      const i = $('.cad-recorte img', m); if (!i) return;
+      prender(); const { w, h } = medidas();
+      i.style.width = w + 'px'; i.style.height = h + 'px';
+      i.style.transform = `translate(calc(-50% + ${ox}px), calc(-50% + ${oy}px))`;
+    };
+    const recortar = () => new Promise((ok) => {
+      const SAIDA = 480, k = SAIDA / LADO; const { w, h } = medidas();
+      const c = document.createElement('canvas'); c.width = c.height = SAIDA;
+      const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(orig, (SAIDA - w * k) / 2 + ox * k, (SAIDA - h * k) / 2 + oy * k, w * k, h * k);
+      c.toBlob(ok, 'image/jpeg', 0.88);
+    });
+    const ligarRecorte = () => {
+      const area = $('.cad-recorte', m); if (!area) return;
+      desenhar();
+      let ini = null;
+      area.onpointerdown = (e) => { area.setPointerCapture(e.pointerId); ini = { x: e.clientX - ox, y: e.clientY - oy }; area.classList.add('arrastando'); };
+      area.onpointermove = (e) => { if (!ini) return; ox = e.clientX - ini.x; oy = e.clientY - ini.y; desenhar(); };
+      area.onpointerup = area.onpointercancel = () => { ini = null; area.classList.remove('arrastando'); };
+      area.onwheel = (e) => { e.preventDefault(); zoom = Math.max(1, Math.min(4, zoom * (e.deltaY < 0 ? 1.08 : 0.92))); $('#cad-zoom', m).value = zoom; desenhar(); };
+      $('#cad-zoom', m).oninput = (e) => { zoom = Number(e.target.value); desenhar(); };
+    };
     const passos = (n) => `<div class="cad-passos"><span class="${n >= 1 ? 'on' : ''}">1 · Foto</span><i></i><span class="${n >= 2 ? 'on' : ''}">2 · Nome</span></div>`;
+    const ligarArquivo = () => {
+      $('#cad-arq', m).onchange = async (e) => {
+        const arq = e.target.files[0];
+        if (!arq) return;
+        if (!arq.type.startsWith('image/')) { aviso('Escolha uma imagem (foto).', 'erro'); return; }
+        const url = URL.createObjectURL(arq);
+        const img = new Image();
+        img.onload = () => { orig = img; zoom = 1; ox = 0; oy = 0; fotoNova = null; usarGoogle = false; passo1(); };
+        img.onerror = () => aviso('Não consegui abrir essa imagem. Tente outra.', 'erro');
+        img.src = url;
+      };
+    };
     const passo1 = () => {
+      if (orig) {
+        caixa.innerHTML = `${passos(1)}
+          <h3>Ajuste sua foto</h3>
+          <p class="sub">Arraste para enquadrar e use a barra para aproximar.</p>
+          <div class="cad-recorte" style="--lado:${LADO}px"><img src="${esc(orig.src)}" alt="" draggable="false"></div>
+          <label class="cad-zoom">${icone('busca')}<input type="range" id="cad-zoom" min="1" max="4" step="0.01" value="${zoom}" aria-label="Aproximar"></label>
+          <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="cad-seguir">Usar esta foto</button></div>
+          <label class="cad-outra">Escolher outra foto<input type="file" id="cad-arq" accept="image/*"></label>`;
+        ligarRecorte();
+        ligarArquivo();
+        $('#cad-seguir', m).onclick = async (e) => { carregando(e.currentTarget, true, 'Preparando…'); fotoNova = await recortar(); usarGoogle = false; passo2(); };
+        return;
+      }
       const src = previa();
       caixa.innerHTML = `${passos(1)}
         <h3>Escolha sua foto</h3>
@@ -432,12 +486,8 @@ function abrirCadastro() {
         ${fotoGoogle ? `<button type="button" class="cad-google${usarGoogle ? ' on' : ''}" id="cad-google"><img src="${esc(fotoGoogle)}" alt="">Usar a foto da minha conta Google${usarGoogle ? ` ${icone('check')}` : ''}</button>` : ''}
         <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="cad-seguir" ${src ? '' : 'disabled'}>Continuar</button></div>
         ${src ? '' : '<p class="cad-aviso">Escolha uma foto para continuar.</p>'}`;
-      $('#cad-arq', m).onchange = async (e) => {
-        const arq = e.target.files[0];
-        if (!arq) return;
-        try { fotoNova = await reduzirImagem(arq, 320); usarGoogle = false; passo1(); } catch (err) { aviso(err.message, 'erro'); }
-      };
-      const g = $('#cad-google', m); if (g) g.onclick = () => { usarGoogle = true; fotoNova = null; passo1(); };
+      ligarArquivo();
+      const g = $('#cad-google', m); if (g) g.onclick = () => { usarGoogle = true; fotoNova = null; orig = null; passo1(); };
       $('#cad-seguir', m).onclick = () => { if (previa()) passo2(); };
     };
     const passo2 = () => {
@@ -498,7 +548,7 @@ function abrirPerfil({ obrigatorio = false } = {}) {
       const arq = e.target.files[0];
       if (!arq) return;
       try {
-        fotoNova = await reduzirImagem(arq, 320);
+        fotoNova = await reduzirImagem(arq, 480);
         $('#p-foto', m).src = URL.createObjectURL(fotoNova);
       } catch (err) { aviso(err.message, 'erro'); }
     };
