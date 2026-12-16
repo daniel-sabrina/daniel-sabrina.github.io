@@ -1810,3 +1810,13 @@ body.com-tutorial { overflow: hidden; }
   #folha[data-passo="cal"][data-vista="semana"] .cal-barra { gap: 8px; margin-bottom: 8px; }
   #folha[data-passo="cal"][data-vista="semana"] .legenda span { gap: 4px; white-space: nowrap; }
 }
+
+/* Patrocinado: contorno vermelho, igual ao verde do livre */
+.slot.ocupado { border-color: rgba(239, 68, 68, .6); }
+.slot.ocupado:hover { border-color: #ef4444; }
+/* legenda da semana sempre numa linha no celular */
+@media (max-width: 860px) {
+  #folha[data-passo="cal"] .legenda { flex-wrap: nowrap; justify-content: space-between; gap: 4px 8px; font-size: 11.5px; }
+  #folha[data-passo="cal"] .legenda span { gap: 4px; white-space: nowrap; }
+}
+@media (max-width: 340px) { #folha[data-passo="cal"] .legenda { font-size: 10.5px; } }
