@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpe7ph2';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpe7ph2';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpe7ph2';
-import { ligarVoltar } from './voltar.js?v=mxpe7ph2';
+import { api, modoDemo } from './api.js?v=mxpehkq1';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpehkq1';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpehkq1';
+import { ligarVoltar } from './voltar.js?v=mxpehkq1';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpe7ph2';
+} from './util.js?v=mxpehkq1';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -70,11 +70,12 @@ function ligarTutorial() {
     },
   }); };
   $('#btn-como').onclick = () => abrir(false);
-  if (jaViu()) return;
-  setTimeout(() => {
+  // abre sozinho só para quem já entrou na conta (e ainda não viu), quando a tela está livre
+  est.tutorialAuto = () => setTimeout(() => {
     const ocupado = !$('#folha').hidden || document.querySelector('.modal-fundo, .modal') || /[?&](status|collection_status|payment_id|pago)=/.test(location.search);
-    if (!ocupado && !jaViu()) abrir(true);
+    if (est.usuario && !ocupado && !jaViu()) abrir(true);
   }, 900);
+  est.tutorialAuto();
 }
 
 // Conta de onde a pessoa veio (link com ?de=cinefy, ou o site que mandou)
@@ -285,7 +286,8 @@ function abrirLogin(motivo = '', escolha = null, modo = 'entrar') {
     est.usuario = await api.usuario();
     await carregarConta();
     retomarPedidoPendente();
-    retomarRascunho();
+    await retomarRascunho();
+    est.tutorialAuto?.();
   };
   const ligarOlhos = () => m.querySelectorAll('.cx-olho').forEach((b) => {
     b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); };
