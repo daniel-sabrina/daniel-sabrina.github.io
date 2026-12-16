@@ -1843,11 +1843,13 @@ html, body { overflow-x: clip; max-width: 100%; }
   body[data-aba="podio"] .bloco-podio { overflow-y: visible; min-height: auto; height: auto; justify-content: flex-start; }
   body[data-aba="podio"] .bloco-podio .podio-lista { flex: none; min-height: 0; container-type: normal; }
   /* cada pessoa tem a mesma altura (título em até 2 linhas): 5 cabem certinho na área */
-  body[data-aba="podio"] .bloco-podio .rank { height: 60px; box-sizing: border-box; }
+  body[data-aba="podio"] .bloco-podio .rank { height: 54px; box-sizing: border-box; padding-top: 3px; padding-bottom: 3px; }
+  body[data-aba="podio"] .bloco-podio .rank-capa { width: 30px; height: 44px; }
+  body[data-aba="podio"] .bloco-podio .rank-titulo { font-size: 11.5px; line-height: 1.25; }
   body[data-aba="podio"] .bloco-podio .rank-titulo { max-height: 2.6em; overflow: hidden; }
   .podio-palco .lugar-nome { overflow-wrap: normal; word-break: normal; }
-  body[data-aba="podio"] .bloco-podio .rank-lista { display: grid; gap: 6px; overflow-y: auto; overscroll-behavior: contain;
-    max-height: calc(5 * 60px + 4 * 6px + 1px); padding-right: 2px; scroll-behavior: auto; }
+  body[data-aba="podio"] .bloco-podio .rank-lista { display: grid; gap: 6px; gap: 5px; overflow-y: auto; overscroll-behavior: contain;
+    padding-right: 2px; scroll-behavior: auto; }
   body[data-aba="podio"] .bloco-podio .rank-area::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 22px;
     pointer-events: none; border-radius: 0 0 12px 12px; background: linear-gradient(180deg, transparent, rgba(8, 7, 15, .85)); opacity: 0; transition: opacity .25s; }
   body[data-aba="podio"] .bloco-podio .rank-area.tem-mais::after { opacity: 1; }
@@ -1856,3 +1858,17 @@ html, body { overflow-x: clip; max-width: 100%; }
 }
 @keyframes rank-mais { 0%, 100% { transform: translateY(0); opacity: .75; } 50% { transform: translateY(3px); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .rank-mais { animation: none !important; } }
+
+/* Pódio no celular: título da lista numa linha; pódio menor quando a tela é baixa */
+@media (max-width: 860px) {
+  body[data-aba="podio"] .bloco-podio .rank-cab { white-space: nowrap; align-items: center; }
+  body[data-aba="podio"] .bloco-podio .rank-cab > span { overflow: hidden; }
+  body[data-aba="podio"] .bloco-podio .rank-mais { margin-top: 6px; line-height: 20px; }
+  body[data-aba="podio"] .bloco-podio.compacto .podio-palco { zoom: .82; }
+  body[data-aba="podio"] .bloco-podio.compacto2 .podio-palco { zoom: .68; }
+  body[data-aba="podio"] .bloco-podio.compacto2 .cartao-cab { margin-bottom: 0; }
+}
+@media (max-width: 400px) {
+  .rank-cab .rv-p { display: none; }
+  body[data-aba="podio"] .bloco-podio .rank-cab { font-size: 11px; letter-spacing: .06em; }
+}

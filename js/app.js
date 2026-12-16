@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqd5uo8';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqd5uo8';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqd5uo8';
-import { ligarVoltar } from './voltar.js?v=mxqd5uo8';
+import { api, modoDemo } from './api.js?v=mxqdj8g2';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxqdj8g2';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqdj8g2';
+import { ligarVoltar } from './voltar.js?v=mxqdj8g2';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqd5uo8';
+} from './util.js?v=mxqdj8g2';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -725,7 +725,7 @@ async function renderRanking(top, agora) {
     </li>`;
   };
   const lista = `<ol class="rank-lista">${ranking.map(linha).join('')}</ol>`;
-  el.innerHTML = `<h3 class="rank-cab"><span>Todos que patrocinaram</span><button type="button" class="rank-ver">${ranking.length} ${ranking.length === 1 ? 'pessoa' : 'pessoas'} · ver todos</button></h3><div class="rank-area">${lista}</div><p class="rank-mais" hidden>Role para ver mais ↓</p>`;
+  el.innerHTML = `<h3 class="rank-cab"><span>Todos que patrocinaram</span><button type="button" class="rank-ver">${ranking.length}<span class="rv-p"> ${ranking.length === 1 ? 'pessoa' : 'pessoas'}</span> · ver todos</button></h3><div class="rank-area">${lista}</div><p class="rank-mais" hidden>Role para ver mais ↓</p>`;
   el.hidden = false;
   prepararListaPodio(el);
   // "ver todos": a lista inteira numa janela (útil em tela baixa, onde sobra pouco espaço no cartão)
@@ -751,11 +751,52 @@ function prepararListaPodio(el) {
   medirListaPodio(el);
   requestAnimationFrame(() => { medirListaPodio(el); atualizar(); dicaListaPodio(); });
 }
-// (a altura de 5 pessoas vem do CSS: cada linha tem altura fixa) — aqui só atualiza o degradê/aviso
+// Celular: a lista ocupa o espaço que sobra entre o pódio e a barra de baixo, sem a página rolar.
+// Cabem de 3 a 5 pessoas inteiras (a altura "encaixa" em pessoas inteiras); o resto rola dentro.
+// Se nem 3 couberem (tela baixa), o pódio fica menor.
 function medirListaPodio(el = document.getElementById('podio-lista')) {
   caberNomesPodio();
-  el?.querySelector('.rank-lista')?.dispatchEvent(new Event('scroll'));
+  const ol = el?.querySelector('.rank-lista');
+  const bloco = document.querySelector('.bloco-podio');
+  if (!ol || !bloco) return;
+  const celular = matchMedia('(max-width: 860px)').matches && document.body.dataset.aba === 'podio';
+  bloco.classList.remove('compacto', 'compacto2');
+  ol.style.maxHeight = '';
+  if (!celular || !ol.offsetHeight) { ol.dispatchEvent(new Event('scroll')); return; }
+  const tela = document.querySelector('.tela');
+  const nav = document.querySelector('.abas-celular');
+  const itens = [...ol.children];
+  const altItem = itens[0]?.offsetHeight || 60;
+  const gap = parseFloat(getComputedStyle(ol).rowGap) || 0;
+  const mais = el.querySelector('.rank-mais');
+  const calcular = () => {
+    const fundo = (nav && nav.offsetHeight ? nav.getBoundingClientRect().top : (window.visualViewport?.height || innerHeight)) - 8;
+    const topo = ol.getBoundingClientRect().top; // medido com a tela no topo (scrollTop = 0)
+    // espaço do aviso "Role para ver mais" + nota de baixo, quando houver mais gente do que cabe
+    const extra = mais && itens.length > 3 ? 26 : 0;
+    const livre = fundo - topo - extra;
+    return Math.floor((livre + gap) / (altItem + gap));
+  };
+  if (tela) tela.scrollTop = 0;
+  // pódio menor só se isso fizer caber mais gente (até 5); o mínimo é 3 pessoas inteiras
+  let n = calcular();
+  if (n < 5 && itens.length > n) {
+    bloco.classList.add('compacto');
+    const n2 = calcular();
+    if (n2 > n) n = n2; else bloco.classList.remove('compacto');
+  }
+  if (n < 4 && itens.length > n) {
+    const tinha = bloco.classList.contains('compacto');
+    bloco.classList.add('compacto', 'compacto2');
+    const n3 = calcular();
+    if (n3 > n) n = n3; else { bloco.classList.remove('compacto2'); if (!tinha) bloco.classList.remove('compacto'); }
+  }
+  n = Math.max(1, Math.min(5, n)); // nunca corta: em tela muito baixa mostra menos gente, mas inteira
+  if (itens.length > n) ol.style.maxHeight = `${n * altItem + (n - 1) * gap + 1}px`;
+  ol.dispatchEvent(new Event('scroll'));
 }
+window.visualViewport?.addEventListener('resize', () => { clearTimeout(medirListaPodio.v); medirListaPodio.v = setTimeout(() => medirListaPodio(), 150); });
+window.addEventListener('orientationchange', () => setTimeout(() => medirListaPodio(), 300));
 // Nome comprido de uma palavra só (ex.: "carloseduardo94") no pódio: diminui a letra
 // até caber inteiro, em vez de quebrar a palavra no meio ou passar da tela
 function caberNomesPodio() {
