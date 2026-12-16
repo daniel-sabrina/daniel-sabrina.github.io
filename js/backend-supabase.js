@@ -6,6 +6,24 @@ function checar({ data, error }) {
   return data;
 }
 
+export const DOMINIO_USUARIO = 'usuarios.daniel-sabrina.github.io';
+const limparUsuario = (x) => String(x || '').trim().toLowerCase().replace(/^@/, '');
+const emailDoLogin = (x) => (String(x).includes('@') ? String(x).trim().toLowerCase() : `${limparUsuario(x)}@${DOMINIO_USUARIO}`);
+
+// mensagens do login em português
+function erroConta(e) {
+  const m = String(e?.message || '').toLowerCase();
+  if (m.includes('invalid login')) return 'Usuário ou senha incorretos.';
+  if (m.includes('not confirmed')) return 'Confirme seu e-mail primeiro: abra o link que enviamos para você.';
+  if (m.includes('already registered') || m.includes('already been registered')) return 'Esse nome de usuário já existe. Escolha outro.';
+  if (m.includes('password') && (m.includes('6') || m.includes('short') || m.includes('weak'))) return 'A senha precisa ter pelo menos 6 caracteres.';
+  if (m.includes('invalid') && m.includes('email')) return 'Esse e-mail não parece certo. Confira.';
+  if (m.includes('rate') || m.includes('security purposes') || m.includes('too many')) return 'Muitas tentativas. Espere um minuto e tente de novo.';
+  if (m.includes('signups not allowed') || m.includes('disabled')) return 'Criar conta com usuário e senha está desligado no momento. Use o Google.';
+  if (m.includes('same') && m.includes('password')) return 'A nova senha precisa ser diferente da antiga.';
+  return e?.message || 'Não deu certo. Tente de novo.';
+}
+
 export function criar(cfg) {
   const sb = createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   let usuarioAtual = null;
@@ -67,6 +85,24 @@ export function criar(cfg) {
     async entrar() {
       const volta = location.href.split('#')[0].split('?')[0];
       checar(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: volta } }));
+    },
+    // ---------- Conta com e-mail e senha (fica registrada no Supabase, igual à do Google) ----------
+    // o nome de usuário vira um "e-mail" interno (ninguém recebe nada nele): assim não precisa de e-mail de verdade
+    async entrarSenha(login, senha) {
+      const r = await sb.auth.signInWithPassword({ email: emailDoLogin(login), password: senha });
+      if (r.error) throw new Error(erroConta(r.error));
+      usuarioAtual = r.data.user;
+      return r.data.user;
+    },
+    async criarConta({ usuario, senha }) {
+      const u = limparUsuario(usuario);
+      const r = await sb.auth.signUp({ email: emailDoLogin(u), password: senha, options: { data: { name: u, usuario: u } } });
+      if (r.error) throw new Error(erroConta(r.error));
+      // já existe: o Supabase devolve um usuário sem identidades
+      if (r.data.user && !r.data.user.identities?.length) throw new Error('Esse nome de usuário já existe. Escolha outro.');
+      if (!r.data.session) throw new Error('A conta foi criada, mas o site ainda pede confirmação por e-mail. Avise o Daniel para desligar isso.');
+      if (r.data.session) usuarioAtual = r.data.user;
+      return { entrou: !!r.data.session };
     },
     async sair() {
       await sb.auth.signOut();

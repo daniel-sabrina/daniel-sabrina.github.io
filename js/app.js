@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpdz9y6';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdz9y6';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdz9y6';
-import { ligarVoltar } from './voltar.js?v=mxpdz9y6';
+import { api, modoDemo } from './api.js?v=mxpe7ph2';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpe7ph2';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpe7ph2';
+import { ligarVoltar } from './voltar.js?v=mxpe7ph2';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpdz9y6';
+} from './util.js?v=mxpe7ph2';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -51,8 +51,6 @@ async function iniciar() {
   renderOpcoes();
 
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
-  // conta nova: cria o perfil (foto e nome) antes de continuar
-  if (est.usuario && !est.perfil?.confirmado && !sessionStorage.getItem(CHAVE_PENDENTE)) await abrirCadastro();
   retomarPedidoPendente();
   retomarRascunho();
   ligarTutorial();
@@ -271,40 +269,108 @@ function renderConta() {
   };
 }
 
-// Janela de entrar: mostra o que a pessoa escolheu (capa e título) e um botão grande do Google
-function abrirLogin(motivo = '', escolha = null) {
+// Janela de entrar: usuário e senha (sem e-mail) ou Google. Se veio de um clique, mostra o que a pessoa escolheu.
+const OLHO = '<svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const usuarioValido = (u) => /^[a-z0-9_.]{3,20}$/.test(u);
+function abrirLogin(motivo = '', escolha = null, modo = 'entrar') {
   marcar('pediu_login', escolha ? 'escolheu no catálogo' : motivo ? 'para patrocinar' : '');
   try { sessionStorage.setItem('rastro-login', '1'); } catch { /* ignora */ }
-  const capa = escolha?.capa || '';
-  const topo = escolha ? `<div class="ent-topo${escolha.larga ? ' ent-larga' : ''}">
-      <div class="ent-fundo" style="background-image:url('${esc(capa || 'img/categorias/filme.svg')}')"></div>
-      <img class="ent-capa" src="${esc(capa || 'img/categorias/filme.svg')}" alt="">
-      <div class="ent-escolha"><small>${esc(escolha.rotulo || 'Você escolheu')}</small><b>${esc(escolha.titulo)}</b>${escolha.detalhe ? `<span>${esc(escolha.detalhe)}</span>` : ''}</div>
-    </div>` : `<div class="ent-topo ent-topo-marca"><img class="ent-avatar" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt=""></div>`;
-  const m = abrirModal(`
-    ${topo}
-    <div class="ent-corpo">
-      <h3>${escolha ? 'Falta só entrar' : 'Entre para patrocinar'}</h3>
-      <p class="sub">${escolha ? 'Entre com sua conta Google para continuar. Seu pedido fica guardado e você volta direto para ele.' : (motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.')}</p>
-      <button class="btn btn-google btn-grande ent-google" id="m-google">${ICONE_GOOGLE} Continuar com Google</button>
-      <ul class="ent-vantagens">
-        <li>${icone('check')}<span><b>Sem senha:</b> entra com o Google em um toque</span></li>
-        <li>${icone('estrela')}<span><b>Seu nome e foto</b> na agenda e no pódio do mês</span></li>
-        <li>${icone('cadeado')}<span><b>Pagamento seguro</b> por PIX ou cartão no Mercado Pago</span></li>
-      </ul>
-      <p class="ent-nota">Usamos só seu nome, foto e e-mail (para o recibo). <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>
-    </div>`, { classe: 'modal-entrar' });
-  $('#m-google', m).onclick = async (e) => {
-    carregando(e.currentTarget, true, 'Abrindo o Google…');
-    try {
-      await api.entrar();
-      if (modoDemo) {
-        fecharModal(); est.usuario = await api.usuario(); await carregarConta();
-        if (!est.perfil?.confirmado && !sessionStorage.getItem(CHAVE_PENDENTE)) await abrirCadastro();
-        retomarPedidoPendente(); retomarRascunho();
-      }
-    } catch (err) { aviso(err.message, 'erro'); carregando(e.currentTarget, false); }
+  const m = abrirModal('<div id="cx"></div>', { classe: 'modal-conta' });
+  const caixa = $('#cx', m);
+  const chip = escolha ? `<div class="cx-escolha"><img src="${esc(escolha.capa || 'img/categorias/filme.svg')}" alt=""><span><small>${esc(escolha.rotulo || 'Você escolheu')}</small><b>${esc(escolha.titulo)}</b>${escolha.detalhe ? `<em>${esc(escolha.detalhe)}</em>` : ''}</span></div>` : '';
+  const google = `<button type="button" class="cx-sec" id="cx-google">${ICONE_GOOGLE} Google</button>`;
+  const campoSenha = (id, auto) => `<span class="cx-senha"><input class="cx-campo" id="${id}" type="password" minlength="6" maxlength="72" required autocomplete="${auto}" placeholder="Sua senha"><button type="button" class="cx-olho" aria-label="Mostrar senha">${OLHO}</button></span>`;
+  const depoisDeEntrar = async () => {
+    fecharModal();
+    est.usuario = await api.usuario();
+    await carregarConta();
+    retomarPedidoPendente();
+    retomarRascunho();
   };
+  const ligarOlhos = () => m.querySelectorAll('.cx-olho').forEach((b) => {
+    b.onclick = () => { const i = b.previousElementSibling; i.type = i.type === 'password' ? 'text' : 'password'; b.classList.toggle('on', i.type === 'text'); };
+  });
+  const ligarGoogle = () => {
+    $('#cx-google', m).onclick = async (e) => {
+      carregando(e.currentTarget, true, 'Abrindo…');
+      try { await api.entrar(); if (modoDemo) await depoisDeEntrar(); } catch (err) { aviso(err.message, 'erro'); carregando(e.currentTarget, false); }
+    };
+  };
+  const erro = (txt) => { const p = $('.cx-erro', m); p.textContent = txt; p.hidden = !txt; };
+
+  const telaEntrar = () => {
+    caixa.innerHTML = `<img class="cx-logo" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt="">
+      ${chip}
+      <h3>Entrar na sua conta</h3>
+      <p class="cx-sub">${escolha ? 'Entre para continuar. O que você escolheu fica guardado.' : esc(motivo || 'Que bom te ver de novo!')}</p>
+      <form id="cx-form" novalidate>
+        <label class="cx-rot" for="cx-usuario">Usuário</label>
+        <input class="cx-campo" id="cx-usuario" maxlength="60" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Seu nome de usuário">
+        <label class="cx-rot" for="cx-senha">Senha</label>
+        ${campoSenha('cx-senha', 'current-password')}
+        <button type="button" class="cx-link cx-esqueci" id="cx-esqueci">Esqueceu sua senha?</button>
+        <p class="cx-erro" hidden></p>
+        <button class="cx-principal" type="submit">Entrar</button>
+      </form>
+      <div class="cx-outros"><button type="button" class="cx-sec" id="cx-criar">Criar conta</button><span>ou</span>${google}</div>`;
+    ligarOlhos(); ligarGoogle();
+    $('#cx-criar', m).onclick = telaCriar;
+    $('#cx-esqueci', m).onclick = telaEsqueci;
+    setTimeout(() => $('#cx-usuario', m)?.focus(), 60);
+    $('#cx-form', m).onsubmit = async (e) => {
+      e.preventDefault(); erro('');
+      const u = $('#cx-usuario', m).value.trim(), p = $('#cx-senha', m).value;
+      if (!u || !p) { erro('Preencha usuário e senha.'); return; }
+      const b = $('.cx-principal', m);
+      carregando(b, true, 'Entrando…');
+      try { await api.entrarSenha(u, p); marcar('fez_login', 'usuário e senha'); await depoisDeEntrar(); } catch (err) { erro(err.message); carregando(b, false); }
+    };
+  };
+
+  const telaCriar = () => {
+    caixa.innerHTML = `<img class="cx-logo" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt="">
+      ${chip}
+      <h3>Criar sua conta</h3>
+      <p class="cx-sub">Só um nome de usuário e uma senha. Sem e-mail.</p>
+      <form id="cx-form" novalidate>
+        <label class="cx-rot" for="cx-usuario">Nome de usuário</label>
+        <input class="cx-campo" id="cx-usuario" maxlength="20" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: ana_lima">
+        <small class="cx-dica">De 3 a 20 letras ou números. Pode usar _ e ponto.</small>
+        <label class="cx-rot" for="cx-senha">Senha</label>
+        ${campoSenha('cx-senha', 'new-password')}
+        <small class="cx-dica">Pelo menos 6 caracteres.</small>
+        <p class="cx-erro" hidden></p>
+        <button class="cx-principal" type="submit">Criar conta</button>
+      </form>
+      <div class="cx-outros"><button type="button" class="cx-sec" id="cx-voltar">Já tenho conta</button><span>ou</span>${google}</div>`;
+    ligarOlhos(); ligarGoogle();
+    $('#cx-voltar', m).onclick = telaEntrar;
+    const cu = $('#cx-usuario', m);
+    cu.oninput = () => { const v = cu.value.toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_.]/g, ''); if (v !== cu.value) cu.value = v; };
+    setTimeout(() => cu.focus(), 60);
+    $('#cx-form', m).onsubmit = async (e) => {
+      e.preventDefault(); erro('');
+      const u = cu.value.trim(), p = $('#cx-senha', m).value;
+      if (!usuarioValido(u)) { erro('O nome de usuário precisa ter de 3 a 20 letras ou números (pode _ e ponto).'); return; }
+      if (p.length < 6) { erro('A senha precisa ter pelo menos 6 caracteres.'); return; }
+      const b = $('.cx-principal', m);
+      carregando(b, true, 'Criando…');
+      try { await api.criarConta({ usuario: u, senha: p }); marcar('criou_conta', 'usuário e senha'); await depoisDeEntrar(); } catch (err) { erro(err.message); carregando(b, false); }
+    };
+  };
+
+  const telaEsqueci = () => {
+    caixa.innerHTML = `<img class="cx-logo" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt="">
+      <h3>Esqueceu sua senha?</h3>
+      <p class="cx-sub">Se você entrou com o <b>Google</b>, é só tocar no botão do Google de novo.</p>
+      <p class="cx-sub">Se criou com <b>usuário e senha</b>, chame a gente no chat da live com seu nome de usuário que a gente libera uma senha nova.</p>
+      <button class="cx-principal" type="button" id="cx-voltar">Voltar para entrar</button>
+      <div class="cx-outros cx-so">${google}</div>`;
+    ligarGoogle();
+    $('#cx-voltar', m).onclick = telaEntrar;
+  };
+
+  (modo === 'criar' ? telaCriar : telaEntrar)();
 }
 
 // Escolheu no catálogo sem estar com a conta: guarda o pedido até aqui e volta nele depois de entrar
@@ -323,6 +389,7 @@ async function retomarRascunho() {
   try { salvo = JSON.parse(sessionStorage.getItem(CHAVE_RASCUNHO) || 'null'); } catch { /* ignora */ }
   if (!salvo || !est.usuario) return;
   sessionStorage.removeItem(CHAVE_RASCUNHO);
+  if (!est.perfil?.confirmado && !(await abrirCadastro())) return;
   if (salvo.meta) { abrirMetas(salvo.meta); return; }
   const c = est.categorias.find((x) => String(x.id) === String(salvo.categoria));
   if (c && salvo.soCategoria) { abrirFolha(c); return; }
@@ -683,8 +750,11 @@ function renderOpcoes() {
         : { titulo: cat.nome, capa: cat.imagem_url || 'img/categorias/filme.svg', detalhe: `a partir de ${brl(menorPreco(cat))}`, larga: true, rotulo: 'Você quer patrocinar' });
       return;
     }
+    if (!m && !c) return;
+    // conta sem foto e nome ainda: completa agora (só quando tenta patrocinar)
+    if (!est.perfil?.confirmado) { abrirCadastro().then((ok) => { if (ok) { if (m) abrirMetas(m); else abrirFolha(est.categorias.find((x) => String(x.id) === c)); } }); return; }
     if (m) { abrirMetas(m); return; }
-    if (c) abrirFolha(est.categorias.find((x) => String(x.id) === c));
+    abrirFolha(est.categorias.find((x) => String(x.id) === c));
   };
 }
 
@@ -1644,7 +1714,7 @@ const CHAVE_PENDENTE = 'pedido-pendente';
 async function patrocinar(pedido, resumo) {
   if (!est.usuario) {
     sessionStorage.setItem(CHAVE_PENDENTE, JSON.stringify({ pedido, resumo }));
-    abrirLogin('Para patrocinar, entre com sua conta Google. Depois você volta direto para este pedido.');
+    abrirLogin('Entre para patrocinar. Depois você volta direto para este pedido.');
     return;
   }
   if (!est.perfil?.confirmado) {

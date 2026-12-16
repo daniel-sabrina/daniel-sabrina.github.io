@@ -1721,3 +1721,45 @@ body.com-tutorial { overflow: hidden; }
 .ent-larga { flex-direction: column; align-items: flex-start; }
 .ent-larga .ent-capa { width: 100%; max-width: 260px; aspect-ratio: 16 / 9; }
 @media (min-width: 481px) { .ent-larga { flex-direction: row; align-items: flex-end; } .ent-larga .ent-capa { width: 168px; } }
+
+/* ===== Janela de entrar (usuário e senha ou Google) ===== */
+.modal.modal-conta { width: min(420px, 100%); padding: 30px 30px 26px; background: #111821; border: 1px solid rgba(255, 255, 255, .08); }
+.cx-logo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; display: block; margin-bottom: 18px; box-shadow: 0 0 0 2px rgba(236, 72, 153, .5); }
+.modal-conta h3 { margin: 0; font-size: 22px; letter-spacing: -.01em; }
+.cx-sub { margin: 4px 0 18px; color: var(--suave); font-size: 15px; line-height: 1.45; }
+.cx-sub + .cx-sub { margin-top: -8px; }
+.cx-escolha { display: flex; align-items: center; gap: 12px; margin: -4px 0 18px; padding: 8px 12px 8px 8px; border-radius: 12px; background: rgba(236, 72, 153, .08); border: 1px solid rgba(236, 72, 153, .22); }
+.cx-escolha img { width: 54px; height: 54px; border-radius: 8px; object-fit: cover; flex: none; }
+.cx-escolha span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.cx-escolha small { font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #f9a8d4; }
+.cx-escolha b { font-size: 15px; overflow-wrap: anywhere; }
+.cx-escolha em { font-style: normal; font-size: 12.5px; color: var(--suave); }
+.cx-rot { display: block; margin: 0 0 7px; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #c3cad5; }
+.cx-campo { width: 100%; box-sizing: border-box; height: 46px; padding: 0 14px; border-radius: 6px; border: 1px solid transparent; background: #1f2731; color: #fff; font: inherit; font-size: 15.5px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.cx-campo::placeholder { color: #8b95a3; }
+.cx-campo:focus { border-color: rgba(236, 72, 153, .7); box-shadow: 0 0 0 3px rgba(236, 72, 153, .18); }
+#cx-form > .cx-campo, #cx-form > .cx-senha { margin-bottom: 16px; }
+#cx-form > .cx-dica { display: block; margin: -10px 0 14px; font-size: 12px; color: #8b95a3; }
+.cx-senha { position: relative; display: block; }
+.cx-senha .cx-campo { padding-right: 46px; }
+.cx-olho { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: #8b95a3; cursor: pointer; border-radius: 6px; }
+.cx-olho .ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.cx-olho.on { color: #f9a8d4; }
+.cx-link { border: 0; background: none; padding: 0; font: inherit; color: #c3cad5; cursor: pointer; }
+.cx-link:hover { color: #fff; text-decoration: underline; }
+.cx-esqueci { display: block; margin: -6px 0 18px auto; font-size: 14px; }
+.cx-erro { margin: 0 0 12px; padding: 9px 12px; border-radius: 6px; background: rgba(239, 68, 68, .12); border: 1px solid rgba(239, 68, 68, .35); color: #fca5a5; font-size: 13.5px; }
+.cx-principal { width: 100%; height: 44px; border: 0; border-radius: 6px; background: #fff; color: #111821; font: inherit; font-size: 14px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; cursor: pointer; transition: transform .1s, background .15s; }
+.cx-principal:hover { background: #f1f1f4; }
+.cx-principal:active { transform: scale(.99); }
+.cx-principal[disabled] { opacity: .7; cursor: wait; }
+.cx-outros { display: flex; align-items: center; gap: 10px; margin-top: 30px; }
+.cx-outros > span { color: #8b95a3; font-size: 14px; flex: none; }
+.cx-sec { flex: 1; min-width: 0; height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 6px; background: #1f2731; color: #fff; font: inherit; font-size: 13px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; transition: background .15s; }
+.cx-sec:hover { background: #29323e; }
+.cx-sec svg { width: 16px; height: 16px; flex: none; }
+.cx-so { margin-top: 14px; }
+@media (max-width: 480px) {
+  .modal.modal-conta { padding: 26px 20px 22px; }
+  .cx-sec { font-size: 12px; letter-spacing: .05em; }
+}

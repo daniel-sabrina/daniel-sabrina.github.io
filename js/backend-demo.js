@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpdz9y6';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpdz9y6';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpe7ph2';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpe7ph2';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -219,6 +219,26 @@ export function criar() {
       bd.usuario = { id: 'voce', email: 'voce@exemplo.com' };
       if (!perfilDe('voce')) bd.perfis.push({ id: 'voce', nome: 'Visitante de Teste', foto_url: null, confirmado: false, criado_em: new Date().toISOString() });
       salvar(); avisar();
+    },
+    // conta com e-mail e senha (na demonstração fica só neste navegador)
+    async entrarSenha(login, senha) {
+      await espera(400);
+      const c = (bd.contas || []).find((x) => x.usuario === login.trim().toLowerCase().replace(/^@/, ''));
+      if (!c || c.senha !== senha) throw new Error('Usuário ou senha incorretos. (Na demonstração, crie uma conta primeiro.)');
+      bd.usuario = { id: c.id, email: c.email }; salvar(); avisar();
+      return bd.usuario;
+    },
+    async criarConta({ usuario, senha }) {
+      await espera(500);
+      const u = usuario.trim().toLowerCase().replace(/^@/, '');
+      if (senha.length < 6) throw new Error('A senha precisa ter pelo menos 6 caracteres.');
+      bd.contas = bd.contas || [];
+      if (bd.contas.some((x) => x.usuario === u)) throw new Error('Esse nome de usuário já existe. Escolha outro.');
+      const id = 'conta-' + Date.now();
+      bd.contas.push({ id, usuario: u, senha });
+      bd.perfis.push({ id, nome: u, foto_url: null, confirmado: false, criado_em: new Date().toISOString() });
+      bd.usuario = { id, email: null }; salvar(); avisar();
+      return { entrou: true };
     },
     async sair() { bd.usuario = null; salvar(); avisar(); },
     async perfil() { return bd.usuario ? copia(perfilDe(bd.usuario.id)) : null; },
