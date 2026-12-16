@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpdc302';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpdc302';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxpdnb2a';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxpdnb2a';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -237,7 +237,20 @@ export function criar() {
         .sort((a, b) => b.criado_em.localeCompare(a.criado_em)));
     },
 
-    async buscarCatalogo() { return []; },
+    // catálogo de mentira (no site de verdade é o TMDB), só para dar para testar a escolha
+    async buscarCatalogo(q) {
+      await espera(250);
+      const lista = [
+        { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220 },
+        { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35 },
+        { id: 9003, midia: 'movie', titulo: 'O Senhor dos Anéis', ano: '2001', m: 120 },
+        { id: 9004, midia: 'tv', titulo: 'Frieren', ano: '2023', m: 280, generos: [16], pais: ['JP'], idioma: 'ja' },
+        { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, generos: [16], pais: ['US'], idioma: 'en' },
+        { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, pais: ['US'], idioma: 'en' },
+      ];
+      const n = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, ...x }) => ({ ...x, capa: capaExemplo(x.titulo, m) }));
+    },
     async buscarTemporadas() { return []; },
     async buscarDuracao() { return null; },
     async statusPatrocinio() { return 'pendente'; },

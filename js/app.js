@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpdc302';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdc302';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdc302';
-import { ligarVoltar } from './voltar.js?v=mxpdc302';
+import { api, modoDemo } from './api.js?v=mxpdnb2a';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpdnb2a';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpdnb2a';
+import { ligarVoltar } from './voltar.js?v=mxpdnb2a';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpdc302';
+} from './util.js?v=mxpdnb2a';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -51,7 +51,10 @@ async function iniciar() {
   renderOpcoes();
 
   await Promise.all([renderSemana(), renderPodio(), carregarConta(), renderCalendario()]);
+  // conta nova: cria o perfil (foto e nome) antes de continuar
+  if (est.usuario && !est.perfil?.confirmado && !sessionStorage.getItem(CHAVE_PENDENTE)) await abrirCadastro();
   retomarPedidoPendente();
+  retomarRascunho();
   ligarTutorial();
   ligarTrocas();
 }
@@ -268,26 +271,139 @@ function renderConta() {
   };
 }
 
-function abrirLogin(motivo = '') {
-  marcar('pediu_login', motivo ? 'para patrocinar' : '');
+// Janela de entrar: mostra o que a pessoa escolheu (capa e título) e um botão grande do Google
+function abrirLogin(motivo = '', escolha = null) {
+  marcar('pediu_login', escolha ? 'escolheu no catálogo' : motivo ? 'para patrocinar' : '');
   try { sessionStorage.setItem('rastro-login', '1'); } catch { /* ignora */ }
+  const capa = escolha?.capa || '';
+  const topo = escolha ? `<div class="ent-topo">
+      <div class="ent-fundo" style="background-image:url('${esc(capa || 'img/categorias/filme.svg')}')"></div>
+      <img class="ent-capa" src="${esc(capa || 'img/categorias/filme.svg')}" alt="">
+      <div class="ent-escolha"><small>Você escolheu</small><b>${esc(escolha.titulo)}</b>${escolha.detalhe ? `<span>${esc(escolha.detalhe)}</span>` : ''}</div>
+    </div>` : `<div class="ent-topo ent-topo-marca"><img class="ent-avatar" src="${esc(est.site?.avatar_url || 'img/favicon.svg')}" alt=""></div>`;
   const m = abrirModal(`
-    <h3>Entre para patrocinar</h3>
-    <p class="sub">${motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.'}</p>
-    <div class="modal-acoes">
-      <button class="btn btn-google btn-grande" id="m-google">${ICONE_GOOGLE} Continuar com Google</button>
-    </div>
-    <p class="dica" style="text-align:center">Usamos só seu nome, foto e e-mail (para o recibo do pagamento). Com a conta, suas visitas ao site ficam ligadas ao seu perfil, e só os donos do site veem isso. <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>`);
+    ${topo}
+    <div class="ent-corpo">
+      <h3>${escolha ? 'Falta só entrar' : 'Entre para patrocinar'}</h3>
+      <p class="sub">${escolha ? 'Entre com sua conta Google para continuar. Seu pedido fica guardado e você volta direto para ele.' : (motivo || 'Você entra uma vez com sua conta Google e escolhe o nome e a foto que vão aparecer na agenda e no pódio.')}</p>
+      <button class="btn btn-google btn-grande ent-google" id="m-google">${ICONE_GOOGLE} Continuar com Google</button>
+      <ul class="ent-vantagens">
+        <li>${icone('check')}<span><b>Sem senha:</b> entra com o Google em um toque</span></li>
+        <li>${icone('estrela')}<span><b>Seu nome e foto</b> na agenda e no pódio do mês</span></li>
+        <li>${icone('cadeado')}<span><b>Pagamento seguro</b> por PIX ou cartão no Mercado Pago</span></li>
+      </ul>
+      <p class="ent-nota">Usamos só seu nome, foto e e-mail (para o recibo). <a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>
+    </div>`, { classe: 'modal-entrar' });
   $('#m-google', m).onclick = async (e) => {
     carregando(e.currentTarget, true, 'Abrindo o Google…');
     try {
       await api.entrar();
-      if (modoDemo) { fecharModal(); est.usuario = await api.usuario(); await carregarConta(); retomarPedidoPendente(); }
+      if (modoDemo) {
+        fecharModal(); est.usuario = await api.usuario(); await carregarConta();
+        if (!est.perfil?.confirmado && !sessionStorage.getItem(CHAVE_PENDENTE)) await abrirCadastro();
+        retomarPedidoPendente(); retomarRascunho();
+      }
     } catch (err) { aviso(err.message, 'erro'); carregando(e.currentTarget, false); }
   };
 }
 
+// Escolheu no catálogo sem estar com a conta: guarda o pedido até aqui e volta nele depois de entrar
+const CHAVE_RASCUNHO = 'rascunho-catalogo';
+function pedirLoginNoCatalogo(r) {
+  try {
+    sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify({
+      categoria: est.categoria?.id, fixa: !!est.catFixa, dia: est.dia, periodo: est.periodo, r,
+    }));
+  } catch { /* ignora */ }
+  const detalhe = [est.categoria?.nome, est.dia ? fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }) : '', est.periodo ? nomePeriodo(est.periodo) : ''].filter(Boolean).join(' · ');
+  abrirLogin('', { titulo: r.titulo, capa: r.capa, detalhe });
+}
+async function retomarRascunho() {
+  let salvo = null;
+  try { salvo = JSON.parse(sessionStorage.getItem(CHAVE_RASCUNHO) || 'null'); } catch { /* ignora */ }
+  if (!salvo || !est.usuario) return;
+  sessionStorage.removeItem(CHAVE_RASCUNHO);
+  const c = est.categorias.find((x) => String(x.id) === String(salvo.categoria));
+  if (!c || !salvo.dia) return;
+  abrirFolha(salvo.fixa ? c : null);
+  est.dia = salvo.dia; est.periodo = salvo.periodo; est.ref = deYmd(salvo.dia); est.faixaMes = segundaDe(salvo.dia);
+  await renderCalendario();
+  if (estadoSlot(salvo.dia, salvo.periodo) !== 'livre') { aviso('Esse horário não está mais livre. Escolha outro.', 'erro', 6000); return; }
+  est.categoria = c;
+  renderPainelDia();
+  mostrarPasso('dia');
+  est.escolherCatalogo?.(salvo.r);
+  aviso('Pronto, você entrou! Seu pedido continua daqui.');
+}
+
+// Criar conta (1ª vez): passo 1 escolhe a foto (obrigatória), passo 2 escolhe o nome
+function abrirCadastro() {
+  return new Promise((resolver) => {
+    const fotoGoogle = est.perfil?.foto_url || '';
+    let fotoNova = null;       // arquivo enviado agora
+    let usarGoogle = false;    // ou a foto da conta Google
+    let nome = est.perfil?.nome || '';
+    let feito = false;
+    const m = abrirModal('<div id="cad"></div>', { classe: 'modal-cadastro', aoFechar: () => resolver(feito) });
+    const caixa = $('#cad', m);
+    const previa = () => (fotoNova ? URL.createObjectURL(fotoNova) : usarGoogle ? fotoGoogle : '');
+    const passos = (n) => `<div class="cad-passos"><span class="${n >= 1 ? 'on' : ''}">1 · Foto</span><i></i><span class="${n >= 2 ? 'on' : ''}">2 · Nome</span></div>`;
+    const passo1 = () => {
+      const src = previa();
+      caixa.innerHTML = `${passos(1)}
+        <h3>Escolha sua foto</h3>
+        <p class="sub">Ela aparece na agenda e no pódio, ao lado do que você patrocinar.</p>
+        <label class="cad-foto${src ? ' tem' : ''}">
+          ${src ? `<img src="${esc(src)}" alt="Sua foto">` : `<span class="cad-vazia">${icone('camera')}<b>Toque para escolher</b><small>da galeria ou da câmera</small></span>`}
+          <span class="cad-troca">${icone('camera')}</span>
+          <input type="file" id="cad-arq" accept="image/*">
+        </label>
+        ${fotoGoogle ? `<button type="button" class="cad-google${usarGoogle ? ' on' : ''}" id="cad-google"><img src="${esc(fotoGoogle)}" alt="">Usar a foto da minha conta Google${usarGoogle ? ` ${icone('check')}` : ''}</button>` : ''}
+        <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="cad-seguir" ${src ? '' : 'disabled'}>Continuar</button></div>
+        ${src ? '' : '<p class="cad-aviso">Escolha uma foto para continuar.</p>'}`;
+      $('#cad-arq', m).onchange = async (e) => {
+        const arq = e.target.files[0];
+        if (!arq) return;
+        try { fotoNova = await reduzirImagem(arq, 320); usarGoogle = false; passo1(); } catch (err) { aviso(err.message, 'erro'); }
+      };
+      const g = $('#cad-google', m); if (g) g.onclick = () => { usarGoogle = true; fotoNova = null; passo1(); };
+      $('#cad-seguir', m).onclick = () => { if (previa()) passo2(); };
+    };
+    const passo2 = () => {
+      caixa.innerHTML = `${passos(2)}
+        <div class="cad-mini"><img src="${esc(previa())}" alt=""><button type="button" class="cad-voltar" id="cad-voltar">Trocar foto</button></div>
+        <h3>Como te chamam?</h3>
+        <p class="sub">Esse nome aparece na agenda e no pódio. Dá para mudar depois.</p>
+        <form id="cad-form">
+          <input class="campo campo-grande" id="cad-nome" maxlength="40" required value="${esc(nome)}" placeholder="Seu nome ou apelido da live" autocomplete="nickname">
+          <div class="modal-acoes"><button class="btn btn-primario btn-grande" type="submit">Pronto, criar meu perfil</button></div>
+        </form>`;
+      const campo = $('#cad-nome', m);
+      setTimeout(() => campo.focus(), 50);
+      campo.oninput = () => { nome = campo.value; };
+      $('#cad-voltar', m).onclick = passo1;
+      $('#cad-form', m).onsubmit = async (e) => {
+        e.preventDefault();
+        nome = campo.value.trim();
+        if (nome.length < 2) { aviso('Escreva um nome com pelo menos 2 letras.', 'erro'); return; }
+        const b = e.submitter || $('button[type=submit]', m);
+        carregando(b, true, 'Criando…');
+        try {
+          est.perfil = await api.salvarPerfil({ nome, foto: fotoNova });
+          marcar('completou_cadastro');
+          feito = true;
+          renderConta();
+          aviso(`Bem-vindo(a), ${nome}!`);
+          fecharModal();
+        } catch (err) { aviso(err.message, 'erro'); carregando(b, false); }
+      };
+    };
+    passo1();
+  });
+}
+
 function abrirPerfil({ obrigatorio = false } = {}) {
+  if (obrigatorio) return abrirCadastro();
   return new Promise((resolver) => {
     const nomeAtual = est.perfil?.nome || '';
     let fotoNova = null;
@@ -1298,7 +1414,9 @@ function ligarBuscaCatalogo() {
       });
     }
     redesenharEps();
+    if (!est.usuario) pedirLoginNoCatalogo(r);
   };
+  est.escolherCatalogo = escolher;
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
     est.form.capa = ''; est.form.duracao = null; est.form.catalogo = null;
@@ -1518,7 +1636,7 @@ async function patrocinar(pedido, resumo) {
     return;
   }
   if (!est.perfil?.confirmado) {
-    const ok = await abrirPerfil({ obrigatorio: true });
+    const ok = await abrirCadastro();
     if (!ok) return;
   }
   confirmarPedido(pedido, resumo);

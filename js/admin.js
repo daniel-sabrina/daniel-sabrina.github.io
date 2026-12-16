@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxpdc302';
+import { api, modoDemo } from './api.js?v=mxpdnb2a';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxpdc302';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpdc302';
-import { ligarVoltar } from './voltar.js?v=mxpdc302';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpdc302';
+} from './util.js?v=mxpdnb2a';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpdnb2a';
+import { ligarVoltar } from './voltar.js?v=mxpdnb2a';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpdnb2a';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
