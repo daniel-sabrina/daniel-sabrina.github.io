@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxpewrwh';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxpewrwh';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpewrwh';
-import { ligarVoltar } from './voltar.js?v=mxpewrwh';
+import { api, modoDemo } from './api.js?v=mxpf903b';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxpf903b';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxpf903b';
+import { ligarVoltar } from './voltar.js?v=mxpf903b';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxpewrwh';
+} from './util.js?v=mxpf903b';
 
 const $ = (s, el = document) => el.querySelector(s);
 

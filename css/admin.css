@@ -578,3 +578,18 @@ body.tela-fixa .massa .lim-massa label:has(.hm), .lim-massa label:has(.hm) { gri
   .linha-conta .acoes { grid-column: 1 / -1; }
   #ct-busca { width: 100% !important; }
 }
+
+/* Lançar manual: quem patrocinou (conta do site ou só um nome) */
+.quem-patro { display: grid; gap: 10px; }
+.seg-quem { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(255, 255, 255, .05); border: 1px solid var(--borda); }
+.seg-quem label { position: relative; display: flex; align-items: center; justify-content: center; text-align: center; min-height: 40px; padding: 6px 10px; border-radius: 9px; font-size: 13.5px; font-weight: 600; color: var(--suave); cursor: pointer; }
+.seg-quem input { position: absolute; opacity: 0; pointer-events: none; }
+.seg-quem label:has(input:checked) { background: var(--grad, linear-gradient(135deg, #a855f7, #ec4899)); color: #fff; }
+.quem-conta .lista-contas { max-height: 220px; margin-top: 8px; }
+.conta-op small { font-weight: 500; color: var(--suave); font-size: 12px; }
+.conta-escolhida { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(236, 72, 153, .5); background: rgba(236, 72, 153, .08); }
+.conta-escolhida img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; }
+.conta-escolhida span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.conta-escolhida small { color: var(--suave); font-size: 12.5px; }
+.dica-quem { margin: 8px 0 0; font-size: 12.5px; color: var(--suave); }
+.linha-conta .acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }

@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxpewrwh';
+import { api, modoDemo } from './api.js?v=mxpf903b';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem,
-} from './util.js?v=mxpewrwh';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpewrwh';
-import { ligarVoltar } from './voltar.js?v=mxpewrwh';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpewrwh';
+} from './util.js?v=mxpf903b';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxpf903b';
+import { ligarVoltar } from './voltar.js?v=mxpf903b';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras } from './tempo.js?v=mxpf903b';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -321,16 +321,24 @@ async function abaContas() {
         <div style="min-width:0"><h4>${esc(c.nome || c.usuario || '—')}${c.dono ? ' <span class="ct-tag dono">Dono</span>' : ''}${c.bloqueado ? ' <span class="ct-tag bloq">Bloqueada</span>' : ''}${!c.confirmado ? ' <span class="ct-tag">Sem foto ainda</span>' : ''}</h4>
           <div class="meta-l">${c.tipo === 'usuario' ? `@${esc(c.usuario)}` : esc(c.email || '')} · ${esc(NOME_TIPO[c.tipo] || c.tipo)}</div>
           <div class="meta-l">Desde ${new Date(c.criado_em).toLocaleDateString('pt-BR')}${c.patrocinios ? ` · ${c.patrocinios} patrocínio${c.patrocinios > 1 ? 's' : ''} · ${brl(c.total)}` : ' · nenhum patrocínio'}</div></div>
-        <div class="acoes"><button class="btn btn-vidro btn-mini" data-ct="${esc(c.id)}">Editar</button></div></div>`).join('')
+        <div class="acoes"><button class="btn btn-vidro btn-mini" data-lancar="${esc(c.id)}">${icone('mais')} Lançar patrocínio</button><button class="btn btn-vidro btn-mini" data-ct="${esc(c.id)}">Editar</button></div></div>`).join('')
       : '<div class="vazio">Nenhuma conta encontrada.</div>';
   };
   desenhar();
   $('#ct-busca').oninput = (e) => { est.ctBusca = e.target.value; desenhar(); };
   $('#ct-filtro').onchange = (e) => { est.ctFiltro = e.target.value; desenhar(); };
   $('#ct-lista').onclick = (e) => {
+    const lc = e.target.closest('[data-lancar]')?.dataset.lancar;
+    if (lc) { lancarParaConta(lista.find((x) => x.id === lc)); return; }
     const id = e.target.closest('[data-ct]')?.dataset.ct;
     if (id) editarConta(lista.find((x) => x.id === id));
   };
+}
+
+async function lancarParaConta(c) {
+  est.categorias = est.categorias?.length ? est.categorias : await api.categorias({ todas: true });
+  est.metas = est.metas?.length ? est.metas : await api.metas({ todas: true });
+  editarPatrocinio(null, { conta: c });
 }
 
 async function editarConta(c) {
@@ -401,7 +409,7 @@ async function editarConta(c) {
   };
 }
 
-function editarPatrocinio(p) {
+function editarPatrocinio(p, { conta = null } = {}) {
   const novo = !p;
   p = p ? { ...p } : { status: 'pago', quantidade: 1, valor: 0, periodo: 'noite', data: hoje() };
   const ehMeta = !!p.meta_id;
@@ -414,13 +422,23 @@ function editarPatrocinio(p) {
       ${novo ? `<div class="inteiro"><span class="rotulo">Tipo</span><select class="campo" name="destino">
         <option value="horario">Horário na agenda</option>${est.metas.map((x) => `<option value="meta:${esc(x.id)}">Meta: ${esc(x.titulo)}</option>`).join('')}</select></div>
 ` : ''}
-      ${manual ? `<div class="inteiro patro-ed">
+      ${novo ? `<div class="inteiro quem-patro"><span class="rotulo">Quem patrocinou</span>
+        <div class="seg-quem" role="radiogroup">
+          <label><input type="radio" name="quem" value="conta" ${conta ? 'checked' : ''}> Pessoa com conta no site</label>
+          <label><input type="radio" name="quem" value="nome" ${conta ? '' : 'checked'}> Só um nome</label></div>
+        <div class="quem-conta" ${conta ? '' : 'hidden'}>
+          <div class="conta-escolhida" id="fp-conta"></div>
+          <input class="campo" id="fp-conta-busca" placeholder="Buscar pelo nome ou @usuário…" autocomplete="off">
+          <ul class="lista-contas" id="fp-contas"></ul>
+          <p class="dica-quem">Fica na conta da pessoa: aparece com a foto e o nome dela no pódio e em "Meus patrocínios", como se ela tivesse pagado pelo site.</p>
+        </div></div>` : ''}
+      ${manual ? `<div class="inteiro patro-ed${novo ? ' quem-nome' : ''}" ${novo && conta ? 'hidden' : ''}>
         <img id="fp-foto-img" src="${esc(fotoOu(p.foto_livre, p.nome_livre || '?'))}" alt="">
         <div><span class="rotulo">Nome do patrocinador</span><input class="campo" name="nome_livre" required maxlength="40" value="${esc(p.nome_livre || '')}"></div>
         <div class="linha-botoes"><button type="button" class="btn btn-vidro" id="fp-foto">${icone('camera')} ${p.foto_livre ? 'Trocar foto' : 'Escolher foto'}</button>
           <button type="button" class="btn btn-vidro" id="fp-foto-tirar" ${p.foto_livre ? '' : 'hidden'}>${icone('lixo')} Tirar foto</button></div>
         ${novo ? '' : `<label class="chk inteiro"><input type="checkbox" name="foto_todos" checked> Usar esta foto em todos os patrocínios com esse nome</label>
-        <div class="ligar-conta inteiro"><div><b>A pessoa já entrou no site com o Google?</b><small>Ligue à conta dela para não virar duas pessoas no pódio.</small></div>
+        <div class="ligar-conta inteiro"><div><b>A pessoa já tem conta no site?</b><small>Ligue à conta dela para não virar duas pessoas no pódio.</small></div>
           <button type="button" class="btn btn-vidro" id="fp-ligar">${icone('usuario')} Ligar a uma conta</button></div>`}
       </div>` : ''}
       <div class="inteiro campos-horario" ${ehMeta ? 'hidden' : ''}>
@@ -448,6 +466,47 @@ function editarPatrocinio(p) {
 
   const f = $('#fp', m);
   let fotoLivre = p.foto_livre || null;
+  // escolher a conta de quem patrocinou (Google ou usuário e senha)
+  let contaSel = conta;
+  if (novo) {
+    let contas = null;
+    const sem = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const mostrarSel = () => {
+      $('#fp-conta', m).innerHTML = contaSel ? `<img src="${esc(fotoOu(contaSel.foto_url, contaSel.nome))}" alt=""><span><b>${esc(contaSel.nome || contaSel.usuario || '')}</b><small>${contaSel.usuario ? '@' + esc(contaSel.usuario) : esc(contaSel.email || 'conta Google')}</small></span><button type="button" class="btn btn-vidro btn-mini" id="fp-conta-trocar">Trocar</button>` : '';
+      $('#fp-conta', m).hidden = !contaSel;
+      $('#fp-conta-busca', m).hidden = !!contaSel;
+      $('#fp-contas', m).hidden = !!contaSel;
+      const tr = $('#fp-conta-trocar', m); if (tr) tr.onclick = () => { contaSel = null; mostrarSel(); desenharContas(); $('#fp-conta-busca', m).focus(); };
+    };
+    const desenharContas = async () => {
+      if (!contas) {
+        $('#fp-contas', m).innerHTML = '<li class="sub">Carregando contas…</li>';
+        try { contas = (await api.adminContas('listar')).contas; } catch { contas = (await api.contas()).map((c) => ({ ...c })); }
+      }
+      const termo = sem($('#fp-conta-busca', m).value.trim());
+      const achadas = contas.filter((c) => !termo || [c.nome, c.usuario, c.email].some((x) => sem(x).includes(termo))).slice(0, 30);
+      $('#fp-contas', m).innerHTML = achadas.length ? achadas.map((c) => `<li><button type="button" class="conta-op" data-id="${esc(c.id)}">
+          <img src="${esc(fotoOu(c.foto_url, c.nome))}" alt=""><b>${esc(c.nome || c.usuario || '')}<small>${c.usuario ? ' @' + esc(c.usuario) : c.email ? ' ' + esc(c.email) : ''}</small></b>${icone('direita')}</button></li>`).join('')
+        : '<li class="sub">Nenhuma conta encontrada. A pessoa precisa criar a conta no site primeiro.</li>';
+    };
+    $('#fp-contas', m).onclick = (e) => {
+      const id = e.target.closest('[data-id]')?.dataset.id;
+      if (!id) return;
+      contaSel = contas.find((c) => c.id === id);
+      mostrarSel();
+    };
+    $('#fp-conta-busca', m).oninput = desenharContas;
+    const trocarQuem = () => {
+      const porConta = f.elements.quem.value === 'conta';
+      $('.quem-conta', m).hidden = !porConta;
+      $('.quem-nome', m).hidden = porConta;
+      f.elements.nome_livre.required = !porConta;
+      if (porConta && !contaSel) desenharContas();
+    };
+    m.querySelectorAll('[name=quem]').forEach((r) => { r.onchange = trocarQuem; });
+    mostrarSel();
+    trocarQuem();
+  }
   const destino = f.elements.destino;
   if (destino) {
     destino.onchange = () => {
@@ -529,7 +588,10 @@ function editarPatrocinio(p) {
         Object.assign(reg, { categoria_id: c.id, categoria_nome: c.nome, quantidade: Number(v.quantidade) || 1 });
       }
     }
-    if (manual) Object.assign(reg, { nome_livre: v.nome_livre.trim(), foto_livre: fotoLivre });
+    if (novo && v.quem === 'conta') {
+      if (!contaSel) { aviso('Escolha a conta de quem patrocinou.', 'erro'); return; }
+      Object.assign(reg, { user_id: contaSel.id, nome_livre: null, foto_livre: null });
+    } else if (manual) Object.assign(reg, { nome_livre: v.nome_livre.trim(), foto_livre: fotoLivre });
     if (novo) reg.pago_em = v.status === 'pago' ? new Date().toISOString() : null;
     else if (v.status === 'pago' && !p.pago_em) reg.pago_em = new Date().toISOString();
     const b = e.submitter;
@@ -538,7 +600,9 @@ function editarPatrocinio(p) {
       await api.salvarPatrocinio(reg);
       // mesma foto nos outros lançamentos com esse nome (pódio, agenda, vitrine)
       if (manual && !novo && v.foto_todos) await api.fotoPatrocinadorLivre(reg.nome_livre, fotoLivre);
-      fecharModal(); aviso('Salvo!'); abaPatrocinios();
+      fecharModal();
+      aviso(reg.user_id && novo ? `Lançado na conta de ${contaSel.nome || contaSel.usuario}.` : 'Salvo!');
+      if (est.aba === 'contas') abaContas(); else abaPatrocinios();
     } catch (err) {
       aviso(/duplicate|unique/i.test(err.message) ? 'Já existe um patrocínio pago nesse dia e período.' : err.message, 'erro');
       carregando(b, false);
@@ -563,10 +627,10 @@ async function escolherConta(nome) {
   const contas = await api.contas();
   const m = abrirModal(`
     <h3>Ligar "${esc(nome)}" a uma conta</h3>
-    <p class="sub">Escolha quem é essa pessoa entre as contas que já entraram no site. Todos os patrocínios lançados à mão com o nome "${esc(nome)}" passam a ser dessa conta: no pódio vira uma pessoa só, com a foto do Google, e eles aparecem em "Meus patrocínios" dela.</p>
+    <p class="sub">Escolha quem é essa pessoa entre as contas que já entraram no site. Todos os patrocínios lançados à mão com o nome "${esc(nome)}" passam a ser dessa conta: no pódio vira uma pessoa só, com a foto da conta, e eles aparecem em "Meus patrocínios" dela.</p>
     <input class="campo" id="lc-busca" placeholder="Buscar pelo nome…" value="${esc(nome)}">
     <ul class="lista-contas" id="lc-lista"></ul>
-    <p class="sub" style="margin-top:10px">Não achou? A pessoa precisa entrar no site uma vez com o Google (só entrar, não precisa pagar).</p>`);
+    <p class="sub" style="margin-top:10px">Não achou? A pessoa precisa criar a conta no site uma vez (Google ou usuário e senha; não precisa pagar).</p>`);
   const lista = $('#lc-lista', m);
   const sem = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const desenhar = () => {
