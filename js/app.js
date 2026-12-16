@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqdj8g2';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqdj8g2';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqdj8g2';
-import { ligarVoltar } from './voltar.js?v=mxqdj8g2';
+import { api, modoDemo } from './api.js?v=mxqeitvr';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxqeitvr';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqeitvr';
+import { ligarVoltar } from './voltar.js?v=mxqeitvr';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqdj8g2';
+} from './util.js?v=mxqeitvr';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -1329,10 +1329,12 @@ function htmlAno() {
   return html + '</div>';
 }
 
+const NOME_VISTA = { semana: 'Semana', mes: 'Mês', ano: 'Ano' };
+const diaCurto = (d) => { const x = deYmd(d); return `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}`; };
 function ligarCalendario() {
   document.querySelector('.abas').onclick = (e) => {
     const v = e.target.closest('[data-vista]')?.dataset.vista;
-    if (v && v !== est.vista) { est.vista = v; if (est.dia) est.ref = deYmd(est.dia); renderCalendario(); }
+    if (v && v !== est.vista) { est.vista = v; marcar('cal_vista', NOME_VISTA[v]); if (est.dia) est.ref = deYmd(est.dia); renderCalendario(); }
   };
   $('#cal-ant').innerHTML = icone('esquerda');
   $('#cal-prox').innerHTML = icone('direita');
@@ -1342,25 +1344,29 @@ function ligarCalendario() {
     else if (est.vista === 'mes') est.ref = new Date(r.getFullYear(), r.getMonth() + n, 1);
     else est.ref = new Date(r.getFullYear() + n, 0, 1);
     renderCalendario();
+    marcar('cal_navegou', `${n < 0 ? '‹ anterior' : 'próximo ›'} · ${NOME_VISTA[est.vista]} · ${$('#cal-rotulo')?.textContent || ''}`);
   };
   $('#cal-ant').onclick = () => mover(-1);
   $('#cal-prox').onclick = () => mover(1);
-  $('#cal-hoje').onclick = () => { est.ref = new Date(); renderCalendario(); };
+  $('#cal-hoje').onclick = () => { est.ref = new Date(); renderCalendario(); marcar('cal_navegou', `Hoje · ${NOME_VISTA[est.vista]}`); };
   $('#cal-corpo').onclick = (e) => {
     const mes = e.target.closest('[data-mes]');
-    if (mes) { est.vista = 'mes'; est.ref = new Date(est.ref.getFullYear(), Number(mes.dataset.mes), 1); renderCalendario(); return; }
+    if (mes) { marcar('cal_mes', `${MESES[Number(mes.dataset.mes)]} ${est.ref.getFullYear()}`); est.vista = 'mes'; est.ref = new Date(est.ref.getFullYear(), Number(mes.dataset.mes), 1); renderCalendario(); return; }
     const capa = e.target.closest('[data-capa-dia]');
     if (capa) {
       // abre os detalhes já mostrando o item que estava na capa
       const itens = pagosDoDia(capa.dataset.capaDia);
       const doPer = capa.dataset.capaPer ? itens.filter((x) => x.periodo === capa.dataset.capaPer) : null;
       const foco = doPer ? itens.indexOf(doPer[Number(capa.dataset.i || 0)] || doPer[0]) : Number(capa.dataset.i || 0);
+      marcar('cal_capa', `${diaCurto(capa.dataset.capaDia)} · ${NOME_VISTA[est.vista]}`);
       abrirDetalhesDia(capa.dataset.capaDia, foco);
       return;
     }
     const b = e.target.closest('[data-dia]');
     if (!b || b.disabled) return;
     const d = b.dataset.dia;
+    if (b.dataset.per) marcar('cal_periodo', `${nomePeriodo(b.dataset.per)} · ${diaCurto(d)}`);
+    else marcar('cal_dia', `${diaCurto(d)} · ${NOME_VISTA[est.vista]}`);
     // tocar num dia de outra semana: a faixa de capas passa a mostrar aquela semana
     if (est.vista === 'mes' && segundaDe(d) !== est.faixaMes) { est.faixaMes = segundaDe(d); trocarFaixa(); return; }
     if (est.vista === 'ano' && b.dataset.mesFaixa && est.faixaAno?.[b.dataset.mesFaixa] && segundaDe(d) !== est.faixaAno[b.dataset.mesFaixa]) {
@@ -1423,6 +1429,7 @@ async function abrirDetalhesDia(d, foco = -1) {
     ${livre ? '<button class="btn btn-primario btn-grande dd-patrocinar">Patrocinar neste dia</button>' : ''}`, { classe: 'modal-dia' });
   m.querySelector('.dd-foco')?.scrollIntoView({ block: 'nearest' });
   m.querySelector('.dd-patrocinar')?.addEventListener('click', () => {
+    marcar('cal_patrocinar', `${diaCurto(d)} · detalhes do dia`);
     fecharModal();
     if ($('#folha').hidden) abrirFolha();
     if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
@@ -1448,7 +1455,8 @@ function mostrarPasso(passo) {
 }
 
 function abrirFolha(categoria = null) {
-  if (categoria) marcar('abriu_opcao', categoria.nome); else marcar('abriu_calendario');
+  if (categoria) marcar('abriu_opcao', categoria.nome);
+  marcar('abriu_calendario', categoria ? categoria.nome : 'Ver calendário');
   est.catFixa = categoria;
   est.categoria = categoria;
   est.form = { opcao: 0, quantidade: 1, titulo: '', capa: '', mensagem: '', tmdb: null, temporadas: [], temporada: 1, ep: 1 };
@@ -1858,6 +1866,7 @@ function ligarFormulario() {
   $('#f-msg').addEventListener('input', (e) => { est.form.mensagem = e.target.value; });
   f.onsubmit = (e) => {
     e.preventDefault();
+    if (est.dia) marcar('cal_patrocinar', `${diaCurto(est.dia)}${est.periodo ? ' · ' + nomePeriodo(est.periodo).toLowerCase() : ''} · ${c.nome || ''}`);
     if (c.pede_titulo && !est.form.titulo.trim()) { $('#f-titulo').focus(); return; }
     if (usaCatalogo(c) && tipoCatalogo(c) && !est.form.catalogo) {
       const cx = $('#f-res');

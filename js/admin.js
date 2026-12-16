@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxqdj8g2';
+import { api, modoDemo } from './api.js?v=mxqeitvr';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxqdj8g2';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqdj8g2';
-import { ligarVoltar } from './voltar.js?v=mxqdj8g2';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqdj8g2';
+} from './util.js?v=mxqeitvr';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqeitvr';
+import { ligarVoltar } from './voltar.js?v=mxqeitvr';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqeitvr';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -995,7 +995,28 @@ const PASSOS = {
   fechou_tutorial: ['Tutorial', 'check'],
   viu_dia: ['Viu os patrocínios do dia', 'calendario'],
   viu_metas: ['Viu as metas', 'alvo'],
+  cal_vista: ['Calendário: trocou a vista', 'calendario'],
+  cal_navegou: ['Calendário: mudou a data', 'direita'],
+  cal_dia: ['Calendário: clicou no dia', 'calendario'],
+  cal_mes: ['Calendário: clicou no mês', 'calendario'],
+  cal_periodo: ['Calendário: clicou no período', 'relogio'],
+  cal_capa: ['Calendário: clicou na capa', 'play'],
+  cal_patrocinar: ['Calendário: foi patrocinar', 'cartao'],
 };
+// ações do calendário mostradas na visão "Calendário": chave, rótulo curto, cor, como reconhece
+const CAL_ACOES = [
+  ['abrir', 'Abriu', '#a78bfa', (x) => x.tipo === 'abriu_calendario'],
+  ['semana', 'Semana', '#38bdf8', (x) => x.tipo === 'cal_vista' && x.detalhe === 'Semana'],
+  ['mes', 'Mês', '#2dd4bf', (x) => x.tipo === 'cal_vista' && x.detalhe === 'Mês'],
+  ['ano', 'Ano', '#a3e635', (x) => x.tipo === 'cal_vista' && x.detalhe === 'Ano'],
+  ['navegou', '‹ › e Hoje', '#94a3b8', (x) => x.tipo === 'cal_navegou'],
+  ['dia', 'Clicou em dia', '#f472b6', (x) => x.tipo === 'cal_dia' || x.tipo === 'escolheu_dia'],
+  ['mesclick', 'Clicou no mês', '#facc15', (x) => x.tipo === 'cal_mes'],
+  ['periodo', 'Período', '#fb923c', (x) => x.tipo === 'cal_periodo' || x.tipo === 'escolheu_periodo'],
+  ['capa', 'Capa / detalhes', '#c084fc', (x) => x.tipo === 'cal_capa' || x.tipo === 'viu_dia'],
+  ['patro', 'Foi patrocinar', '#ef4444', (x) => x.tipo === 'cal_patrocinar'],
+];
+const acaoCal = (x) => CAL_ACOES.find((a) => a[3](x));
 const FUNIL = [
   ['Entraram no site', () => true],
   ['Viram as opções', (p) => p.some((x) => ['viu_opcoes', 'abriu_opcao', 'abriu_meta', 'abriu_calendario'].includes(x.tipo))],
@@ -1231,6 +1252,47 @@ async function abaAcessos(atualizando = false) {
       <ol>${p.map((x) => `<li class="${x.tipo === 'pagou' ? 'ok' : ''}"><time>${esc(hhmm(new Date(x.criado_em)))}</time>${icone(PASSOS[x.tipo]?.[1] || 'direita')}<span>${esc(textoPasso(x))}</span></li>`).join('')}</ol></details>`;
   };
 
+  // ---- calendário: como as pessoas usam ("Ver calendário" e as janelas de cada tipo)
+  const calEv = listaPassos.filter((x) => +new Date(x.criado_em) >= J.ini && acaoCal(x));
+  const calTot = new Map(CAL_ACOES.map((a) => [a[0], 0]));
+  const calBaldes = Array.from({ length: J.baldes }, () => new Map());
+  const diasClic = new Map(), abertoDe = new Map(), calVisitas = new Map();
+  calEv.forEach((x) => {
+    const a = acaoCal(x);
+    calTot.set(a[0], calTot.get(a[0]) + 1);
+    const b = calBaldes[indice(+new Date(x.criado_em), J.ini)];
+    if (b) b.set(a[0], (b.get(a[0]) || 0) + 1);
+    const dia = /(\d{2}\/\d{2})/.exec(x.detalhe || '')?.[1];
+    if (dia && ['dia', 'periodo', 'capa'].includes(a[0])) diasClic.set(dia, (diasClic.get(dia) || 0) + 1);
+    if (a[0] === 'abrir') { const de = x.detalhe || 'Ver calendário'; abertoDe.set(de, (abertoDe.get(de) || 0) + 1); }
+    if (!calVisitas.has(x.acesso_id)) calVisitas.set(x.acesso_id, []);
+    calVisitas.get(x.acesso_id).push(x);
+  });
+  const calMax = Math.max(1, ...calBaldes.map((m) => [...m.values()].reduce((s, n) => s + n, 0)));
+  const diasTop = [...diasClic].sort((a, b) => b[1] - a[1]).slice(0, 10);
+  const abertoTop = [...abertoDe].sort((a, b) => b[1] - a[1]);
+  const porId = new Map(todos.map((a) => [a.id, a]));
+  const barraLista = (itens, cor, ico) => `<ul class="ac-partes">${itens.map(([nome, n]) => `<li>${icone(ico(nome))}<div><div class="ac-o-linha"><span>${esc(nome)}</span><b>${n}</b></div><div class="ac-barra"><i style="width:${Math.max(3, (n / itens[0][1]) * 100)}%;background:${cor}"></i></div></div></li>`).join('')}</ul>`;
+  const htmlCalVisita = ([id, ev]) => {
+    const a = porId.get(id) || {};
+    const pf = perfis.get(a.user_id);
+    const t0 = +new Date(ev[0].criado_em), t1 = +new Date(ev.at(-1).criado_em);
+    const quem = pf ? `${fotoPessoa(pf, 'ac-av ac-av-p')}<button class="ac-nome-btn" data-pessoa="${esc(pf.id)}">${esc(pf.nome || 'Sem nome')}</button>` : `<b>${esc(a.origem ? nomeOrigem(a.origem) : 'Visitante')}</b>`;
+    const info = `${esc(nomeDia(t0))} ${esc(hhmm(t0))} · ${ev.length} ${ev.length === 1 ? 'ação' : 'ações'}${t1 - t0 >= 1000 ? ` em ${esc(fmtDuracao((t1 - t0) / 1000))}` : ''}${a.duracao_seg ? ` · no site ${esc(fmtDuracao(a.duracao_seg))}` : ''}`;
+    const passos = ev.map((x) => {
+      const ac = acaoCal(x);
+      const det = x.detalhe && !['semana', 'mes', 'ano'].includes(ac[0]) ? `: ${esc(x.detalhe)}` : '';
+      return `<li style="--c:${ac[2]}" title="${esc(hhmm(new Date(x.criado_em)))}"><i></i>${esc(ac[1])}${det}</li>`;
+    }).join('');
+    return `<li><div class="ac-cal-quem">${quem}<small>${info}</small></div><ol class="ac-cal-passos">${passos}</ol></li>`;
+  };
+  const calVisitasHtml = [...calVisitas].sort((a, b) => +new Date(b[1].at(-1).criado_em) - +new Date(a[1].at(-1).criado_em)).slice(0, 60);
+  const calColunas = calBaldes.map((m, i) => {
+    const tot = [...m.values()].reduce((s, n) => s + n, 0);
+    const pilha = CAL_ACOES.filter((a) => m.get(a[0])).map((a) => `<i style="flex:${m.get(a[0])};background:${a[2]}"></i>`).join('');
+    return `<button type="button" class="ac-col ac-col-cal ${futuro(i) ? 'futuro' : ''}" data-ci="${i}" aria-label="${esc(rotuloBalde(i))}: ${tot}"><span class="ac-pilha" style="height:${(tot / calMax) * 100}%">${pilha}</span></button>`;
+  }).join('');
+
   // ---- linha do tempo
   const idsContas = [...new Set(atual.map((a) => a.user_id).filter(Boolean))];
   const [primeiras, listaPerfis] = await Promise.all([
@@ -1273,7 +1335,7 @@ async function abaAcessos(atualizando = false) {
   const agoraAntes = document.getElementById('ac-agora-bloco')?.innerHTML;
   const miniAntes = document.getElementById('ac-agora-mini')?.innerHTML;
   est.acVista = est.acVista || 'geral';
-  const VISTAS = [['geral', 'Visão geral'], ['origens', 'Origens e links'], ['tempo', `Linha do tempo · ${atual.length}`], ['andaram', 'Por onde andaram'], ...(temTempo ? [['agora', 'No site agora']] : [])];
+  const VISTAS = [['geral', 'Visão geral'], ['origens', 'Origens e links'], ['tempo', `Linha do tempo · ${atual.length}`], ['andaram', 'Por onde andaram'], ['calendario', `Calendário · ${calEv.length}`], ...(temTempo ? [['agora', 'No site agora']] : [])];
   const tituloGraf = `Acessos ${J.passo && J.passo < 3600e3 ? `a cada ${J.passo / 60e3 === 1 ? 'minuto' : `${J.passo / 60e3} minutos`}` : J.passo ? 'por hora' : 'por dia'}`;
   const kpi = (rot, val, delta, antes) => `<div class="cartao ac-num"><span>${rot}</span><b>${val}</b><small>${delta}${antes ? `<em>antes ${antes}</em>` : ''}</small></div>`;
   $('#aba').innerHTML = `<div class="ac-raiz">
@@ -1355,6 +1417,28 @@ async function abaAcessos(atualizando = false) {
         </div>` : '<div class="cartao"><p class="sub">Ainda não há passos registrados nesse período.</p></div>'}
       </section>
 
+      <section class="ac-vista ac-v-cal" data-v="calendario">
+        <div class="cartao ac-graf-cartao ac-cal-graf">
+          <div class="ac-graf-cab"><h3 class="ac-tit">Uso do calendário ${J.passo && J.passo < 3600e3 ? 'por minuto' : J.passo ? 'por hora' : 'por dia'}</h3></div>
+          <div class="ac-cal-tot">${CAL_ACOES.map(([k, nome, cor]) => `<span class="${calTot.get(k) ? '' : 'zero'}"><i style="background:${cor}"></i>${esc(nome)} <b>${calTot.get(k)}</b></span>`).join('')}</div>
+          ${calEv.length ? `<div class="ac-graf-area"><div class="ac-graf" style="--n:${J.baldes}">${calColunas}</div><div class="ac-dica" id="ac-cal-dica" hidden></div></div>
+          <div class="ac-eixo">${marcas.map((i, k) => `<span style="left:${((i + 0.5) / J.baldes) * 100}%" class="${k === 0 ? 'ini' : k === marcas.length - 1 ? 'fim' : ''}">${esc(k === marcas.length - 1 && J.rolando ? 'agora' : rotuloBalde(i, true))}</span>`).join('')}</div>`
+          : '<p class="sub">Ninguém mexeu no calendário nesse período ainda.</p>'}
+        </div>
+        <div class="cartao ac-cartao-rola ac-cal-dias">
+          <h3 class="ac-tit">Dias mais clicados</h3>
+          <div class="ac-rola" data-rola="caldias">
+            ${diasTop.length ? barraLista(diasTop, '#f472b6', () => 'calendario') : '<p class="sub">Nenhum dia clicado ainda.</p>'}
+            <h3 class="ac-tit ac-tit-2">Abriram o calendário por</h3>
+            ${abertoTop.length ? barraLista(abertoTop, '#a78bfa', (de) => (de === 'Ver calendário' ? 'calendario' : 'play')) : '<p class="sub">Ninguém abriu ainda.</p>'}
+          </div>
+        </div>
+        <div class="cartao ac-cartao-rola ac-cal-visitas">
+          <h3 class="ac-tit">Quem usou e o que fez <small>${calVisitas.size} ${calVisitas.size === 1 ? 'visita' : 'visitas'}</small></h3>
+          <div class="ac-rola" data-rola="calvisitas">${calVisitasHtml.length ? `<ul class="ac-cal-lista">${calVisitasHtml.map(htmlCalVisita).join('')}</ul>` : '<p class="sub">Ninguém usou o calendário nesse período.</p>'}</div>
+        </div>
+      </section>
+
       ${temTempo ? `<section class="ac-vista" data-v="agora">
         <div class="cartao ac-cartao-rola"><div class="ac-rola" data-rola="agora" id="ac-agora-bloco">${agoraAntes || '<p class="sub">Vendo quem está no site…</p>'}</div></div>
       </section>` : ''}
@@ -1395,6 +1479,23 @@ async function abaAcessos(atualizando = false) {
     col.onclick = () => mostrarDica(col);
   });
   area.onpointerleave = (e) => { if (e.pointerType === 'mouse') { dica.hidden = true; aba.querySelectorAll('.ac-col.sel').forEach((c) => c.classList.remove('sel')); } };
+
+  // dica do gráfico do calendário
+  const calDica = $('#ac-cal-dica'), calArea = aba.querySelector('.ac-cal-graf .ac-graf-area');
+  aba.querySelectorAll('.ac-col-cal').forEach((col) => {
+    const ver = () => {
+      const i = Number(col.dataset.ci), m = calBaldes[i];
+      aba.querySelectorAll('.ac-col-cal.sel').forEach((c) => c.classList.remove('sel'));
+      col.classList.add('sel');
+      const linhas = CAL_ACOES.filter((a) => m.get(a[0])).map((a) => `<div class="ac-dica-o"><i class="ac-dica-cor" style="background:${a[2]}"></i><span>${esc(a[1])}</span><b>${m.get(a[0])}</b></div>`).join('');
+      calDica.innerHTML = `<b>${esc(rotuloBalde(i))}</b>${linhas || '<div class="ac-dica-o"><span>Nada nesse horário</span></div>'}`;
+      calDica.hidden = false;
+      const r = calArea.getBoundingClientRect(), c = col.getBoundingClientRect(), larg = calDica.offsetWidth;
+      calDica.style.left = `${Math.min(Math.max(0, c.left - r.left + c.width / 2 - larg / 2), r.width - larg)}px`;
+    };
+    col.onpointerenter = ver; col.onfocus = ver; col.onclick = ver;
+  });
+  if (calArea) calArea.onpointerleave = (e) => { if (e.pointerType === 'mouse') calDica.hidden = true; };
 
   // gerador de link
   const mostrarLink = (nome) => {
