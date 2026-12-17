@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxrdmg5o';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxrdmg5o';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrdmg5o';
-import { ligarVoltar } from './voltar.js?v=mxrdmg5o';
+import { api, modoDemo } from './api.js?v=mxrdrcd0';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxrdrcd0';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrdrcd0';
+import { ligarVoltar } from './voltar.js?v=mxrdrcd0';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxrdmg5o';
+} from './util.js?v=mxrdrcd0';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -646,6 +646,7 @@ async function renderSemana() {
     </li>`;
   }
   lista.innerHTML = html;
+  requestAnimationFrame(() => { medirListaAgenda(); dicaRolagem(lista, 'dica-agenda-v1'); });
   const abrirDaAgenda = async (li) => {
     const d = li.dataset.verDia;
     if (!est.porDia?.has(d)) { try { await carregarIntervalo(deYmd(d), deYmd(d)); } catch { /* mostra o que tiver */ } }
@@ -851,6 +852,58 @@ function dicaListaPodio() {
   setTimeout(() => ir(0, alvo, 550, () => setTimeout(() => ir(alvo, 0, 650), 250)), 450);
 }
 window.addEventListener('resize', () => { clearTimeout(medirListaPodio.t); medirListaPodio.t = setTimeout(() => medirListaPodio(), 150); });
+
+// ---------- Agenda no celular: uma rolagem só (a da lista), que termina antes da barra de baixo ----------
+function medirListaAgenda() {
+  const ol = document.getElementById('lista-semana');
+  const mais = document.getElementById('agenda-mais');
+  if (!ol) return;
+  ol.style.maxHeight = '';
+  ol.style.flex = '';
+  const celular = matchMedia('(max-width: 860px)').matches && document.body.dataset.aba === 'inicio';
+  if (!celular || !ol.offsetHeight) { if (mais) mais.hidden = true; ol.classList.remove('tem-mais'); return; }
+  const tela = document.querySelector('.tela');
+  if (tela) tela.scrollTop = 0;
+  window.scrollTo(0, 0);
+  const nav = document.querySelector('.abas-celular');
+  const fundo = (nav && nav.offsetHeight ? nav.getBoundingClientRect().top : (window.visualViewport?.height || innerHeight)) - 8;
+  const reserva = mais ? 24 : 0; // espaço do aviso "Role para ver mais"
+  const livre = Math.max(120, Math.floor(fundo - ol.getBoundingClientRect().top - reserva));
+  ol.style.flex = 'none';
+  ol.style.maxHeight = `${livre}px`;
+  atualizarMaisAgenda();
+}
+function atualizarMaisAgenda() {
+  const ol = document.getElementById('lista-semana'), mais = document.getElementById('agenda-mais');
+  if (!ol || !mais) return;
+  const celular = matchMedia('(max-width: 860px)').matches;
+  const tem = celular && ol.scrollHeight > ol.clientHeight + 2;
+  ol.classList.toggle('tem-mais', tem && ol.scrollHeight - ol.clientHeight - ol.scrollTop > 4);
+  mais.hidden = !tem || ol.scrollTop > 8;
+}
+document.getElementById('lista-semana')?.addEventListener('scroll', atualizarMaisAgenda, { passive: true });
+const remedirAgenda = () => { clearTimeout(remedirAgenda.t); remedirAgenda.t = setTimeout(medirListaAgenda, 150); };
+window.addEventListener('resize', remedirAgenda);
+window.visualViewport?.addEventListener('resize', remedirAgenda);
+window.addEventListener('orientationchange', () => setTimeout(medirListaAgenda, 300));
+// Mostra que dá para rolar: desce um pouco e volta (uma vez por visita, só se houver mais coisa)
+function dicaRolagem(el, chave) {
+  if (!el || !el.offsetHeight || el.scrollHeight <= el.clientHeight + 2) return;
+  if (!matchMedia('(max-width: 860px)').matches) return;
+  try { if (sessionStorage.getItem(chave)) return; sessionStorage.setItem(chave, '1'); } catch { /* segue */ }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; // fica só o degradê e o aviso
+  const alvo = Math.min(52, el.scrollHeight - el.clientHeight);
+  const ir = (de, ate, ms, depois) => {
+    const t0 = performance.now();
+    const passo = (t) => {
+      const k = Math.min(1, (t - t0) / ms), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      el.scrollTop = de + (ate - de) * e;
+      if (k < 1) requestAnimationFrame(passo); else depois?.();
+    };
+    requestAnimationFrame(passo);
+  };
+  setTimeout(() => ir(0, alvo, 550, () => setTimeout(() => ir(alvo, 0, 650, atualizarMaisAgenda), 250)), 450);
+}
 
 // capas e títulos de cada pessoa trocando em loop
 function girarRanking(raiz) {
@@ -1776,6 +1829,7 @@ function ligarTela() {
     const a = e.target.closest('[data-ir]')?.dataset.ir;
     if (a) document.body.dataset.aba = a;
     if (a === 'podio') requestAnimationFrame(() => { medirListaPodio(); dicaListaPodio(); });
+    if (a === 'inicio') requestAnimationFrame(() => { medirListaAgenda(); dicaRolagem(document.getElementById('lista-semana'), 'dica-agenda-v1'); });
   };
 }
 

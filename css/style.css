@@ -1980,3 +1980,22 @@ html, body { overflow-x: clip; max-width: 100%; }
 .resumo-saldo .ico { width: 15px; height: 15px; color: #4ade80; }
 .resumo-saldo b { color: #4ade80; text-align: right; }
 .resumo-saldo strong { font-size: 20px; text-align: right; }
+
+/* ===== Agenda no celular: uma rolagem só (a da lista), que termina antes da barra de baixo ===== */
+.agenda-mais { display: none; }
+@media (max-width: 860px) {
+  /* a página nunca rola (no Android, 100vh inclui a barra de endereço e sobrava uma segunda rolagem) */
+  html:has(body.app) { overflow: hidden; height: 100%; overscroll-behavior: none; }
+  body.app { min-height: 0; overflow: hidden; overscroll-behavior: none; }
+  body[data-aba="inicio"] .tela { overflow: hidden; }
+  body[data-aba="inicio"] .bloco-agenda { overflow: hidden; }
+  body[data-aba="inicio"] #lista-semana { overscroll-behavior: contain; padding-bottom: 12px; scroll-padding-bottom: 12px; margin-right: 0; padding-right: 0; }
+  body[data-aba="inicio"] #lista-semana.tem-mais { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 34px), transparent); }
+  body[data-aba="inicio"] .agenda-mais { display: block; flex: none; margin: 4px 0 0; text-align: center; font-size: 12px; line-height: 20px; font-weight: 600; color: #f9a8d4; animation: rank-mais 1.6s ease-in-out infinite; }
+  body[data-aba="inicio"] .agenda-mais[hidden] { display: none; }
+}
+@media (max-width: 860px) and (prefers-reduced-motion: reduce) { body[data-aba="inicio"] .agenda-mais { animation: none; } }
+/* Pódio no celular: a lista já é medida para terminar antes da barra; a aba não rola (só a lista) */
+@media (max-width: 860px) {
+  body[data-aba="podio"] .tela { overflow-y: hidden; padding-bottom: 0; }
+}
