@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrlp23m';
-import { minutosPedido } from './tempo.js?v=mxrlp23m';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrm0ert';
+import { minutosPedido } from './tempo.js?v=mxrm0ert';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));

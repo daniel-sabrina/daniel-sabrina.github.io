@@ -2017,3 +2017,15 @@ html, body { overflow-x: clip; max-width: 100%; }
 .valores-ocultos .meus-valor .mv-nao { display: inline; }
 .meus-valor { display: inline-block; white-space: nowrap; }
 .f-saldo[hidden] { display: none; }
+
+/* Celular: sem barra de rolagem visível nas listas (a rolagem continua; as colunas ficam simétricas) */
+@media (max-width: 860px) {
+  .opcoes-grade, .rolagem, #lista-semana, .rank-lista, .tela, .lista-meus, .modal, .folha-corpo, #cal-corpo, .it-corpo, .dd-lista, .tr-res, .busca-res {
+    scrollbar-width: none; -ms-overflow-style: none; scrollbar-gutter: auto;
+  }
+  .opcoes-grade::-webkit-scrollbar, .rolagem::-webkit-scrollbar, #lista-semana::-webkit-scrollbar, .rank-lista::-webkit-scrollbar, .tela::-webkit-scrollbar,
+  .lista-meus::-webkit-scrollbar, .modal::-webkit-scrollbar, .folha-corpo::-webkit-scrollbar, #cal-corpo::-webkit-scrollbar, .it-corpo::-webkit-scrollbar,
+  .dd-lista::-webkit-scrollbar, .tr-res::-webkit-scrollbar, .busca-res::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .opcoes-grade { padding-right: 0; margin-right: 0; }
+  .rank-lista, body[data-aba="podio"] .bloco-podio .rank-lista { padding-right: 0; }
+}
