@@ -2029,3 +2029,13 @@ html, body { overflow-x: clip; max-width: 100%; }
   .opcoes-grade { padding-right: 0; margin-right: 0; }
   .rank-lista, body[data-aba="podio"] .bloco-podio .rank-lista { padding-right: 0; }
 }
+
+/* Tirar da agenda (mudar de dia) */
+.it-troca-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.it-troca-botoes .btn { padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.meus-botoes { display: flex; gap: 6px; }
+.meus-tirar { color: #fca5a5; }
+.modal.modal-tirar { width: min(460px, 100%); }
+.modal-tirar .tirar { display: grid; gap: 12px; }
+.modal-tirar h3, .modal-tirar p { margin: 0; }
+.modal-tirar .modal-acoes { display: grid; gap: 8px; }

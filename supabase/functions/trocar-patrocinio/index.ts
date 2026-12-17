@@ -6,6 +6,8 @@
 //  * o preço do título novo cabe no que foi pago mais o saldo da pessoa;
 //    a sobra vira saldo; se custar mais, a diferença sai do saldo (o banco confere de novo, com trava);
 //  * a quantidade de episódios cabe no máximo do período (o dono define no painel).
+// Com { acao: 'tirar' }: tira o patrocínio da agenda (no mesmo prazo) e o valor todo volta como saldo,
+// para a pessoa patrocinar outro dia. O período fica livre para outra pessoa.
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -92,6 +94,35 @@ Deno.serve(async (req) => {
     if (p.status !== 'pago' || !p.data || !p.periodo) return resposta({ erro: 'Só dá para trocar um patrocínio pago com dia marcado.' }, 400);
     if (Date.now() >= prazoDaTroca(p.data, Number(site?.troca_horas_antes) || 0).getTime()) {
       return resposta({ erro: 'O prazo para trocar já acabou: a troca vale só até o dia anterior à live.' }, 400);
+    }
+
+    // ---------- tirar da agenda: o valor vira saldo ----------
+    if (pedido.acao === 'tirar') {
+      const valor = centavos(Number(p.valor) || 0);
+      const usado = centavos(Number(p.saldo_usado) || 0);
+      const { data: tirado, error: erroTirar } = await db.from('patrocinios').update({ status: 'cancelado' })
+        .eq('id', p.id).eq('status', 'pago').select('id');
+      if (erroTirar) return resposta({ erro: 'Não foi possível tirar da agenda: ' + erroTirar.message }, 500);
+      if (!tirado?.length) return resposta({ erro: 'Esse patrocínio acabou de mudar. Abra de novo.' }, 409);
+      // o saldo que ele usava volta sozinho (patrocínio cancelado não conta); o resto (pago em dinheiro) vira crédito
+      const credito = centavos(valor - usado);
+      if (credito > 0) {
+        const { error: erroCred } = await db.from('saldo_creditos').insert({
+          user_id: user.id, valor: credito, patrocinio_id: p.id,
+          motivo: `Tirou da agenda: ${p.titulo || ''} (${p.data} ${p.periodo})`.slice(0, 200),
+        });
+        if (erroCred) {
+          await db.from('patrocinios').update({ status: 'pago' }).eq('id', p.id).eq('status', 'cancelado');
+          return resposta({ erro: 'Não foi possível tirar da agenda agora. Tente de novo.' }, 500);
+        }
+      }
+      await db.from('trocas_patrocinio').insert({
+        patrocinio_id: p.id, user_id: user.id,
+        de_titulo: p.titulo, de_capa: p.capa_url, de_valor: valor, de_minutos: p.minutos, de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
+        para_titulo: null, para_valor: 0, credito: valor,
+      });
+      const { data: saldoNovo } = await db.rpc('saldo_de', { p_user: user.id });
+      return resposta({ ok: true, tirado: true, devolvido: valor, saldo: Number(saldoNovo) || 0 });
     }
 
     const { data: cat } = await db.from('categorias').select('*').eq('id', p.categoria_id).maybeSingle();

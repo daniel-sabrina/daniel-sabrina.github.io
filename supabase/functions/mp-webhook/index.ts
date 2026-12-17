@@ -77,6 +77,10 @@ Deno.serve(async (req) => {
       if (registro.status === 'pendente' || ['refunded', 'charged_back'].includes(pg.status)) {
         await db.from('patrocinios').update({ status: 'cancelado', mp_payment_id: idPagamento }).eq('id', referencia);
       }
+      // dinheiro devolvido ou contestado: o saldo que esse patrocínio gerou (tirar da agenda, troca) sai junto
+      if (['refunded', 'charged_back'].includes(pg.status)) {
+        await db.from('saldo_creditos').delete().eq('patrocinio_id', referencia);
+      }
     }
     return ok();
   } catch (e) {

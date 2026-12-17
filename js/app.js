@@ -1,14 +1,14 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxrm0ert';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxrm0ert';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrm0ert';
-import { ligarVoltar } from './voltar.js?v=mxrm0ert';
+import { api, modoDemo } from './api.js?v=mxro5zuv';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxro5zuv';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxro5zuv';
+import { ligarVoltar } from './voltar.js?v=mxro5zuv';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxrm0ert';
+} from './util.js?v=mxro5zuv';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -604,9 +604,10 @@ async function abrirMeus() {
   $('#l-meus', m).innerHTML = lista.length ? lista.map((p) => `
     <li><div><b>${esc(p.titulo || p.categoria_nome)}</b>
       <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${textoEps(p)}` : ''} · ${valor(p.valor)}</small></div>
-      <span class="meus-dir"><span class="status ${p.status}">${nomes[p.status] ?? p.status}</span>${p.status === 'pago' && p.categoria_id && podeTrocar(p) ? `<button type="button" class="btn btn-vidro btn-mini" data-trocar-meu="${esc(String(p.id))}">Trocar</button>` : ''}</span></li>`).join('')
+      <span class="meus-dir"><span class="status ${p.status}">${nomes[p.status] ?? p.status}</span>${p.status === 'pago' && p.categoria_id && podeTrocar(p) ? `<span class="meus-botoes"><button type="button" class="btn btn-vidro btn-mini" data-trocar-meu="${esc(String(p.id))}">Trocar</button><button type="button" class="btn btn-vidro btn-mini meus-tirar" data-tirar-meu="${esc(String(p.id))}">Tirar</button></span>` : ''}</span></li>`).join('')
     : '<li>Você ainda não patrocinou nada. Que tal escolher um dia? 😉</li>';
   m.querySelectorAll('[data-trocar-meu]').forEach((b) => { b.onclick = () => { const p = lista.find((x) => String(x.id) === b.dataset.trocarMeu); abrirTroca(p, p, () => abrirMeus()); }; });
+  m.querySelectorAll('[data-tirar-meu]').forEach((b) => { b.onclick = () => { const p = lista.find((x) => String(x.id) === b.dataset.tirarMeu); abrirTirar(p, () => abrirMeus()); }; });
 }
 
 // =====================================================================
@@ -1637,8 +1638,9 @@ async function abrirItem(d, k = 0, { daLista = false } = {}) {
             <a class="btn btn-vidro" target="_blank" rel="noopener noreferrer" href="https://www.themoviedb.org/search?language=pt-BR&query=${q(busca)}" data-busca="tmdb">${icone('busca')} Mais informações</a>
             <a class="btn btn-vidro" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${q(`${busca} ${tipoTxt}`.trim())}" data-busca="google">${ICONE_GOOGLE} Pesquisar no Google</a>
           </div>
-          ${meu && podeTrocar(o) ? `<div class="it-troca"><button type="button" class="btn btn-primario" data-trocar>${icone('copiar')} Trocar título</button>
-            <small>Você patrocinou. Pode trocar até ${esc(textoPrazo(o.data))}.</small></div>` : ''}
+          ${meu && podeTrocar(o) ? `<div class="it-troca"><div class="it-troca-botoes"><button type="button" class="btn btn-primario" data-trocar>${icone('copiar')} Trocar título</button>
+            <button type="button" class="btn btn-vidro" data-tirar>${icone('calendario')} Mudar de dia</button></div>
+            <small>Você patrocinou. Pode trocar ou mudar de dia até ${esc(textoPrazo(o.data))}.</small></div>` : ''}
           ${meu && !podeTrocar(o) && est.site?.troca_ativa !== false && o.data >= hoje() ? '<p class="it-aviso">O prazo para trocar este título já acabou (vale até o dia anterior).</p>' : ''}
         </div>
       </div>`;
@@ -1647,6 +1649,7 @@ async function abrirItem(d, k = 0, { daLista = false } = {}) {
     caixa.querySelector('.it-seta.prox')?.addEventListener('click', () => ir(1));
     caixa.querySelectorAll('[data-busca]').forEach((a) => { a.onclick = () => marcar('buscou_titulo', `${a.dataset.busca} · ${busca}`.slice(0, 60)); });
     caixa.querySelector('[data-trocar]')?.addEventListener('click', () => abrirTroca(o, meu, () => abrirItem(d, i)));
+    caixa.querySelector('[data-tirar]')?.addEventListener('click', () => abrirTirar(meu, () => abrirItem(d, i)));
   };
   const ir = (passo) => { i = (i + passo + itens.length) % itens.length; desenhar(passo); };
   // deslizar o dedo para os lados troca de patrocínio
@@ -1660,6 +1663,39 @@ async function abrirItem(d, k = 0, { daLista = false } = {}) {
   });
   m.addEventListener('keydown', (e) => { if (itens.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.closest('input')) ir(e.key === 'ArrowRight' ? 1 : -1); });
   desenhar();
+}
+
+// ---------- Tirar da agenda (só quem patrocinou, no mesmo prazo da troca): o valor vira saldo ----------
+function abrirTirar(meu, voltar) {
+  const valor = Number(meu.valor) || 0;
+  const per = PERIODOS.find((p) => p.id === meu.periodo);
+  const c = est.categorias.find((x) => String(x.id) === String(meu.categoria_id));
+  marcar('abriu_tirar', `${meu.titulo || ''}`);
+  const m = abrirModal(`<div class="tirar">
+      <h3>Mudar de dia</h3>
+      <p class="sub">Tirar <b>${esc(meu.titulo || meu.categoria_nome || '')}</b> de <b>${esc(fmtDia(meu.data, { weekday: 'long', day: 'numeric', month: 'short' }))}</b>${per ? ` (${esc(per.nome)})` : ''} da agenda?</p>
+      <p class="tr-saldo">${icone('estrela')}<span>Os <b>${brl(valor)}</b> voltam para o seu <b>saldo</b>. Depois é só escolher outro dia: o saldo é descontado sozinho.</span></p>
+      <p class="dica">O período fica livre para outra pessoa. O saldo não vira dinheiro de volta: ele vale para os próximos patrocínios.</p>
+      <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="ti-ok">Tirar e escolher outro dia</button><button class="btn btn-vidro" id="ti-voltar">Voltar</button></div>
+    </div>`, { classe: 'modal-tirar' });
+  $('#ti-voltar', m).onclick = () => voltar();
+  const ok = $('#ti-ok', m);
+  ok.onclick = async () => {
+    carregando(ok, true, 'Tirando…');
+    try {
+      const out = await api.trocarPatrocinio({ id: meu.id, acao: 'tirar' });
+      marcar('tirou_da_agenda', `${meu.titulo || ''} · ${meu.data}`);
+      est.meusCache = null;
+      est.saldo = out.saldo;
+      fecharModal();
+      aviso(`Tirado da agenda. ${brl(out.devolvido ?? valor)} voltaram para o seu saldo (total ${brl(out.saldo)}). Escolha outro dia.`, 'ok', 9000);
+      await Promise.all([renderSemana(), renderPodio(), carregarConta(), carregarIntervalo(deYmd(meu.data), deYmd(meu.data)).catch(() => {})]);
+      abrirFolha(c && c.ativo !== false ? c : null);
+    } catch (err) {
+      aviso(err.message, 'erro', 8000);
+      carregando(ok, false);
+    }
+  };
 }
 
 // ---------- Trocar o título (só quem patrocinou; o servidor confere tudo de novo) ----------
@@ -2311,7 +2347,7 @@ function retomarPedidoPendente() {
 function confirmarPedido(pedido, resumo) {
   const m = abrirModal(`
     <h3>Confirmar patrocínio</h3>
-    <p class="sub">O Mercado Pago abre numa aba nova para você pagar com PIX ou cartão. Esta página fica esperando e confirma sozinha.</p>
+    <p class="sub" id="c-sub">O Mercado Pago abre numa aba nova para você pagar com PIX ou cartão. Esta página fica esperando e confirma sozinha.</p>
     <div class="resumo-pedido"><img src="${esc(resumo.imagem || 'img/categorias/filme.svg')}" alt="">
       <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div></div>
     <div class="resumo-total" style="margin-top:14px"><div><small>Patrocinador</small>${esc(est.perfil?.nome || '')}</div><strong>${brl(resumo.valor)}</strong></div>
@@ -2320,7 +2356,7 @@ function confirmarPedido(pedido, resumo) {
       <button class="btn btn-primario btn-grande" id="c-pagar">Ir para o pagamento</button>
       <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Mercado Pago</span></div>
     </div>
-    <p class="dica" style="text-align:center">O horário fica reservado para você por ${est.site?.minutos_reserva || 30} minutos enquanto paga.</p>`);
+    <p class="dica" id="c-reserva" style="text-align:center">O horário fica reservado para você por ${est.site?.minutos_reserva || 30} minutos enquanto paga.</p>`);
   // saldo da pessoa (sobra de trocas): descontado deste pedido
   let usarSaldo = 0;
   (async () => {
@@ -2331,7 +2367,7 @@ function confirmarPedido(pedido, resumo) {
     const cx = $('#c-saldo', m);
     cx.hidden = false;
     cx.innerHTML = `<span>${icone('estrela')} Seu saldo</span><b>− ${brl(usarSaldo)}</b><span>Você paga</span><strong>${brl(resto)}</strong>`;
-    if (resto <= 0) { $('#c-pagar', m).textContent = 'Usar meu saldo e confirmar'; m.querySelector('.pagamento-info')?.setAttribute('hidden', ''); }
+    if (resto <= 0) { $('#c-pagar', m).textContent = 'Usar meu saldo e confirmar'; m.querySelector('.pagamento-info')?.setAttribute('hidden', ''); $('#c-sub', m).textContent = 'Seu saldo cobre tudo: não precisa pagar nada. É só confirmar.'; $('#c-reserva', m).hidden = true; }
   })();
   $('#c-pagar', m).onclick = async (e) => {
     const b = e.currentTarget;

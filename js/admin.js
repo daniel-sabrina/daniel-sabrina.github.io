@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxrm0ert';
+import { api, modoDemo } from './api.js?v=mxro5zuv';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxrm0ert';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrm0ert';
-import { ligarVoltar } from './voltar.js?v=mxrm0ert';
-import { minutosPorItem } from './tempo.js?v=mxrm0ert';
+} from './util.js?v=mxro5zuv';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxro5zuv';
+import { ligarVoltar } from './voltar.js?v=mxro5zuv';
+import { minutosPorItem } from './tempo.js?v=mxro5zuv';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -333,7 +333,7 @@ async function abrirTrocasSaldo(trocas) {
   caixa.innerHTML = trocas === null
     ? '<h3>Trocas e saldo</h3><p class="nr-aviso">Falta rodar no Supabase o SQL <code>supabase/migracao-2026-12-trocas-saldo.sql</code> e publicar a função <code>trocar-patrocinio</code>.</p>'
     : `<h3>Trocas e saldo</h3>
-      <p class="sub">Quem patrocinou pode trocar o título até o fim do dia anterior. Se o novo for mais barato, a sobra vira saldo da pessoa e é descontada no próximo patrocínio.</p>
+      <p class="sub">Quem patrocinou pode trocar o título ou tirar da agenda até o fim do dia anterior. A sobra de uma troca, ou o valor todo de quem tirou da agenda, vira saldo da pessoa e é descontado no próximo patrocínio.</p>
       <div class="ts-grade">
         <section><h4>Saldo das pessoas · ${comSaldo.length}</h4>
           ${comSaldo.length ? `<ul class="ts-lista">${comSaldo.map((x) => `<li>${quem(x.user_id)}<span class="ts-valor">${brl(x.saldo)}</span></li>`).join('')}</ul>` : '<p class="sub">Ninguém tem saldo agora.</p>'}
@@ -341,7 +341,7 @@ async function abrirTrocasSaldo(trocas) {
         <section><h4>Trocas · ${trocas.length}</h4>
           ${trocas.length ? `<ul class="ts-lista ts-trocas">${trocas.map((t) => `<li>
             <div class="ts-linha">${quem(t.user_id)}<time>${esc(quando(t.criado_em))}</time></div>
-            <div class="ts-de"><span>${esc(t.de_titulo || '')} <small>${brl(Number(t.de_valor) || 0)}</small></span>${icone('direita')}<span><b>${esc(t.para_titulo || '')}</b> <small>${brl(Number(t.para_valor) || 0)}</small></span></div>
+            <div class="ts-de"><span>${esc(t.de_titulo || '')} <small>${brl(Number(t.de_valor) || 0)}</small></span>${icone('direita')}${t.para_titulo ? `<span><b>${esc(t.para_titulo)}</b> <small>${brl(Number(t.para_valor) || 0)}</small></span>` : '<span><b>Tirou da agenda</b></span>'}</div>
             ${Number(t.credito) > 0 ? `<div class="ts-cred">+ ${brl(Number(t.credito))} de saldo</div>` : Number(t.credito) < 0 ? `<div class="ts-cred ts-usou">− ${brl(-Number(t.credito))} do saldo</div>` : ''}</li>`).join('')}</ul>` : '<p class="sub">Nenhuma troca ainda.</p>'}
         </section>
       </div>`;

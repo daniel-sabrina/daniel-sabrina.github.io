@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrm0ert';
-import { minutosPedido } from './tempo.js?v=mxrm0ert';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxro5zuv';
+import { minutosPedido } from './tempo.js?v=mxro5zuv';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -315,6 +315,19 @@ export function criar() {
       if (!p || p.user_id !== bd.usuario.id) throw new Error('Só quem patrocinou pode trocar o título.');
       if (p.status !== 'pago' || !p.data) throw new Error('Só dá para trocar um patrocínio pago com dia marcado.');
       if (Date.now() >= prazoTroca(p.data)) throw new Error('O prazo para trocar já acabou: a troca vale só até o dia anterior à live.');
+      if (pedido.acao === 'tirar') {
+        const valor = Math.round((Number(p.valor) || 0) * 100) / 100;
+        const credito = Math.round((valor - (Number(p.saldo_usado) || 0)) * 100) / 100;
+        p.status = 'cancelado';
+        bd.creditos = bd.creditos || [];
+        if (credito > 0) bd.creditos.push({ id: Date.now(), user_id: p.user_id, valor: credito, patrocinio_id: p.id, motivo: 'Tirou da agenda', criado_em: new Date().toISOString() });
+        bd.trocas = bd.trocas || [];
+        bd.trocas.push({ id: Date.now() + 1, patrocinio_id: p.id, user_id: p.user_id, criado_em: new Date().toISOString(),
+          de_titulo: p.titulo, de_capa: p.capa_url, de_valor: valor, de_minutos: minutosDe(p), de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
+          para_titulo: null, para_valor: 0, credito: valor });
+        salvar();
+        return { ok: true, tirado: true, devolvido: valor, saldo: saldoDe(p.user_id) };
+      }
       const c = bd.categorias.find((x) => x.id === p.categoria_id);
       const tipo = tipoDe(c);
       const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
