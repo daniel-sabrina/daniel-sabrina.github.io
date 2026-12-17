@@ -1,14 +1,14 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxrj7t4e';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxrj7t4e';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrj7t4e';
-import { ligarVoltar } from './voltar.js?v=mxrj7t4e';
+import { api, modoDemo } from './api.js?v=mxrkswqm';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxrkswqm';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrkswqm';
+import { ligarVoltar } from './voltar.js?v=mxrkswqm';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   regraCurto, precoCurto, ehCurto, precoItem,
-} from './util.js?v=mxrj7t4e';
+} from './util.js?v=mxrkswqm';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -588,13 +588,22 @@ function abrirPerfil({ obrigatorio = false } = {}) {
 
 async function abrirMeus() {
   marcar('abriu_meus');
-  const m = abrirModal(`<h3>Meus patrocínios</h3><p class="sub">Os últimos que você fez.</p><div id="l-saldo"></div><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul>`, { classe: 'largo' });
+  // valores começam escondidos; o olho mostra/esconde (sem texto)
+  const m = abrirModal(`<div class="meus-cab"><h3>Meus patrocínios</h3><button type="button" class="btn-icone meus-olho" id="l-olho" aria-label="Mostrar valores" aria-pressed="false" title="Mostrar valores">${icone('olhoFechado')}</button></div><p class="sub">Os últimos que você fez.</p><div class="meus-corpo valores-ocultos" id="l-corpo"><div id="l-saldo"></div><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul></div>`, { classe: 'largo' });
+  const valor = (v) => `<span class="meus-valor"><span class="mv-sim">${brl(v)}</span><span class="mv-nao" aria-hidden="true">R$ •••</span></span>`;
+  $('#l-olho', m).onclick = (e) => {
+    const b = e.currentTarget, ver = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(ver));
+    b.setAttribute('aria-label', ver ? 'Esconder valores' : 'Mostrar valores'); b.title = b.getAttribute('aria-label');
+    b.innerHTML = icone(ver ? 'olho' : 'olhoFechado');
+    $('#l-corpo', m).classList.toggle('valores-ocultos', !ver);
+  };
   const [lista, saldo] = await Promise.all([api.meusPatrocinios(), api.meuSaldo ? api.meuSaldo().catch(() => 0) : 0]);
-  if (saldo > 0) $('#l-saldo', m).innerHTML = `<p class="meus-saldo">${icone('estrela')} Seu saldo: <b>${brl(saldo)}</b> · descontado sozinho no próximo patrocínio.</p>`;
+  if (saldo > 0) $('#l-saldo', m).innerHTML = `<p class="meus-saldo">${icone('estrela')}<span>Seu saldo: <b>${valor(saldo)}</b> · descontado sozinho no próximo patrocínio.</span></p>`;
   const nomes = { pago: 'Confirmado', pendente: 'Aguardando pagamento', conflito: 'Em análise', cancelado: 'Cancelado' };
   $('#l-meus', m).innerHTML = lista.length ? lista.map((p) => `
     <li><div><b>${esc(p.titulo || p.categoria_nome)}</b>
-      <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${textoEps(p)}` : ''} · ${brl(p.valor)}</small></div>
+      <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${textoEps(p)}` : ''} · ${valor(p.valor)}</small></div>
       <span class="meus-dir"><span class="status ${p.status}">${nomes[p.status] ?? p.status}</span>${p.status === 'pago' && p.categoria_id && podeTrocar(p) ? `<button type="button" class="btn btn-vidro btn-mini" data-trocar-meu="${esc(String(p.id))}">Trocar</button>` : ''}</span></li>`).join('')
     : '<li>Você ainda não patrocinou nada. Que tal escolher um dia? 😉</li>';
   m.querySelectorAll('[data-trocar-meu]').forEach((b) => { b.onclick = () => { const p = lista.find((x) => String(x.id) === b.dataset.trocarMeu); abrirTroca(p, p, () => abrirMeus()); }; });
@@ -1669,13 +1678,15 @@ async function abrirTroca(o, meu, voltar) {
   const tipo = tipoCatalogo(c);
   const tipoTxt = NOME_TIPO[tipo] || 'título';
   const pago = Number(meu.valor) || 0;
+  // saldo da pessoa: cobre a diferença quando o título novo custa mais (o servidor confere de novo)
+  const saldo = Math.max(0, Number(est.saldo) || 0);
   // máximo de episódios do período (o dono define no painel)
   const maxEpsPer = limitesHorario(est.site, est.lim?.get(chave(meu.data, meu.periodo))).eps;
   const st = { item: null, dur: null, qtd: Math.max(1, Number(meu.quantidade) || 1), temporada: meu.temporada ?? null, ep: meu.ep_inicio ?? null };
   marcar('abriu_troca', `${meu.titulo || ''}`);
   const m = abrirModal(`<div class="tr">
       <h3>Trocar título</h3>
-      <p class="sub">Você pagou <b>${brl(pago)}</b> por <b>${esc(meu.titulo || '')}</b>${Number(meu.minutos) ? ` (${esc(tempoGrande({ ...meu, categoria_nome: c.nome }))})` : ''}. Escolha outro ${esc(tipoTxt)} que caiba nesse valor. Se sair mais barato, a diferença vira <b>saldo</b> para o seu próximo patrocínio.</p>
+      <p class="sub">Você pagou <b>${brl(pago)}</b> por <b>${esc(meu.titulo || '')}</b>${Number(meu.minutos) ? ` (${esc(tempoGrande({ ...meu, categoria_nome: c.nome }))})` : ''}. Escolha outro ${esc(tipoTxt)} que caiba nesse valor${saldo > 0 ? ` (ou nele mais o seu saldo de <b>${brl(saldo)}</b>)` : ''}. Se sair mais barato, a diferença vira <b>saldo</b> para o seu próximo patrocínio.</p>
       <label class="tr-busca"><span class="rotulo">Buscar ${esc(tipoTxt)}</span><input class="campo" id="tr-q" autocomplete="off" placeholder="Digite o nome"></label>
       <div class="tr-res" id="tr-res" hidden></div>
       <div class="tr-novo" id="tr-novo" hidden></div>
@@ -1696,14 +1707,15 @@ async function abrirTroca(o, meu, voltar) {
     const unit = precoItem(c, op, st.dur, est.categorias);
     const preco = Math.round(unit * st.qtd * 100) / 100;
     const minutos = porItem * st.qtd;
-    return { op, porItem, unit, preco, minutos, curto: ehCurto(c, st.dur), caroDemais: preco > pago + 0.001 };
+    const doSaldo = Math.max(0, Math.round((preco - pago) * 100) / 100);
+    return { op, porItem, unit, preco, minutos, curto: ehCurto(c, st.dur), doSaldo, falta: Math.max(0, Math.round((doSaldo - saldo) * 100) / 100), caroDemais: preco > pago + saldo + 0.001 };
   };
   // quantos episódios cabem no valor pago e no máximo do período
   const maxQtd = () => {
     const { unit } = conta();
     let n = Math.max(1, Number(c.max_quantidade) || 1);
     if (maxEpsPer) n = Math.min(n, maxEpsPer);
-    if (unit > 0) n = Math.min(n, Math.floor((pago + 0.001) / unit));
+    if (unit > 0) n = Math.min(n, Math.floor((pago + saldo + 0.001) / unit));
     return Math.max(0, n);
   };
   const desenharNovo = () => {
@@ -1722,9 +1734,12 @@ async function abrirTroca(o, meu, voltar) {
       <div class="tr-conta ${barrado ? 'ruim' : ''}">
         <div><span>Novo título</span><b>${brl(r.preco)}</b><small>${esc(textoTempo(r.minutos))}</small></div>
         <div><span>Você pagou</span><b>${brl(pago)}</b></div>
-        <div><span>${sobra > 0 ? 'Vira saldo' : 'Diferença'}</span><b>${brl(Math.max(0, sobra))}</b></div>
+        ${r.doSaldo > 0
+          ? `<div><span>${r.falta > 0 ? 'Falta' : 'Do seu saldo'}</span><b>${brl(r.falta > 0 ? r.falta : r.doSaldo)}</b></div>`
+          : `<div><span>${sobra > 0 ? 'Vira saldo' : 'Diferença'}</span><b>${brl(Math.max(0, sobra))}</b></div>`}
       </div>
-      ${r.caroDemais ? `<p class="aviso-lim">Esse título custa ${brl(r.preco)} e você pagou ${brl(pago)}. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
+      ${r.caroDemais ? `<p class="aviso-lim">Esse título custa ${brl(r.preco)}. Você pagou ${brl(pago)}${saldo > 0 ? ` e tem ${brl(saldo)} de saldo` : ''}: faltam <b>${brl(r.falta)}</b>. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
+        : r.doSaldo > 0 ? `<p class="tr-saldo">${icone('estrela')}<span>A diferença de <b>${brl(r.doSaldo)}</b> sai do seu saldo (fica ${brl(Math.round((saldo - r.doSaldo) * 100) / 100)}).</span></p>`
         : sobra > 0 ? `<p class="tr-saldo">${icone('estrela')}<span>Sobram <b>${brl(sobra)}</b>: viram saldo seu e são descontados no próximo patrocínio.</span></p>` : ''}`;
     ok.disabled = barrado;
     novo.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { st.qtd = Math.max(1, Math.min(maxQtd() || 1, st.qtd + Number(b.dataset.q))); desenharNovo(); }; });
@@ -1765,7 +1780,9 @@ async function abrirTroca(o, meu, voltar) {
         quantidade: st.qtd, ...(c.usa_quantidade ? { temporada: st.temporada, ep_inicio: st.ep } : {}),
       });
       marcar('trocou_titulo', `${meu.titulo || ''} → ${st.item.titulo}`);
-      aviso(out.credito > 0 ? `Título trocado para ${st.item.titulo}. ${brl(out.credito)} viraram saldo seu (total ${brl(out.saldo)}).` : `Título trocado para ${st.item.titulo}.`, 'ok', 8000);
+      aviso(out.credito > 0 ? `Título trocado para ${st.item.titulo}. ${brl(out.credito)} viraram saldo seu (total ${brl(out.saldo)}).`
+        : out.usou_saldo > 0 ? `Título trocado para ${st.item.titulo}. ${brl(out.usou_saldo)} do seu saldo cobriram a diferença (sobra ${brl(out.saldo)}).`
+          : `Título trocado para ${st.item.titulo}.`, 'ok', 8000);
       est.meusCache = null;
       est.saldo = out.saldo;
       fecharModal();
@@ -1939,6 +1956,25 @@ function renderPainelDia() {
     };
   });
   if (est.categoria && $('#f-patro')) ligarFormulario();
+}
+
+// Saldo da pessoa (sobra de trocas): descontado sozinho deste pedido. O servidor confere de novo.
+const saldoNoPedido = () => Math.min(Math.max(Number(est.saldo) || 0, 0), totalAtual());
+const aPagar = () => Math.round((totalAtual() - saldoNoPedido()) * 100) / 100;
+function htmlTotal() {
+  const usa = saldoNoPedido();
+  return `<strong id="f-total">${usa > 0 ? `<s>${brl(totalAtual())}</s> ` : ''}${brl(aPagar())}</strong>`;
+}
+function htmlSaldoForm() {
+  const usa = saldoNoPedido();
+  if (!(usa > 0)) return '<p class="f-saldo" id="f-saldo" hidden></p>';
+  return `<p class="f-saldo" id="f-saldo">${icone('estrela')}<span>Seu saldo: <b>− ${brl(usa)}</b>${aPagar() > 0 ? ` · você paga <b>${brl(aPagar())}</b>` : ' · cobre tudo, sem pagamento'}</span></p>`;
+}
+const textoBotaoPatrocinar = () => (saldoNoPedido() > 0 && aPagar() <= 0 ? 'Patrocinar com meu saldo' : 'Patrocinar');
+function pintarTotal() {
+  const t = $('#f-total'); if (t) t.outerHTML = htmlTotal();
+  const sd = $('#f-saldo'); if (sd) sd.outerHTML = htmlSaldoForm();
+  const b = $('#f-patro .fp-enviar'); if (b && !b.querySelector('.girando')) b.textContent = textoBotaoPatrocinar();
 }
 
 function totalAtual() {
@@ -2159,10 +2195,11 @@ function htmlFormulario() {
         ${htmlEps()}
         <div><label class="rotulo" for="f-msg">Mensagem (opcional)</label>
           <textarea class="campo" id="f-msg" maxlength="300" placeholder="Escreva algo para a gente">${esc(f.mensagem)}</textarea></div>
+        ${htmlSaldoForm()}
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
-          <strong id="f-total">${brl(totalAtual())}</strong></div>
+          ${htmlTotal()}</div>
         ${nenhuma ? `<p class="aviso-lim">Neste horário ${lim.minutos != null ? `só sobram ${textoTempo(lim.minutos)}` : 'não cabe mais nada'}${lim.eps && c.usa_quantidade ? ` (máx. ${lim.eps} ${esc(c.rotulo_quantidade)})` : ''}. Escolha outro tipo ou outro dia.</p>` : ''}
-        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit" ${nenhuma ? 'disabled data-nenhuma="1"' : ''}>Patrocinar</button>
+        <button class="btn btn-primario btn-grande btn-bloco fp-enviar" type="submit" ${nenhuma ? 'disabled data-nenhuma="1"' : ''}>${textoBotaoPatrocinar()}</button>
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
@@ -2188,7 +2225,7 @@ function atualizarCurto() {
   if (el) el.outerHTML = htmlCurto();
   const un = $('#f-preco-un');
   if (un) un.textContent = brl(precoItem(est.categoria, est.categoria.opcoes[0], est.form.duracao, est.categorias));
-  const t = $('#f-total'); if (t) t.textContent = brl(totalAtual());
+  pintarTotal();
 }
 
 function redesenharEps() {
@@ -2201,7 +2238,7 @@ function ligarEps() {
   const el = $('#f-eps');
   if (!el) return;
   const f = est.form;
-  const atualizar = () => { $('#f-eps-resumo').innerHTML = htmlResumoEps(); $('#f-qtd').textContent = f.quantidade; $('#f-total').textContent = brl(totalAtual()); };
+  const atualizar = () => { $('#f-eps-resumo').innerHTML = htmlResumoEps(); $('#f-qtd').textContent = f.quantidade; pintarTotal(); };
   el.querySelectorAll('[data-q]').forEach((b) => {
     b.onclick = () => { f.quantidade = Math.min(Math.max(f.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1)); atualizar(); };
   });
@@ -2218,7 +2255,7 @@ function ligarEps() {
 function ligarFormulario() {
   const f = $('#f-patro');
   const c = est.categoria;
-  const atualizarTotal = () => { $('#f-total').textContent = brl(totalAtual()); };
+  const atualizarTotal = () => { pintarTotal(); };
   $('#f-voltar').onclick = () => { est.categoria = null; renderPainelDia(); };
   f.querySelectorAll('[data-op]').forEach((b) => {
     b.onclick = () => {

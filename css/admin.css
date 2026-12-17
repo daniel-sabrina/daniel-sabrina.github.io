@@ -718,3 +718,4 @@ body.tela-fixa .massa .grupo:has(input[name=pr]) { grid-template-columns: repeat
 body.tela-fixa .massa .grupo:has(input[name=ds]) .chk, body.tela-fixa .massa .grupo:has(input[name=pr]) .chk { padding: 5px 3px; gap: 3px; min-width: 0; }
 body.tela-fixa .massa .massa-resumo { margin: 0; font-size: 12.5px; line-height: 1.4; }
 body.tela-fixa .massa > .grupo:last-child { padding-top: 6px; }
+.ts-cred.ts-usou { color: #fcd34d; }

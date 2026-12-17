@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxrj7t4e';
+import { api, modoDemo } from './api.js?v=mxrkswqm';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, precoAnime,
-} from './util.js?v=mxrj7t4e';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrj7t4e';
-import { ligarVoltar } from './voltar.js?v=mxrj7t4e';
-import { minutosPorItem } from './tempo.js?v=mxrj7t4e';
+} from './util.js?v=mxrkswqm';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrkswqm';
+import { ligarVoltar } from './voltar.js?v=mxrkswqm';
+import { minutosPorItem } from './tempo.js?v=mxrkswqm';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -342,7 +342,7 @@ async function abrirTrocasSaldo(trocas) {
           ${trocas.length ? `<ul class="ts-lista ts-trocas">${trocas.map((t) => `<li>
             <div class="ts-linha">${quem(t.user_id)}<time>${esc(quando(t.criado_em))}</time></div>
             <div class="ts-de"><span>${esc(t.de_titulo || '')} <small>${brl(Number(t.de_valor) || 0)}</small></span>${icone('direita')}<span><b>${esc(t.para_titulo || '')}</b> <small>${brl(Number(t.para_valor) || 0)}</small></span></div>
-            ${Number(t.credito) > 0 ? `<div class="ts-cred">+ ${brl(Number(t.credito))} de saldo</div>` : ''}</li>`).join('')}</ul>` : '<p class="sub">Nenhuma troca ainda.</p>'}
+            ${Number(t.credito) > 0 ? `<div class="ts-cred">+ ${brl(Number(t.credito))} de saldo</div>` : Number(t.credito) < 0 ? `<div class="ts-cred ts-usou">− ${brl(-Number(t.credito))} do saldo</div>` : ''}</li>`).join('')}</ul>` : '<p class="sub">Nenhuma troca ainda.</p>'}
         </section>
       </div>`;
 }

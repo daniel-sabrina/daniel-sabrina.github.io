@@ -3,7 +3,8 @@
 //  * a pessoa logada é a dona do patrocínio, que está pago e tem dia marcado;
 //  * as trocas estão ligadas e ainda está no prazo (até o fim do dia anterior, menos as horas que o dono definiu);
 //  * o título novo é do mesmo tipo (Filmes só filme, Animes só anime…) e vem do catálogo;
-//  * o preço do título novo cabe no que foi pago (desenho curto custa menos); a sobra vira saldo da pessoa;
+//  * o preço do título novo cabe no que foi pago mais o saldo da pessoa (desenho curto custa menos);
+//    a sobra vira saldo; se custar mais, a diferença sai do saldo (o banco confere de novo, com trava);
 //  * a quantidade de episódios cabe no máximo do período (o dono define no painel).
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -125,8 +126,14 @@ Deno.serve(async (req) => {
     }
     const novoValor = centavos(await precoUnitario(db, cat, opcao, info.minutos) * quantidade);
     const pago = Number(p.valor);
-    if (novoValor > pago + 0.001) {
-      return resposta({ erro: `Esse título custa ${brl(novoValor)} e você pagou ${brl(pago)}. Escolha um título mais curto${cat.usa_quantidade ? ' ou menos episódios' : ''}.` }, 400);
+    // custa mais que o pago: a diferença sai do saldo da pessoa (créditos de trocas)
+    const falta = centavos(Math.max(0, novoValor - pago));
+    if (falta > 0) {
+      const { data: saldoBruto, error: erroSaldo } = await db.rpc('saldo_de', { p_user: user.id });
+      const saldo = erroSaldo ? 0 : centavos(Math.max(0, Number(saldoBruto) || 0));
+      if (falta > saldo + 0.001) {
+        return resposta({ erro: `Esse título custa ${brl(novoValor)}. Você pagou ${brl(pago)}${saldo > 0 ? ` e tem ${brl(saldo)} de saldo` : ''}: faltam ${brl(centavos(falta - saldo))}. Escolha um título mais curto${cat.usa_quantidade ? ' ou menos episódios' : ''}.` }, 400);
+      }
     }
     const porItem = info.minutos || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
     const minutos = Math.round(porItem * quantidade);
@@ -137,7 +144,8 @@ Deno.serve(async (req) => {
     const diferenca = centavos(pago - novoValor);
     const usado = Number(p.saldo_usado) || 0;
     const reduzir = centavos(Math.max(0, usado - novoValor));
-    const credito = centavos(diferenca - reduzir);
+    // credito negativo no histórico = saldo usado para cobrir a diferença
+    const credito = falta > 0 ? -falta : centavos(diferenca - reduzir);
 
     const campos: Record<string, unknown> = {
       titulo, quantidade, minutos, valor: novoValor, opcao_rotulo: String(opcao.rotulo ?? ''),
@@ -145,10 +153,12 @@ Deno.serve(async (req) => {
       temporada: cat.usa_quantidade && Number.isInteger(Number(pedido.temporada)) && Number(pedido.temporada) >= 0 && Number(pedido.temporada) <= 300 ? Number(pedido.temporada) : null,
       ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
     };
-    if (reduzir > 0) campos.saldo_usado = centavos(usado - reduzir);
+    if (falta > 0) campos.saldo_usado = centavos(usado + falta);
+    else if (reduzir > 0) campos.saldo_usado = centavos(usado - reduzir);
 
     const { error } = await db.from('patrocinios').update(campos).eq('id', p.id).eq('status', 'pago');
     if (error) {
+      if (/SALDO_INSUFICIENTE/.test(error.message)) return resposta({ erro: 'Seu saldo mudou agora há pouco. Abra a troca de novo.' }, 409);
       return resposta({ erro: 'Não foi possível trocar: ' + error.message }, 500);
     }
     await db.from('trocas_patrocinio').insert({
@@ -161,7 +171,7 @@ Deno.serve(async (req) => {
       await db.from('saldo_creditos').insert({ user_id: user.id, valor: credito, patrocinio_id: p.id, motivo: `Troca: ${p.titulo} → ${titulo}`.slice(0, 200) });
     }
     const { data: saldo } = await db.rpc('saldo_de', { p_user: user.id });
-    return resposta({ ok: true, credito, saldo: Number(saldo) || 0, valor: novoValor, minutos });
+    return resposta({ ok: true, credito: Math.max(0, credito), usou_saldo: falta, saldo: Number(saldo) || 0, valor: novoValor, minutos });
   } catch (e) {
     console.error(e);
     return resposta({ erro: 'Erro inesperado. Tente de novo.' }, 500);

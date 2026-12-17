@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrj7t4e';
-import { minutosPedido } from './tempo.js?v=mxrj7t4e';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrkswqm';
+import { minutosPedido } from './tempo.js?v=mxrkswqm';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -331,22 +331,26 @@ export function criar() {
       if (c.usa_quantidade && maxEpsT && qtd > maxEpsT) throw new Error(`Neste período cabem no máximo ${maxEpsT} ${c.rotulo_quantidade}.`);
       const novo = Math.round(precoItem(c, o, item.dur, bd.categorias.filter((x) => x.ativo !== false)) * qtd * 100) / 100;
       const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`;
-      if (novo > p.valor + 0.001) throw new Error(`Esse título custa ${brl(novo)} e você pagou ${brl(p.valor)}. Escolha um título mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.`);
+      // custa mais que o pago? a diferença sai do saldo da pessoa, se der
+      const falta = Math.max(0, Math.round((novo - p.valor) * 100) / 100);
+      const saldoAgora = saldoDe(p.user_id);
+      if (falta > saldoAgora + 0.001) throw new Error(`Esse título custa ${brl(novo)}. Você pagou ${brl(p.valor)}${saldoAgora > 0 ? ` e tem ${brl(saldoAgora)} de saldo` : ''}: faltam ${brl(Math.round((falta - saldoAgora) * 100) / 100)}. Escolha um título mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.`);
       const minutos = Math.round((item.dur || o.minutos || 30) * qtd);
       const usado = Number(p.saldo_usado) || 0;
       const dif = Math.round((p.valor - novo) * 100) / 100;
       const reduzir = Math.max(0, usado - novo);
-      const credito = Math.round((dif - reduzir) * 100) / 100;
+      const credito = falta > 0 ? -falta : Math.round((dif - reduzir) * 100) / 100;
       bd.trocas = bd.trocas || [];
       bd.trocas.push({ id: Date.now(), patrocinio_id: p.id, user_id: p.user_id, criado_em: new Date().toISOString(),
         de_titulo: p.titulo, de_capa: p.capa_url, de_valor: p.valor, de_minutos: minutosDe(p), de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
         para_titulo: item.titulo, para_capa: capaExemplo(item.titulo, item.m), para_valor: novo, para_minutos: minutos, para_quantidade: qtd, para_opcao: o.rotulo, credito });
       Object.assign(p, { titulo: String(pedido.titulo || item.titulo).slice(0, 120), capa_url: capaExemplo(item.titulo, item.m), opcao_rotulo: o.rotulo, quantidade: qtd, valor: novo, minutos,
         temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null });
-      if (reduzir > 0) p.saldo_usado = usado - reduzir;
+      if (falta > 0) p.saldo_usado = Math.round((usado + falta) * 100) / 100;
+      else if (reduzir > 0) p.saldo_usado = usado - reduzir;
       if (credito > 0) { bd.creditos = bd.creditos || []; bd.creditos.push({ id: Date.now(), user_id: p.user_id, valor: credito, patrocinio_id: p.id, criado_em: new Date().toISOString() }); }
       salvar();
-      return { ok: true, credito, saldo: saldoDe(p.user_id), valor: novo, minutos };
+      return { ok: true, credito: Math.max(0, credito), usou_saldo: falta, saldo: saldoDe(p.user_id), valor: novo, minutos };
     },
     async cancelarReserva() {},
 
