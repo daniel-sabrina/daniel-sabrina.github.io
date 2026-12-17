@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrkswqm';
-import { minutosPedido } from './tempo.js?v=mxrkswqm';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrlp23m';
+import { minutosPedido } from './tempo.js?v=mxrlp23m';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,7 @@ function semente() {
       opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do anime e a partir de qual episódio' },
     { nome: 'Desenhos', descricao: 'Preço por episódio de desenho.', imagem_url: 'img/categorias/desenho.svg',
-      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }], regra_curto: { ate_min: 15, pct: 50 },
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do desenho' },
     { nome: 'Memes', descricao: 'Um bloco de vídeos e memes escolhidos por você.', imagem_url: 'img/categorias/memes.svg',
       opcoes: [{ rotulo: 'Bloco de 30 min', valor: 10, minutos: 30 }],
@@ -147,8 +147,8 @@ export function criar() {
   if (!bd) bd = semente();
   // demonstrações antigas: trocas de título ligadas, até o fim do dia anterior
   bd.site.troca_ativa ??= true;
-  // desenho curto (menos de 15 min = metade do preço do anime), para quem já tinha a demonstração salva
-  bd.categorias.forEach((c) => { if (/desenho/i.test(c.nome) && !('regra_curto' in c)) c.regra_curto = { ate_min: 15, pct: 50 }; });
+  // regra do desenho curto saiu: desenho paga o preço normal por episódio
+  bd.categorias.forEach((c) => { delete c.regra_curto; });
   bd.site.troca_horas_antes ??= 0;
   const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(bd));
   salvar();

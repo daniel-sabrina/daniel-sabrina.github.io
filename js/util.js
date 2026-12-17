@@ -255,34 +255,8 @@ export function tipoAceita(tipo, classe) {
   return tipo === classe;
 }
 
-// ---------- Desenho curto: episódio com menos de N min custa X% do preço do Anime ----------
-// Fica no tipo Desenhos (categorias.regra_curto = { ate_min: 15, pct: 50 }), editável em "Tipos e preços".
-// A mesma conta é feita no servidor (criar-pagamento e trocar-patrocinio).
-export function regraCurto(c) {
-  if (tipoCatalogo(c) !== 'desenho') return null;
-  const ate = Number(c?.regra_curto?.ate_min), pct = Number(c?.regra_curto?.pct);
-  return ate > 0 && pct > 0 ? { ate, pct } : null;
-}
-// preço por episódio do Anime (o primeiro tipo Animes ativo, primeira faixa)
-export function precoAnime(cats = []) {
-  const a = cats.find((x) => tipoCatalogo(x) === 'anime' && x.ativo !== false);
-  const v = Number(a?.opcoes?.[0]?.valor);
-  return v > 0 ? v : null;
-}
-// preço do episódio curto (ou null se o tipo não tem a regra)
-export function precoCurto(c, cats = []) {
-  const r = regraCurto(c), base = precoAnime(cats);
-  return r && base ? Math.round(base * r.pct) / 100 : null;
-}
-// é episódio curto? (duração do catálogo conhecida e menor que o limite)
-export function ehCurto(c, dur) {
-  const r = regraCurto(c);
-  return !!r && Number(dur) > 0 && Number(dur) < r.ate;
-}
-// preço de um item (filme ou episódio) já com a regra do desenho curto
-export function precoItem(c, o, dur, cats = []) {
-  const p = precoCurto(c, cats);
-  if (p != null && ehCurto(c, dur)) return p;
+// preço de um item (filme ou episódio): o valor da faixa escolhida
+export function precoItem(c, o) {
   return Number(o?.valor) || 0;
 }
 

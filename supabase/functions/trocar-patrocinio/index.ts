@@ -3,7 +3,7 @@
 //  * a pessoa logada é a dona do patrocínio, que está pago e tem dia marcado;
 //  * as trocas estão ligadas e ainda está no prazo (até o fim do dia anterior, menos as horas que o dono definiu);
 //  * o título novo é do mesmo tipo (Filmes só filme, Animes só anime…) e vem do catálogo;
-//  * o preço do título novo cabe no que foi pago mais o saldo da pessoa (desenho curto custa menos);
+//  * o preço do título novo cabe no que foi pago mais o saldo da pessoa;
 //    a sobra vira saldo; se custar mais, a diferença sai do saldo (o banco confere de novo, com trava);
 //  * a quantidade de episódios cabe no máximo do período (o dono define no painel).
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
@@ -61,16 +61,9 @@ async function infoCatalogo(c: any): Promise<{ classe: string | null; minutos: n
   return { classe, minutos: m > 0 ? m : null };
 }
 
-// Desenho curto: episódio com menos de N min custa X% do preço do Anime por episódio
-// (categorias.regra_curto = { ate_min, pct }; mesma conta de js/util.js precoItem)
-async function precoUnitario(db: any, cat: any, opcao: any, minutos: number | null): Promise<number> {
-  const normal = Number(opcao?.valor) || 0;
-  const ate = Number(cat?.regra_curto?.ate_min), pct = Number(cat?.regra_curto?.pct);
-  if (tipoCatalogo(cat?.nome) !== 'desenho' || !(ate > 0) || !(pct > 0) || !(Number(minutos) > 0) || Number(minutos) >= ate) return normal;
-  const { data: cats } = await db.from('categorias').select('nome, opcoes, ordem').eq('ativo', true).order('ordem');
-  const anime = (cats || []).find((c: any) => tipoCatalogo(c.nome) === 'anime');
-  const base = Number(anime?.opcoes?.[0]?.valor);
-  return base > 0 ? Math.round(base * pct) / 100 : normal;
+// Preço de um item: o valor da faixa (sem desconto por duração)
+async function precoUnitario(_db: any, _cat: any, opcao: any, _minutos: number | null): Promise<number> {
+  return Number(opcao?.valor) || 0;
 }
 
 // meia-noite (horário de Brasília) do dia da live, menos as horas de antecedência

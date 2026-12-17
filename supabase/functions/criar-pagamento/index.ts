@@ -22,16 +22,9 @@ function hojeSaoPaulo(): string {
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const centavos = (v: number) => Math.round(v * 100) / 100;
 
-// Desenho curto: episódio com menos de N min custa X% do preço do Anime por episódio
-// (categorias.regra_curto = { ate_min, pct }; mesma conta de js/util.js precoItem)
-async function precoUnitario(db: any, cat: any, opcao: any, minutos: number | null): Promise<number> {
-  const normal = Number(opcao?.valor) || 0;
-  const ate = Number(cat?.regra_curto?.ate_min), pct = Number(cat?.regra_curto?.pct);
-  if (tipoCatalogo(cat?.nome) !== 'desenho' || !(ate > 0) || !(pct > 0) || !(Number(minutos) > 0) || Number(minutos) >= ate) return normal;
-  const { data: cats } = await db.from('categorias').select('nome, opcoes, ordem').eq('ativo', true).order('ordem');
-  const anime = (cats || []).find((c: any) => tipoCatalogo(c.nome) === 'anime');
-  const base = Number(anime?.opcoes?.[0]?.valor);
-  return base > 0 ? Math.round(base * pct) / 100 : normal;
+// Preço de um item: o valor da faixa (sem desconto por duração)
+async function precoUnitario(_db: any, _cat: any, opcao: any, _minutos: number | null): Promise<number> {
+  return Number(opcao?.valor) || 0;
 }
 
 // O que cada tipo aceita (igual ao site): Filmes só filmes, Séries só séries com atores,
@@ -160,7 +153,7 @@ Deno.serve(async (req) => {
       // Duração real no catálogo (filme inteiro ou um episódio)
       const duracaoReal = pedido.catalogo ? await duracaoCatalogo(pedido.catalogo) : null;
 
-      // Preço: faixa × quantidade (desenho com episódio curto usa o preço de curto)
+      // Preço: faixa × quantidade
       const valor = centavos(await precoUnitario(db, cat, opcao, duracaoReal) * quantidade);
       if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
 

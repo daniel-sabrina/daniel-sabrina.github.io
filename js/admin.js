@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxrkswqm';
+import { api, modoDemo } from './api.js?v=mxrlp23m';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
-  ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, precoAnime,
-} from './util.js?v=mxrkswqm';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrkswqm';
-import { ligarVoltar } from './voltar.js?v=mxrkswqm';
-import { minutosPorItem } from './tempo.js?v=mxrkswqm';
+  ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
+} from './util.js?v=mxrlp23m';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrlp23m';
+import { ligarVoltar } from './voltar.js?v=mxrlp23m';
+import { minutosPorItem } from './tempo.js?v=mxrlp23m';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -741,7 +741,7 @@ async function abaTipos() {
       <button class="btn btn-primario" id="t-novo">${icone('mais')} Novo tipo</button></div>
     <div class="lista-adm rola-aba" id="t-lista"></div>`;
   const lista = $('#t-lista');
-  est.categorias.forEach((c) => { const ed = editorTipo(c); lista.append(ed); atualizarRegraCurto(ed); });
+  est.categorias.forEach((c) => { lista.append(editorTipo(c)); });
   $('#t-novo').onclick = () => {
     const el = editorTipo({ nome: '', descricao: '', imagem_url: '', opcoes: [{ rotulo: 'Sessão', valor: 10 }], usa_quantidade: false,
       rotulo_quantidade: 'episódios', max_quantidade: 10, pede_titulo: true, dica_titulo: '', ativo: true, ordem: est.categorias.length + 1 });
@@ -750,29 +750,6 @@ async function abaTipos() {
   };
 }
 
-// Desenho curto (tipo Desenhos): episódio com menos de N min custa X% do preço do Anime
-function htmlRegraCurto(c) {
-  if (tipoCatalogo(c) !== 'desenho') return '';
-  if (!('regra_curto' in c)) return '<div class="inteiro dica regra-curto-falta">Desenho curto mais barato: rode o SQL <b>migracao-2026-12-periodo-simples.sql</b> no Supabase para ligar.</div>';
-  const r = c.regra_curto || {};
-  const on = !!c.regra_curto;
-  return `<div class="inteiro regra-curto">
-      <label class="chk"><input type="checkbox" name="curto_on" ${on ? 'checked' : ''}> Desenho curto mais barato</label>
-      <div class="rc-linha">Episódio com menos de <input class="campo" name="curto_min" type="number" min="1" max="120" value="${r.ate_min ?? 15}" aria-label="Minutos"> min
-        custa <input class="campo" name="curto_pct" type="number" min="1" max="100" value="${r.pct ?? 50}" aria-label="Porcentagem"> % do preço do Anime</div>
-      <p class="dica rc-conta"></p></div>`;
-}
-function atualizarRegraCurto(el) {
-  const box = el.querySelector('.regra-curto');
-  if (!box) return;
-  const on = box.querySelector('[name=curto_on]').checked;
-  const ate = Number(box.querySelector('[name=curto_min]').value), pct = Number(box.querySelector('[name=curto_pct]').value);
-  box.querySelectorAll('input[type=number]').forEach((x) => { x.disabled = !on; });
-  const base = precoAnime(est.categorias);
-  box.querySelector('.rc-conta').textContent = !on ? 'Desligado: todo episódio paga o preço normal deste tipo.'
-    : base ? `Anime: ${brl(base)} por episódio → desenho com episódio de menos de ${ate} min: ${brl(Math.round(base * pct) / 100)} por episódio. ${ate} min ou mais: preço normal.`
-      : 'Crie o tipo Animes (ativo) para essa regra valer.';
-}
 
 function editorTipo(c) {
   const el = document.createElement('form');
@@ -798,7 +775,6 @@ function editorTipo(c) {
       <div class="linha-botoes"><input class="campo" name="rotulo_quantidade" value="${esc(c.rotulo_quantidade || 'episódios')}" style="flex:1" title="Nome da quantidade">
         <input class="campo" name="max_quantidade" type="number" min="1" value="${c.max_quantidade || 10}" style="width:90px" title="Máximo por sessão"></div>
       <div class="inteiro dica">Nome da quantidade (ex.: episódios) e o máximo por sessão. O limite de cada dia fica em "Dias liberados".</div>
-      ${htmlRegraCurto(c)}
       <div><label class="chk"><input type="checkbox" name="pede_titulo" ${c.pede_titulo ? 'checked' : ''}> Pede o título</label></div>
       <div><input class="campo" name="dica_titulo" placeholder="Dica do campo (ex.: Nome do filme)" value="${esc(c.dica_titulo || '')}"></div>
       <div><label class="chk"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}> Aparece no site</label></div>
@@ -808,7 +784,6 @@ function editorTipo(c) {
       <button class="btn btn-primario" type="submit">Salvar</button></div>`;
   const redesenhar = () => { el.querySelector('.opcoes-ed').innerHTML = htmlOpcoes(); };
   el.addEventListener('input', (e) => {
-    if (e.target.closest('.regra-curto')) atualizarRegraCurto(el);
     if (e.target.dataset.r) opcoes[e.target.dataset.r].rotulo = e.target.value;
     if (e.target.dataset.v) opcoes[e.target.dataset.v].valor = Number(e.target.value);
     if (e.target.dataset.m) opcoes[e.target.dataset.m].minutos = Number(e.target.value) || null;
@@ -840,12 +815,6 @@ function editorTipo(c) {
       max_quantidade: Number(v.get('max_quantidade')) || 1, pede_titulo: !!v.get('pede_titulo'),
       dica_titulo: v.get('dica_titulo').trim() || null, ativo: !!v.get('ativo'), ordem: Number(v.get('ordem')) || 0,
     };
-    // desenho curto (só quando o banco já tem a coluna: SQL migracao-2026-12-periodo-simples.sql)
-    if (el.querySelector('.regra-curto [name=curto_on]')) {
-      const ate = Number(v.get('curto_min')), pct = Number(v.get('curto_pct'));
-      if (v.get('curto_on') && !(ate >= 1 && ate <= 120 && pct >= 1 && pct <= 100)) { aviso('Desenho curto: minutos de 1 a 120 e porcentagem de 1 a 100.', 'erro'); return; }
-      reg.regra_curto = v.get('curto_on') ? { ate_min: ate, pct } : null;
-    }
     if (!reg.opcoes.length) { aviso('Coloque pelo menos uma faixa de preço.', 'erro'); return; }
     const b = e.submitter;
     carregando(b, true, 'Salvando…');

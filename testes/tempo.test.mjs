@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { situacao, cabe, minutosPedido, textoTempo, capacidade } from '../js/tempo.js';
 
 globalThis.document ??= { addEventListener() {}, querySelector() { return null; }, createElement() { return {}; } };
-const { precoItem, precoCurto, ehCurto, regraCurto, limitesHorario } = await import('../js/util.js');
+const { precoItem, limitesHorario } = await import('../js/util.js');
 
 const anime = { usa_quantidade: true };
 const filme = { usa_quantidade: false };
@@ -40,25 +40,18 @@ test('duração guardada só para mostrar: real do catálogo, senão a da faixa,
 
 const CATS = [
   { nome: 'Animes', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 5 }] },
-  { nome: 'Desenhos', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 5 }], regra_curto: { ate_min: 15, pct: 50 } },
-  { nome: 'Séries', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 15 }], regra_curto: { ate_min: 15, pct: 50 } },
+  { nome: 'Desenhos', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 5 }] },
+  { nome: 'Séries', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 15 }] },
 ];
-test('desenho curto: episódio com menos de 15 min custa metade do preço do anime', () => {
-  const [, des, serie] = CATS;
-  assert.deepEqual(regraCurto(des), { ate: 15, pct: 50 });
-  assert.equal(precoCurto(des, CATS), 2.5);
-  assert.ok(ehCurto(des, 11)); assert.ok(!ehCurto(des, 15)); assert.ok(!ehCurto(des, null));
-  assert.equal(precoItem(des, des.opcoes[0], 11, CATS), 2.5);
-  assert.equal(precoItem(des, des.opcoes[0], 15, CATS), 5);   // 15 min ou mais: preço normal
-  assert.equal(precoItem(des, des.opcoes[0], null, CATS), 5); // duração desconhecida: preço normal
-  assert.equal(precoItem(serie, serie.opcoes[0], 11, CATS), 15); // só vale para Desenhos
-  assert.equal(precoItem({ ...des, regra_curto: null }, des.opcoes[0], 11, CATS), 5); // regra desligada
-  assert.equal(precoCurto({ ...des, regra_curto: { ate_min: 15, pct: 40 } }, CATS), 2);
-  assert.equal(precoCurto(des, [CATS[1]]), null); // sem tipo Animes ativo, não há preço de curto
+test('desenho: preço normal por episódio, qualquer que seja a duração', () => {
+  const [, des] = CATS;
+  assert.equal(precoItem(des, des.opcoes[0], 11, CATS), 5);
+  assert.equal(precoItem(des, des.opcoes[0], 23, CATS), 5);
+  assert.equal(precoItem({ ...des }, des.opcoes[0], 11, CATS), 5); // regra antiga no banco é ignorada
 });
 
 // Modo demonstração de verdade (mesma regra do banco), com localStorage de mentira
-test('demonstração: um por período, máximo de episódios e preço do desenho curto', async () => {
+test('demonstração: um por período, máximo de episódios e preço do desenho', async () => {
   const guardado = new Map();
   globalThis.localStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, String(v)), removeItem: (k) => guardado.delete(k) };
   const { criar } = await import('../js/backend-demo.js');
@@ -76,9 +69,9 @@ test('demonstração: um por período, máximo de episódios e preço do desenho
   const bd2 = JSON.parse(guardado.get('patrocinios-demo-v1')); bd2.usuario = { id: 'u2' }; guardado.set('patrocinios-demo-v1', JSON.stringify(bd2));
   const api2 = criar();
   await assert.rejects(api2.pagar({ categoria_id: 'c1', opcao: 0, quantidade: 1, titulo: 'Toy Story', data: dia, periodo: 'noite' }), /Alguém acabou de reservar/);
-  // desenho com episódio de 11 min: R$ 2,50 por episódio; com 22 min: R$ 5
+  // desenho: R$ 5 por episódio, curto ou não
   const curto = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 4, titulo: 'Hora de Aventura', duracao: 11, data: dia, periodo: 'tarde' });
-  assert.equal(curto.valor, 10);
+  assert.equal(curto.valor, 20);
   const normal = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 2, titulo: 'Avatar', duracao: 23, data: dia, periodo: 'manha' });
   assert.equal(normal.valor, 10);
 });

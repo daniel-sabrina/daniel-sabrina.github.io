@@ -837,3 +837,6 @@ alter table public.categorias add column if not exists regra_curto jsonb;
 update public.categorias set regra_curto = '{"ate_min": 15, "pct": 50}'::jsonb
 where regra_curto is null
   and translate(lower(nome), 'áàâãéêíóôõúç', 'aaaaeeiooouc') like '%desenho%';
+
+-- (2026-12) Regra do desenho curto removida: ver migracao-2026-12-sem-desenho-curto.sql
+update public.categorias set regra_curto = null where regra_curto is not null;
