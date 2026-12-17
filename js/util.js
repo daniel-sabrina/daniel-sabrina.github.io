@@ -185,12 +185,12 @@ export function carregando(botao, sim, texto = 'Aguarde…') {
   }
 }
 
-// ---------- Limites por sessão (episódios e horas) ----------
+// ---------- Limite de episódios do período ----------
 // Vale o limite do dia/período; se não tiver, o padrão do site; se não tiver, sem limite.
+// (Não há mais tempo por período: minutos é sempre null.)
 export function limitesHorario(site, disp) {
   const eps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
-  const horas = Number(disp?.max_horas ?? site?.max_horas_dia) || null;
-  return { eps, minutos: horas ? Math.round(horas * 60) : null };
+  return { eps, minutos: null };
 }
 // Quantos (episódios/sessões) dessa faixa de preço cabem no horário. 0 = não cabe.
 export function maxQtdPermitida(c, o, lim) {
@@ -251,6 +251,37 @@ export function classeTitulo(r) {
 export function tipoAceita(tipo, classe) {
   if (!tipo) return true;
   return tipo === classe;
+}
+
+// ---------- Desenho curto: episódio com menos de N min custa X% do preço do Anime ----------
+// Fica no tipo Desenhos (categorias.regra_curto = { ate_min: 15, pct: 50 }), editável em "Tipos e preços".
+// A mesma conta é feita no servidor (criar-pagamento e trocar-patrocinio).
+export function regraCurto(c) {
+  if (tipoCatalogo(c) !== 'desenho') return null;
+  const ate = Number(c?.regra_curto?.ate_min), pct = Number(c?.regra_curto?.pct);
+  return ate > 0 && pct > 0 ? { ate, pct } : null;
+}
+// preço por episódio do Anime (o primeiro tipo Animes ativo, primeira faixa)
+export function precoAnime(cats = []) {
+  const a = cats.find((x) => tipoCatalogo(x) === 'anime' && x.ativo !== false);
+  const v = Number(a?.opcoes?.[0]?.valor);
+  return v > 0 ? v : null;
+}
+// preço do episódio curto (ou null se o tipo não tem a regra)
+export function precoCurto(c, cats = []) {
+  const r = regraCurto(c), base = precoAnime(cats);
+  return r && base ? Math.round(base * r.pct) / 100 : null;
+}
+// é episódio curto? (duração do catálogo conhecida e menor que o limite)
+export function ehCurto(c, dur) {
+  const r = regraCurto(c);
+  return !!r && Number(dur) > 0 && Number(dur) < r.ate;
+}
+// preço de um item (filme ou episódio) já com a regra do desenho curto
+export function precoItem(c, o, dur, cats = []) {
+  const p = precoCurto(c, cats);
+  if (p != null && ehCurto(c, dur)) return p;
+  return Number(o?.valor) || 0;
 }
 
 // ---------- Origem dos acessos (de onde a pessoa veio) ----------

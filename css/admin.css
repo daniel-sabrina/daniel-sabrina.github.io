@@ -696,3 +696,25 @@ body.tela-fixa .massa .lim-massa label:has(.hm), .lim-massa label:has(.hm) { gri
 .ts-de small { color: var(--suave); }
 .ts-cred { margin-top: 3px; font-size: 12.5px; color: #4ade80; font-weight: 700; }
 @media (max-width: 760px) { .ts-grade { grid-template-columns: 1fr; } .ts-lista { max-height: none; overflow: visible; } }
+
+/* Tipos e preços: desenho curto */
+.regra-curto { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 12px; background: rgba(255,255,255,.03); }
+.regra-curto .rc-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.regra-curto .rc-linha .campo { width: 72px; padding: 6px 8px; }
+.regra-curto .rc-conta { margin: 0; }
+/* Em massa: semana, mês ou ano */
+.massa .m-escopo { display: flex; flex-direction: column; gap: 6px; }
+.massa .m-escopo .campo { width: 100%; padding: 8px 10px; }
+.massa .lim-massa label { flex-direction: row !important; align-items: center; gap: 8px !important; }
+.massa .lim-massa #m-eps { width: 110px; flex: none; }
+.massa .lim-massa label { white-space: nowrap; }
+body.tela-fixa .massa { scrollbar-width: thin; }
+/* o botão Aplicar fica sempre à vista, mesmo quando o cartão rola por dentro */
+.massa > .grupo:last-child { position: sticky; bottom: -14px; margin: 0 -14px -14px; padding: 10px 14px 14px; background: linear-gradient(transparent, var(--fundo-cartao, #15121f) 30%); }
+.massa > .grupo:last-child .btn { width: 100%; justify-content: center; }
+/* dias da semana do "Em massa": 4 colunas que cabem no cartão estreito, sem cortar o nome do dia */
+body.tela-fixa .massa .grupo:has(input[name=ds]) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+body.tela-fixa .massa .grupo:has(input[name=pr]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.tela-fixa .massa .grupo:has(input[name=ds]) .chk, body.tela-fixa .massa .grupo:has(input[name=pr]) .chk { padding: 5px 3px; gap: 3px; min-width: 0; }
+body.tela-fixa .massa .massa-resumo { margin: 0; font-size: 12.5px; line-height: 1.4; }
+body.tela-fixa .massa > .grupo:last-child { padding-top: 6px; }

@@ -1,13 +1,14 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxrdrcd0';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxrdrcd0';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrdrcd0';
-import { ligarVoltar } from './voltar.js?v=mxrdrcd0';
+import { api, modoDemo } from './api.js?v=mxrj7t4e';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxrj7t4e';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrj7t4e';
+import { ligarVoltar } from './voltar.js?v=mxrj7t4e';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxrdrcd0';
+  regraCurto, precoCurto, ehCurto, precoItem,
+} from './util.js?v=mxrj7t4e';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -933,7 +934,7 @@ function renderOpcoes() {
   const tipos = est.categorias.map((c) => `
     <button class="opc" data-cat="${esc(c.id)}" aria-label="Patrocinar ${esc(c.nome)}">
       <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
-      <span class="opc-corpo"><b>${esc(c.nome)}</b><span><span class="apd">a partir de </span><em>${brl(menorPreco(c))}</em></span></span>
+      <span class="opc-corpo"><b>${esc(c.nome)}</b><span><span class="apd">a partir de </span><em>${brl(menorPreco(c))}</em></span></span>${textoCurto(c) ? `<span class="opc-selo" title="${esc(textoCurto(c))}">${esc(seloCurto(c))}</span>` : ''}
     </button>`).join('');
   // Todas as metas num cartão só, trocando em loop (igual à vitrine do pódio).
   const slide = (m, i) => {
@@ -1088,7 +1089,15 @@ function abrirApoioMeta(meta) {
 // =====================================================================
 //  Tabela de preços
 // =====================================================================
-const menorPreco = (c) => Math.min(...(c.opcoes || []).map((o) => Number(o.valor)));
+const menorPreco = (c) => Math.min(...(c.opcoes || []).map((o) => Number(o.valor)), precoCurto(c, est.categorias) ?? Infinity);
+// selo do cartão: "< 15 min: R$ 2,50/ep"
+const seloCurto = (c) => { const r = regraCurto(c), p = precoCurto(c, est.categorias); return r && p != null ? `< ${r.ate} min: ${brl(p)}/ep` : ''; };
+// "Desenho curto (menos de 15 min): R$ 2,50 por episódio" (só no tipo Desenhos com a regra ligada)
+function textoCurto(c, curto = false) {
+  const r = regraCurto(c), p = precoCurto(c, est.categorias);
+  if (!r || p == null) return '';
+  return curto ? `Curto (menos de ${r.ate} min): ${brl(p)}/ep.` : `Desenho curto (menos de ${r.ate} min): ${brl(p)} por episódio`;
+}
 
 // =====================================================================
 //  Calendário
@@ -1121,7 +1130,7 @@ async function carregarIntervalo(de, ate) {
   });
 }
 
-// Tempo de cada período: vários patrocínios dividem o período enquanto houver tempo (js/tempo.js)
+// Cada período liberado recebe um patrocínio (sem tempo por período; ver js/tempo.js)
 const itensSlot = (d, p) => est.ocup.get(chave(d, p)) || [];
 function situacaoSlot(d, p) {
   const k = chave(d, p);
@@ -1660,14 +1669,13 @@ async function abrirTroca(o, meu, voltar) {
   const tipo = tipoCatalogo(c);
   const tipoTxt = NOME_TIPO[tipo] || 'título';
   const pago = Number(meu.valor) || 0;
-  const s = situacaoSlot(meu.data, meu.periodo);
-  // tempo máximo para o título novo: o meu + o que sobra no período (sem tempo definido: sem limite)
-  const limite = s.cap == null ? null : (Number(meu.minutos) || 0) + s.restante;
+  // máximo de episódios do período (o dono define no painel)
+  const maxEpsPer = limitesHorario(est.site, est.lim?.get(chave(meu.data, meu.periodo))).eps;
   const st = { item: null, dur: null, qtd: Math.max(1, Number(meu.quantidade) || 1), temporada: meu.temporada ?? null, ep: meu.ep_inicio ?? null };
   marcar('abriu_troca', `${meu.titulo || ''}`);
   const m = abrirModal(`<div class="tr">
       <h3>Trocar título</h3>
-      <p class="sub">Você pagou <b>${brl(pago)}</b> por <b>${esc(meu.titulo || '')}</b>${Number(meu.minutos) ? ` (${esc(tempoGrande({ ...meu, categoria_nome: c.nome }))})` : ''}. Escolha outro ${esc(tipoTxt)} que caiba nesse valor${limite != null ? ` e em até ${esc(textoTempo(limite))}` : ''}. Se sair mais barato, a diferença vira <b>saldo</b> para o seu próximo patrocínio.</p>
+      <p class="sub">Você pagou <b>${brl(pago)}</b> por <b>${esc(meu.titulo || '')}</b>${Number(meu.minutos) ? ` (${esc(tempoGrande({ ...meu, categoria_nome: c.nome }))})` : ''}. Escolha outro ${esc(tipoTxt)} que caiba nesse valor. Se sair mais barato, a diferença vira <b>saldo</b> para o seu próximo patrocínio.</p>
       <label class="tr-busca"><span class="rotulo">Buscar ${esc(tipoTxt)}</span><input class="campo" id="tr-q" autocomplete="off" placeholder="Digite o nome"></label>
       <div class="tr-res" id="tr-res" hidden></div>
       <div class="tr-novo" id="tr-novo" hidden></div>
@@ -1685,26 +1693,27 @@ async function abrirTroca(o, meu, voltar) {
   const conta = () => {
     const op = faixaPara(st.dur);
     const porItem = minutosPorItem({ duracao: st.dur, opcao: op, tipo });
-    const preco = Math.round(Number(op?.valor || 0) * st.qtd * 100) / 100;
+    const unit = precoItem(c, op, st.dur, est.categorias);
+    const preco = Math.round(unit * st.qtd * 100) / 100;
     const minutos = porItem * st.qtd;
-    return { op, porItem, preco, minutos, caroDemais: preco > pago + 0.001, longoDemais: limite != null && minutos > limite };
+    return { op, porItem, unit, preco, minutos, curto: ehCurto(c, st.dur), caroDemais: preco > pago + 0.001 };
   };
-  // quantos episódios cabem no valor pago e no tempo
+  // quantos episódios cabem no valor pago e no máximo do período
   const maxQtd = () => {
-    const { op, porItem } = conta();
+    const { unit } = conta();
     let n = Math.max(1, Number(c.max_quantidade) || 1);
-    if (Number(op?.valor) > 0) n = Math.min(n, Math.floor((pago + 0.001) / Number(op.valor)));
-    if (limite != null && porItem > 0) n = Math.min(n, Math.floor(limite / porItem));
+    if (maxEpsPer) n = Math.min(n, maxEpsPer);
+    if (unit > 0) n = Math.min(n, Math.floor((pago + 0.001) / unit));
     return Math.max(0, n);
   };
   const desenharNovo = () => {
     if (!st.item) { novo.hidden = true; ok.disabled = true; return; }
     const r = conta();
     const sobra = Math.round((pago - r.preco) * 100) / 100;
-    const barrado = r.caroDemais || r.longoDemais || (c.usa_quantidade && maxQtd() < 1);
+    const barrado = r.caroDemais || (c.usa_quantidade && maxQtd() < 1);
     novo.hidden = false;
     novo.innerHTML = `<div class="tr-escolhido"><img src="${esc(st.item.capa || '')}" alt="">
-        <div><b>${esc(st.item.titulo)}</b><small>${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
+        <div><b>${esc(st.item.titulo)}</b><small>${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.curto ? `desenho curto, ${brl(r.unit)}/ep.` : (r.op?.rotulo || ''))}</small></div></div>
       ${c.usa_quantidade ? `<div class="tr-qtd"><span>${esc(c.rotulo_quantidade || 'episódios')}</span>
         <button type="button" class="btn btn-vidro btn-mini" data-q="-1" aria-label="Menos">${icone('menos')}</button><b>${st.qtd}</b>
         <button type="button" class="btn btn-vidro btn-mini" data-q="1" aria-label="Mais">${icone('mais')}</button>
@@ -1716,7 +1725,6 @@ async function abrirTroca(o, meu, voltar) {
         <div><span>${sobra > 0 ? 'Vira saldo' : 'Diferença'}</span><b>${brl(Math.max(0, sobra))}</b></div>
       </div>
       ${r.caroDemais ? `<p class="aviso-lim">Esse título custa ${brl(r.preco)} e você pagou ${brl(pago)}. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
-        : r.longoDemais ? `<p class="aviso-lim">Isso dá ${esc(textoTempo(r.minutos))} e neste período cabem até ${esc(textoTempo(limite))} para você. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
         : sobra > 0 ? `<p class="tr-saldo">${icone('estrela')}<span>Sobram <b>${brl(sobra)}</b>: viram saldo seu e são descontados no próximo patrocínio.</span></p>` : ''}`;
     ok.disabled = barrado;
     novo.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { st.qtd = Math.max(1, Math.min(maxQtd() || 1, st.qtd + Number(b.dataset.q))); desenharNovo(); }; });
@@ -1899,13 +1907,12 @@ function renderPainelDia() {
 
   let passo2 = '';
   if (est.periodo && estadoSlot(d, est.periodo) === 'livre') {
-    const sobra = situacaoSlot(d, est.periodo).restante;
     passo2 = est.categoria ? htmlFormulario() : `
       <div class="pd-passo"><h4><span class="n">2</span> O que vamos assistir?</h4>
         <div class="grade-tipos">${est.categorias.map((c) => `
           <button class="tipo" data-cat="${esc(c.id)}">
             <img src="${esc(c.imagem_url || 'img/categorias/filme.svg')}" alt="" loading="lazy">
-            <div class="tipo-corpo"><h5>${esc(c.nome)}</h5><span>a partir de <b>${brl(menorPreco(c))}</b></span>${sobra != null ? `<small class="tipo-cabe">${esc(textoCabe(sobra, c).replace(/^./, (l) => l.toUpperCase()))}</small>` : ''}</div>
+            <div class="tipo-corpo"><h5>${esc(c.nome)}</h5><span>a partir de <b>${brl(menorPreco(c))}</b></span>${textoCurto(c) ? `<small class="tipo-cabe">${esc(textoCurto(c, true))}</small>` : ''}</div>
           </button>`).join('')}</div></div>`;
   } else if (PERIODOS.some((p) => estadoSlot(d, p.id) === 'livre')) {
     passo2 = '<p class="sub" style="margin-top:16px">Escolha um período livre para continuar.</p>';
@@ -1937,7 +1944,7 @@ function renderPainelDia() {
 function totalAtual() {
   const c = est.categoria;
   const o = c.opcoes[est.form.opcao] || c.opcoes[0];
-  return Number(o?.valor || 0) * (c.usa_quantidade ? est.form.quantidade : 1);
+  return Math.round(precoItem(c, o, est.form.duracao, est.categorias) * (c.usa_quantidade ? est.form.quantidade : 1) * 100) / 100;
 }
 
 const textoDuracao = (min, cabe) => `⏱ <b>${textoHoras(min)}</b>${est.categoria.usa_quantidade ? ' por ep.' : ''} ${cabe ? '· pelo catálogo' : `· não cabe${textoSobra() ? `: ${textoSobra()}` : ''}`}`;
@@ -1954,6 +1961,7 @@ const abaixoDaFaixa = (c, o, min) => { const fx = faixaMinima(c, min); return !!
 function ajustarDuracao(min) {
   est.form.duracao = min;
   const c = est.categoria;
+  atualizarCurto();
   // cabe no tempo que sobra no período?
   const lim = limAtual();
   if (c.usa_quantidade) { est.form.quantidade = Math.max(1, Math.min(est.form.quantidade, maxAtual() || 1)); est.atualizarEps?.(); }
@@ -2003,11 +2011,15 @@ function ligarBuscaCatalogo() {
     fechar();
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
     est.form.catalogo = r.id ? { id: r.id, midia: r.midia } : null;
-    est.form.duracao = null;
+    est.form.duracao = null; atualizarCurto();
     marcar('escolheu_titulo', `${est.categoria?.nome ? est.categoria.nome + ': ' : ''}${r.titulo}`);
     if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
       const titulo = r.titulo;
       api.buscarDuracao(r.id, r.midia).then((min) => { if (min && est.form.titulo === titulo) ajustarDuracao(min); });
+    } else if (r.id && regraCurto(est.categoria)) {
+      // desenho com preço único: a duração do episódio só decide se vale o preço de curto
+      const titulo = r.titulo;
+      api.buscarDuracao(r.id, r.midia).then((min) => { if (min && est.form.titulo === titulo) { est.form.duracao = min; atualizarCurto(); } });
     }
     est.form.temporadas = [];
     est.form.temporada = 1; est.form.ep = 1;
@@ -2026,7 +2038,7 @@ function ligarBuscaCatalogo() {
   est.escolherCatalogo = escolher;
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
-    est.form.capa = ''; est.form.duracao = null; est.form.catalogo = null;
+    est.form.capa = ''; est.form.duracao = null; est.form.catalogo = null; atualizarCurto();
     document.querySelectorAll('#f-patro [data-op].abaixo').forEach((b) => {
       b.classList.remove('abaixo'); b.title = est.categoria.opcoes[b.dataset.op].rotulo;
       b.disabled = qtdCabe(est.categoria, est.categoria.opcoes[b.dataset.op], limAtual()) < 1;
@@ -2133,14 +2145,14 @@ function htmlFormulario() {
     ? `<div class="fp-valor"><div class="fp-valor-cab"><span class="rotulo">Duração</span><span class="dica-dur" id="f-dur" ${f.duracao ? '' : 'hidden'}>${f.duracao ? textoDuracao(f.duracao, true) : ''}</span></div><div class="opcoes">${c.opcoes.map((o, i) => `
         <button type="button" class="opcao${baixa[i] ? ' abaixo' : ''}" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] && !baixa[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
     : '';
-  const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b>${brl(c.opcoes[0]?.valor)}</b><small>${esc(c.usa_quantidade ? `por ${(c.opcoes[0]?.rotulo || '').replace(/^\p{Lu}/u, (l) => l.toLowerCase())}` : (c.opcoes[0]?.rotulo || ''))}</small></span>`;
+  const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b id="f-preco-un">${brl(precoItem(c, c.opcoes[0], f.duracao, est.categorias))}</b><small id="f-preco-txt">${esc(textoPrecoTopo(c))}</small></span>`;
   const qtd = c.usa_quantidade ? '' : (lim.minutos != null ? `<p class="dica" id="f-lim">Sobram ${textoTempo(lim.minutos)} ${NA_PER[est.periodo] || ''} neste dia: ${textoCabe(lim.minutos, c)}.</p>` : '');
   return `<div class="pd-passo"><h4><span class="n">3</span> Detalhes</h4>
     <div class="form-patro">
       <div class="fp-img"><img id="f-capa" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">${c.descricao ? `<p>${esc(c.descricao)}</p>` : ''}</div>
       <form class="fp-campos" id="f-patro">
         <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4>${precoTopo}</div>
-        ${opcoes}${qtd}
+        ${opcoes}${qtd}${htmlCurto()}
         ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
           <div class="busca-cat">${usaCatalogo(c) ? `<img class="f-mini" id="f-capa-mini" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">` : ''}<input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
           ${usaCatalogo(c) ? '<div class="busca-res" id="f-res" hidden></div>' : ''}</div></div>` : ''}
@@ -2154,6 +2166,29 @@ function htmlFormulario() {
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
+}
+
+// linha do desenho curto no formulário: mostra a regra e marca qual vale para o título escolhido
+function htmlCurto() {
+  const c = est.categoria, r = regraCurto(c), p = precoCurto(c, est.categorias);
+  if (!r || p == null) return '';
+  const dur = est.form.duracao;
+  const estado = !(dur > 0) ? 'Escolha o desenho: o preço sai pela duração do episódio.'
+    : ehCurto(c, dur) ? `Este desenho tem episódios de ${textoHoras(dur)}: vale o preço de curto.`
+      : `Este desenho tem episódios de ${textoHoras(dur)}: vale o preço normal.`;
+  return `<p class="fp-curto${ehCurto(c, dur) ? ' vale' : ''}" id="f-curto">${icone('estrela')}<span><b>${esc(textoCurto(c))}</b> (metade do preço do anime). ${r.ate} min ou mais: ${brl(c.opcoes[0]?.valor)}.<small>${esc(estado)}</small></span></p>`;
+}
+function textoPrecoTopo(c) {
+  if (ehCurto(c, est.form.duracao)) return 'por episódio (desenho curto)';
+  return c.usa_quantidade ? `por ${(c.opcoes[0]?.rotulo || '').replace(/^\p{Lu}/u, (l) => l.toLowerCase())}` : (c.opcoes[0]?.rotulo || '');
+}
+function atualizarCurto() {
+  const tx = $('#f-preco-txt'); if (tx && est.categoria) tx.textContent = textoPrecoTopo(est.categoria);
+  const el = $('#f-curto');
+  if (el) el.outerHTML = htmlCurto();
+  const un = $('#f-preco-un');
+  if (un) un.textContent = brl(precoItem(est.categoria, est.categoria.opcoes[0], est.form.duracao, est.categorias));
+  const t = $('#f-total'); if (t) t.textContent = brl(totalAtual());
 }
 
 function redesenharEps() {

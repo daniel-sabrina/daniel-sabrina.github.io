@@ -3,7 +3,7 @@
 --   (o dono pode antecipar o prazo em horas e ligar/desligar as trocas na aba Site).
 -- * Se o título novo for mais barato, a diferença vira SALDO da pessoa, descontado no próximo patrocínio.
 -- * A troca é feita só pela função do servidor "trocar-patrocinio" (confere dono do patrocínio, prazo,
---   tipo, preço e tempo); o navegador não grava nada direto.
+--   tipo, preço e máximo de episódios do período); o navegador não grava nada direto.
 -- Rode uma vez no Supabase → SQL Editor. Pode rodar de novo sem problema.
 
 alter table public.site add column if not exists troca_ativa boolean not null default true;

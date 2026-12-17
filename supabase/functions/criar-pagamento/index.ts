@@ -14,7 +14,6 @@ const resposta = (corpo: unknown, status = 200) =>
 const PERIODOS = ['manha', 'tarde', 'noite'];
 // Duração usada quando o catálogo e a faixa de preço não dizem (minutos por item) — igual a js/tempo.js
 const PADRAO_MIN: Record<string, number> = { filme: 120, serie: 45, dorama: 45, anime: 25, desenho: 25 };
-const textoTempo = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`; };
 const NOME_PERIODO: Record<string, string> = { manha: 'manhã', tarde: 'tarde', noite: 'noite' };
 
 function hojeSaoPaulo(): string {
@@ -22,6 +21,18 @@ function hojeSaoPaulo(): string {
 }
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const centavos = (v: number) => Math.round(v * 100) / 100;
+
+// Desenho curto: episódio com menos de N min custa X% do preço do Anime por episódio
+// (categorias.regra_curto = { ate_min, pct }; mesma conta de js/util.js precoItem)
+async function precoUnitario(db: any, cat: any, opcao: any, minutos: number | null): Promise<number> {
+  const normal = Number(opcao?.valor) || 0;
+  const ate = Number(cat?.regra_curto?.ate_min), pct = Number(cat?.regra_curto?.pct);
+  if (tipoCatalogo(cat?.nome) !== 'desenho' || !(ate > 0) || !(pct > 0) || !(Number(minutos) > 0) || Number(minutos) >= ate) return normal;
+  const { data: cats } = await db.from('categorias').select('nome, opcoes, ordem').eq('ativo', true).order('ordem');
+  const anime = (cats || []).find((c: any) => tipoCatalogo(c.nome) === 'anime');
+  const base = Number(anime?.opcoes?.[0]?.valor);
+  return base > 0 ? Math.round(base * pct) / 100 : normal;
+}
 
 // O que cada tipo aceita (igual ao site): Filmes só filmes, Séries só séries com atores,
 // Animes e Desenhos só animações.
@@ -134,8 +145,6 @@ Deno.serve(async (req) => {
       const quantidade = cat.usa_quantidade
         ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1)
         : 1;
-      const valor = centavos(Number(opcao.valor) * quantidade);
-      if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
 
       // Tipos do catálogo: o título tem de vir da lista e ser do tipo certo
       const tipo = tipoCatalogo(cat.nome);
@@ -150,6 +159,10 @@ Deno.serve(async (req) => {
 
       // Duração real no catálogo (filme inteiro ou um episódio)
       const duracaoReal = pedido.catalogo ? await duracaoCatalogo(pedido.catalogo) : null;
+
+      // Preço: faixa × quantidade (desenho com episódio curto usa o preço de curto)
+      const valor = centavos(await precoUnitario(db, cat, opcao, duracaoReal) * quantidade);
+      if (!(valor > 0)) return resposta({ erro: 'Preço inválido.' }, 400);
 
       // Título do catálogo: a faixa de preço não pode ser menor que a duração real
       if (pedido.catalogo && opcoes.filter((o: any) => Number(o.minutos) > 0).length > 1) {
@@ -172,30 +185,23 @@ Deno.serve(async (req) => {
         .eq('data', data).eq('periodo', periodo).maybeSingle();
       if (!livre) return resposta({ erro: 'Esse horário não está liberado.' }, 409);
 
-      // Limites do horário: episódios e horas (do dia, ou o padrão do site)
+      // Máximo de episódios do período (do dia, ou o padrão do site). Não há mais tempo por período.
       const maxEps = Number(livre.max_eps ?? site?.max_eps_dia) || null;
-      const maxHoras = Number(livre.max_horas ?? site?.max_horas_dia) || null;
       if (cat.usa_quantidade && maxEps && quantidade > maxEps) {
         return resposta({ erro: `Neste horário cabem no máximo ${maxEps} ${cat.rotulo_quantidade}.` }, 400);
       }
-      // Quanto tempo o pedido gasta: duração real (catálogo), senão a da faixa de preço, senão um padrão
+      // Duração do pedido (só para mostrar): duração real (catálogo), senão a da faixa de preço, senão um padrão
       const porItem = duracaoReal || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
       const minutos = Math.round(porItem * quantidade);
 
-      // Cancela reservas antigas da própria pessoa neste horário e vê quanto tempo sobra
+      // Cancela reservas antigas da própria pessoa neste horário e confere se o período está livre (um por período)
       await db.from('patrocinios').update({ status: 'cancelado' })
         .eq('data', data).eq('periodo', periodo).eq('status', 'pendente').eq('user_id', user.id);
       const limite = new Date(Date.now() - minutosReserva * 60_000).toISOString();
-      const { data: ativos } = await db.from('patrocinios').select('id, minutos')
+      const { data: ativos } = await db.from('patrocinios').select('id')
         .eq('data', data).eq('periodo', periodo)
         .or(`status.eq.pago,and(status.eq.pendente,criado_em.gt."${limite}")`);
-      const usados = (ativos || []).reduce((s: number, x: any) => s + (Number(x.minutos) || 0), 0);
-      const sobra = maxHoras ? Math.max(Math.round(maxHoras * 60) - usados, 0) : null;
-      if (sobra == null && ativos && ativos.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
-      if (sobra != null && minutos > sobra) {
-        const oque = cat.usa_quantidade ? `Isso dá ${textoTempo(minutos)}` : `Esse título tem ${textoTempo(minutos)}`;
-        return resposta({ erro: `${oque}, e só sobram ${textoTempo(sobra)} ${periodo === 'manha' ? 'de manhã' : periodo === 'tarde' ? 'à tarde' : 'à noite'} neste dia. Escolha menos ou outro horário.` }, 409);
-      }
+      if (ativos && ativos.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
 
       const titulo = texto(pedido.titulo, 120);
       if (cat.pede_titulo && !titulo) return resposta({ erro: 'Diga o que vamos assistir.' }, 400);
@@ -233,10 +239,8 @@ Deno.serve(async (req) => {
       ({ data: criado, error: erroInsert } = await db.from('patrocinios').insert(semMinutos).select('id').single());
     }
     if (erroInsert) {
-      // o banco confere o tempo de novo, com trava (dois pedidos ao mesmo tempo)
-      const m = /TEMPO_ESGOTADO:(\d+)/.exec(erroInsert.message);
-      if (m) return resposta({ erro: `Alguém acabou de pegar parte desse horário: só sobram ${textoTempo(Number(m[1]))}. Escolha menos ou outro horário.` }, 409);
-      if (/HORARIO_OCUPADO/.test(erroInsert.message)) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+      // o banco confere de novo, com trava (dois pedidos ao mesmo tempo no mesmo período)
+      if (/TEMPO_ESGOTADO|HORARIO_OCUPADO/.test(erroInsert.message)) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
       if (/SALDO_INSUFICIENTE/.test(erroInsert.message)) return resposta({ erro: 'Seu saldo mudou agora há pouco. Abra o pedido de novo.' }, 409);
       return resposta({ erro: 'Não foi possível reservar: ' + erroInsert.message }, 500);
     }

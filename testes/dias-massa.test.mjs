@@ -9,7 +9,7 @@ const guardado = new Map();
 globalThis.document ??= { addEventListener() {}, querySelector() { return null; }, createElement() { return {}; } }; // util.js liga atalhos de teclado ao carregar
 globalThis.localStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, String(v)), removeItem: (k) => guardado.delete(k) };
 
-const { diasDoMes, estadoInicial, planoMes, resumoPlano, PERIODOS_IDS } = await import('../js/dias-massa.js');
+const { diasDoMes, diasDoEscopo, estadoInicial, planoMes, resumoPlano, PERIODOS_IDS } = await import('../js/dias-massa.js');
 const { criar } = await import('../js/backend-demo.js');
 
 const DOWS = [0, 1, 2, 3, 4, 5, 6];
@@ -53,7 +53,7 @@ function confere(on, { ano, mes, hoje, dows, pers, limites }, antes, ocupados = 
       if (dows.includes(dow)) {
         assert.ok(ago, `${k} devia estar liberado`);
         assert.equal(lim(ago.max_eps), lim(limites.max_eps), `${k}: máx. episódios`);
-        assert.equal(lim(ago.max_horas), lim(limites.max_horas), `${k}: máx. horas`);
+        assert.equal(lim(ago.max_horas), null, `${k}: o tempo por período não existe mais`);
       } else {
         assert.ok(!ago, `${k} devia estar bloqueado`);
       }
@@ -213,7 +213,7 @@ test('o resumo diz o que vai acontecer', () => {
   const sel = { dows: [1, 3, 4, 5], pers: ['noite'] };
   const p = planoMes({ ano: 2027, mes: 0, hoje: '2026-12-15', on: new Map([['2027-01-05|noite', {}]]), limites: { max_eps: 4 }, ...sel });
   const r = resumoPlano(p, sel);
-  assert.match(r, /^Vai liberar Noite em Seg, Qua, Qui e Sex \(17 horários, até 4 ep\. por pedido\) e bloquear Noite em Ter, Sáb e Dom \(1 horário\)\.$/);
+  assert.match(r, /^Vai liberar Noite em Seg, Qua, Qui e Sex \(17 horários, até 4 ep\. no período\) e bloquear Noite em Ter, Sáb e Dom \(1 horário\)\.$/);
   assert.equal(resumoPlano(p, { dows: [], pers: [] }), 'Marque pelo menos um período.');
 });
 
@@ -240,4 +240,20 @@ test('um dia com limite diferente: o campo vem com o limite da maioria e aplicar
   assert.equal(e.limites.max_eps, 4); assert.equal(e.misturado, true); assert.equal(e.uniforme, false);
   const p = planoMes({ ano, mes, hoje, on, ...e });
   assert.deepEqual(p.liberar.map((x) => x.data), ['2027-01-06']); assert.equal(p.bloquear.length, 0);
+});
+
+test('em massa numa semana (seg. a dom., de hoje em diante) e no ano todo', () => {
+  const sem = diasDoEscopo({ escopo: 'semana', de: '2026-12-14', hoje: '2026-12-17' });
+  assert.deepEqual(sem.map((x) => x.data), ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20']);
+  const virada = diasDoEscopo({ escopo: 'semana', de: '2026-12-28', hoje: '2026-12-17' });
+  assert.deepEqual([virada[0].data, virada.at(-1).data, virada.length], ['2026-12-28', '2027-01-03', 7]);
+  assert.equal(diasDoEscopo({ escopo: 'ano', ano: 2027, hoje: '2026-12-17' }).length, 365);
+  assert.equal(diasDoEscopo({ escopo: 'ano', ano: 2026, hoje: '2026-12-17' }).length, 15);
+  // plano no ano: libera as noites de seg. a sex. do ano inteiro com até 6 episódios
+  const dias = diasDoEscopo({ escopo: 'ano', ano: 2027, hoje: '2026-12-17' });
+  const p = planoMes({ hoje: '2026-12-17', dows: [1, 2, 3, 4, 5], pers: ['noite'], limites: { max_eps: 6 }, on: new Map(), dias });
+  assert.equal(p.liberar.length, 261);
+  assert.ok(p.liberar.every((x) => x.max_eps === 6 && x.max_horas === null));
+  assert.match(resumoPlano(p, { dows: [1, 2, 3, 4, 5], pers: ['noite'], escopo: 'ano' }), /261 horários, até 6 ep\. no período/);
+  assert.equal(resumoPlano(planoMes({ hoje: '2026-12-17', dows: [], pers: ['noite'], on: new Map(), dias: sem }), { dows: [], pers: ['noite'], escopo: 'semana' }), 'Nada muda: a semana já está assim.');
 });

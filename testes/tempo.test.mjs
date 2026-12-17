@@ -1,104 +1,84 @@
-// Testes do tempo disponível por período (js/tempo.js): rode com  node --test testes/tempo.test.mjs
+// Testes dos períodos (js/tempo.js) e do preço do desenho curto (js/util.js):  node --test testes/
+// Regra atual: cada período liberado recebe UM patrocínio, sem tempo por período.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { situacao, cabe, minutosPedido, textoTempo, horasDeCampos, camposDeHoras, capacidade } from '../js/tempo.js';
+import { situacao, cabe, minutosPedido, textoTempo, capacidade } from '../js/tempo.js';
+
+globalThis.document ??= { addEventListener() {}, querySelector() { return null; }, createElement() { return {}; } };
+const { precoItem, precoCurto, ehCurto, regraCurto, limitesHorario } = await import('../js/util.js');
 
 const anime = { usa_quantidade: true };
 const filme = { usa_quantidade: false };
 
-test('noite de 5 h: 2 episódios de anime e depois um filme cabem; filme grande demais não', () => {
-  const disp = { max_horas: 5 };
-  const eps = minutosPedido({ categoria: anime, opcao: { minutos: 25 }, quantidade: 2, tipo: 'anime' });
-  assert.equal(eps, 50);
-  const itens = [{ status: 'pago', minutos: eps }];
-  const s = situacao({ site: {}, disp, itens });
-  assert.equal(s.restante, 250); // 4h10
-  assert.equal(textoTempo(s.restante), '4h10');
-  assert.ok(s.livre);
-  assert.ok(cabe({ site: {}, disp, itens, min: 166 })); // filme de 2h46
-  const itens2 = [...itens, { status: 'pago', minutos: 166 }];
-  assert.equal(situacao({ site: {}, disp, itens: itens2 }).restante, 84);
-  assert.ok(!cabe({ site: {}, disp, itens: itens2, min: 160 })); // 2h40 não cabe em 1h24
-  assert.ok(cabe({ site: {}, disp, itens: itens2, min: 84 }));
+test('um patrocínio por período; o tempo antigo (max_horas) não vale mais', () => {
+  assert.equal(capacidade({ max_horas_dia: 5 }, { max_horas: 5 }), null);
+  const vazio = situacao({ site: { max_horas_dia: 5 }, disp: { max_horas: 5 }, itens: [] });
+  assert.equal(vazio.cap, null); assert.ok(vazio.livre);
+  const um = situacao({ site: {}, disp: { max_horas: 5 }, itens: [{ status: 'pago', minutos: 50 }] });
+  assert.ok(!um.livre);
+  assert.ok(!cabe({ site: {}, disp: { max_horas: 5 }, itens: [{ status: 'pago', minutos: 10 }], min: 10 }));
+  assert.ok(cabe({ site: {}, disp: {}, itens: [], min: 600 }));
+  // reserva em andamento também ocupa; bloqueado ou passado nunca é livre
+  assert.ok(!situacao({ site: {}, disp: {}, itens: [{ status: 'pendente', minutos: 25 }] }).livre);
+  assert.ok(!situacao({ site: {}, disp: null, itens: [] }).livre);
+  assert.ok(!situacao({ site: {}, disp: {}, itens: [], passado: true }).livre);
 });
 
-test('filme usa a duração real do catálogo; sem ela, a da faixa; sem faixa, um padrão', () => {
+test('máximo de episódios: do período, senão o padrão do site; sem minutos', () => {
+  assert.deepEqual(limitesHorario({ max_eps_dia: 6, max_horas_dia: 5 }, { max_eps: 4, max_horas: 2 }), { eps: 4, minutos: null });
+  assert.deepEqual(limitesHorario({ max_eps_dia: 6 }, {}), { eps: 6, minutos: null });
+  assert.deepEqual(limitesHorario({}, {}), { eps: null, minutos: null });
+});
+
+test('duração guardada só para mostrar: real do catálogo, senão a da faixa, senão um padrão', () => {
   assert.equal(minutosPedido({ categoria: filme, opcao: { minutos: 180 }, duracao: 166, tipo: 'filme' }), 166);
-  assert.equal(minutosPedido({ categoria: filme, opcao: { minutos: 120 }, tipo: 'filme' }), 120);
   assert.equal(minutosPedido({ categoria: filme, opcao: {}, tipo: 'filme' }), 120);
   assert.equal(minutosPedido({ categoria: anime, opcao: {}, quantidade: 3, tipo: 'anime' }), 75);
-  assert.equal(minutosPedido({ categoria: { usa_quantidade: true }, opcao: {}, quantidade: 2, tipo: 'serie' }), 90);
-  // filme ignora quantidade
-  assert.equal(minutosPedido({ categoria: filme, opcao: { minutos: 120 }, quantidade: 5 }), 120);
-});
-
-test('sem tempo definido: vale a regra antiga, um patrocínio por período', () => {
-  const s0 = situacao({ site: {}, disp: {}, itens: [] });
-  assert.equal(s0.cap, null); assert.ok(s0.livre);
-  const s1 = situacao({ site: {}, disp: {}, itens: [{ status: 'pago', minutos: 50 }] });
-  assert.ok(!s1.livre);
-  assert.ok(!cabe({ site: {}, disp: {}, itens: [{ status: 'pago' }], min: 10 }));
-});
-
-test('padrão do site vale quando o dia não tem tempo próprio; período bloqueado nunca é livre', () => {
-  assert.equal(capacidade({ max_horas_dia: 3.5 }, {}), 210);
-  assert.equal(capacidade({ max_horas_dia: 3.5 }, { max_horas: 1 }), 60);
-  assert.ok(!situacao({ site: { max_horas_dia: 5 }, disp: null, itens: [] }).livre);
-  assert.ok(!situacao({ site: {}, disp: { max_horas: 5 }, itens: [], passado: true }).livre);
-});
-
-test('reserva em andamento também ocupa tempo; sobra pequena não conta como livre', () => {
-  const s = situacao({ site: {}, disp: { max_horas: 1 }, itens: [{ status: 'pendente', minutos: 55 }] });
-  assert.equal(s.restante, 5);
-  assert.ok(!s.livre);
-});
-
-test('campo de horas e minutos do painel', () => {
-  assert.equal(horasDeCampos('5', ''), 5);
-  assert.equal(horasDeCampos('3', '30'), 3.5);
-  assert.equal(Math.round(horasDeCampos('3', '20') * 60), 200);
-  assert.equal(horasDeCampos('0', '45') * 60, 45);
-  assert.equal(horasDeCampos('', ''), null);
-  assert.deepEqual(camposDeHoras(3.5), { h: '3', m: '30' });
-  assert.deepEqual(camposDeHoras(5), { h: '5', m: '' });
-  assert.deepEqual(camposDeHoras(null), { h: '', m: '' });
-  assert.deepEqual(camposDeHoras(horasDeCampos('3', '20')), { h: '3', m: '20' });
   assert.equal(textoTempo(45), '45 min');
-  assert.equal(textoTempo(300), '5h');
+  assert.equal(textoTempo(136), '2h16');
+});
+
+const CATS = [
+  { nome: 'Animes', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 5 }] },
+  { nome: 'Desenhos', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 5 }], regra_curto: { ate_min: 15, pct: 50 } },
+  { nome: 'Séries', ativo: true, opcoes: [{ rotulo: 'Episódio', valor: 15 }], regra_curto: { ate_min: 15, pct: 50 } },
+];
+test('desenho curto: episódio com menos de 15 min custa metade do preço do anime', () => {
+  const [, des, serie] = CATS;
+  assert.deepEqual(regraCurto(des), { ate: 15, pct: 50 });
+  assert.equal(precoCurto(des, CATS), 2.5);
+  assert.ok(ehCurto(des, 11)); assert.ok(!ehCurto(des, 15)); assert.ok(!ehCurto(des, null));
+  assert.equal(precoItem(des, des.opcoes[0], 11, CATS), 2.5);
+  assert.equal(precoItem(des, des.opcoes[0], 15, CATS), 5);   // 15 min ou mais: preço normal
+  assert.equal(precoItem(des, des.opcoes[0], null, CATS), 5); // duração desconhecida: preço normal
+  assert.equal(precoItem(serie, serie.opcoes[0], 11, CATS), 15); // só vale para Desenhos
+  assert.equal(precoItem({ ...des, regra_curto: null }, des.opcoes[0], 11, CATS), 5); // regra desligada
+  assert.equal(precoCurto({ ...des, regra_curto: { ate_min: 15, pct: 40 } }, CATS), 2);
+  assert.equal(precoCurto(des, [CATS[1]]), null); // sem tipo Animes ativo, não há preço de curto
 });
 
 // Modo demonstração de verdade (mesma regra do banco), com localStorage de mentira
-test('demonstração: vários pedidos dividem a noite e o que não cabe é recusado com o tempo que sobra', async () => {
+test('demonstração: um por período, máximo de episódios e preço do desenho curto', async () => {
   const guardado = new Map();
-  globalThis.document ??= { addEventListener() {}, querySelector() { return null; }, createElement() { return {}; } };
   globalThis.localStorage = { getItem: (k) => guardado.get(k) ?? null, setItem: (k, v) => guardado.set(k, String(v)), removeItem: (k) => guardado.delete(k) };
   const { criar } = await import('../js/backend-demo.js');
   criar();
   const bd = JSON.parse(guardado.get('patrocinios-demo-v1'));
   const dia = '2030-01-10';
-  bd.disponibilidade = [{ data: dia, periodo: 'noite', max_horas: 5 }, { data: dia, periodo: 'tarde' }];
+  bd.disponibilidade = [{ data: dia, periodo: 'noite', max_horas: 5, max_eps: 4 }, { data: dia, periodo: 'tarde' }, { data: dia, periodo: 'manha' }];
   bd.usuario = { id: 'u1', email: 'teste@exemplo.com' };
   guardado.set('patrocinios-demo-v1', JSON.stringify(bd));
   const api = criar();
-  const anime = (q) => ({ categoria_id: 'c3', opcao: 0, quantidade: q, titulo: 'Frieren', data: dia, periodo: 'noite' });
-  const filme = (opcao) => ({ categoria_id: 'c1', opcao, quantidade: 1, titulo: 'Filme', data: dia, periodo: 'noite' });
-  const a = await api.pagar(anime(2)); await api.confirmarDemo(a.id);           // 50 min
-  const b = await api.pagar(filme(3)); await api.confirmarDemo(b.id);           // faixa "3h ou mais" = 240 min → 290
-  let ag = (await api.agenda(dia, dia)).filter((x) => x.periodo === 'noite');
-  assert.equal(ag.length, 2);
-  assert.equal(ag.reduce((s, x) => s + x.minutos, 0), 290);
-  await assert.rejects(api.pagar(filme(0)), /só sobram 10 min/);               // 120 min não cabe
-  // outra pessoa pede 10 min? anime de 25 min não cabe
-  await assert.rejects(api.pagar(anime(1)), /só sobram 10 min/);
-  // tarde sem tempo definido: um por período
-  const c = await api.pagar({ ...anime(1), periodo: 'tarde' }); await api.confirmarDemo(c.id);
+  const anime = (q, periodo = 'noite') => ({ categoria_id: 'c3', opcao: 0, quantidade: q, titulo: 'Frieren', data: dia, periodo });
+  await assert.rejects(api.pagar(anime(5)), /no máximo 4 episódios/);
+  const a = await api.pagar(anime(4)); await api.confirmarDemo(a.id);
+  // a noite já tem um: mais ninguém, nem filme curto (o tempo de 5 h não vale mais)
   const bd2 = JSON.parse(guardado.get('patrocinios-demo-v1')); bd2.usuario = { id: 'u2' }; guardado.set('patrocinios-demo-v1', JSON.stringify(bd2));
-  await assert.rejects(criar().pagar({ ...anime(1), periodo: 'tarde' }), /Alguém acabou de reservar/);
-});
-
-test('antes da migração (patrocínio sem "minutos"): um por período, mesmo com tempo definido', () => {
-  const s = situacao({ site: {}, disp: { max_horas: 5 }, itens: [{ status: 'pago' }] });
-  assert.equal(s.cap, null);
-  assert.ok(!s.livre);
-  assert.ok(situacao({ site: {}, disp: { max_horas: 5 }, itens: [] }).livre);
+  const api2 = criar();
+  await assert.rejects(api2.pagar({ categoria_id: 'c1', opcao: 0, quantidade: 1, titulo: 'Toy Story', data: dia, periodo: 'noite' }), /Alguém acabou de reservar/);
+  // desenho com episódio de 11 min: R$ 2,50 por episódio; com 22 min: R$ 5
+  const curto = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 4, titulo: 'Hora de Aventura', duracao: 11, data: dia, periodo: 'tarde' });
+  assert.equal(curto.valor, 10);
+  const normal = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 2, titulo: 'Avatar', duracao: 23, data: dia, periodo: 'manha' });
+  assert.equal(normal.valor, 10);
 });

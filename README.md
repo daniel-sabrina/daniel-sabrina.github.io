@@ -132,7 +132,9 @@ Os preços dos tipos que já vêm prontos seguem o que foi combinado. **Desenhos
 
 ## 5. Como funciona um patrocínio
 
-1. A pessoa escolhe um dia liberado, depois um período livre, o tipo, a opção de preço, a quantidade e o título.
+1. A pessoa escolhe um dia liberado, depois um período livre (Manhã, Tarde ou Noite), o tipo, a opção de preço, a quantidade e o título.
+   Cada período liberado recebe **um** patrocínio. O dono define, por período, o máximo de episódios (aba Dias liberados; em massa numa semana, no mês ou no ano todo).
+   Desenho com episódio de menos de 15 min custa metade do preço do anime (regra editável em Tipos e preços).
 2. Entra com o Google na primeira vez e escolhe nome e foto.
 3. A função `criar-pagamento` **recalcula o preço no servidor** (o valor que vem do navegador é ignorado), confere se o horário está livre, **reserva o horário** por alguns minutos (30 por padrão) e manda a pessoa para o Mercado Pago.
 4. Quando o pagamento é aprovado, o Mercado Pago avisa a função `mp-webhook`, que confirma o patrocínio. Ele aparece na agenda, no pódio e na barra da meta.

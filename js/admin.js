@@ -1,17 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxrdmg5o';
+import { api, modoDemo } from './api.js?v=mxrj7t4e';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
-  fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
-  ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxrdmg5o';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxrdmg5o';
-import { ligarVoltar } from './voltar.js?v=mxrdmg5o';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxrdmg5o';
-
-// campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
-const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
-const lerTempo = (raiz, nome) => horasDeCampos(raiz.querySelector(`[name="${nome}-h"]`)?.value, raiz.querySelector(`[name="${nome}-m"]`)?.value);
+  fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
+  ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, precoAnime,
+} from './util.js?v=mxrj7t4e';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxrj7t4e';
+import { ligarVoltar } from './voltar.js?v=mxrj7t4e';
+import { minutosPorItem } from './tempo.js?v=mxrj7t4e';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -119,6 +115,15 @@ async function abaDias() {
   try { persPreferidos = JSON.parse(localStorage.getItem('massa-periodos') || 'null'); } catch { /* ignora */ }
   const ini0 = estadoInicial({ ano: m.getFullYear(), mes: m.getMonth(), hoje: h, on: onMap, persPreferidos });
 
+  // semanas (seg. a dom.) do mês mostrado que ainda não passaram
+  const semanasDoMes = [];
+  for (let w = 0; w < 6; w++) {
+    const a = somaDias(ini, w * 7), b = somaDias(ini, w * 7 + 6);
+    if (a.getMonth() !== m.getMonth() && b.getMonth() !== m.getMonth()) continue;
+    if (ymd(b) < h) continue;
+    const curto = (x) => `${x.getDate()}/${String(x.getMonth() + 1).padStart(2, '0')}`;
+    semanasDoMes.push({ de: ymd(a), ate: ymd(b), nome: `Semana de ${curto(a)} a ${curto(b)}` });
+  }
   let grade = DIAS_CURTOS.map((d) => `<div class="dsem">${d}</div>`).join('');
   for (let i = 0; i < 42; i++) {
     const dt = somaDias(ini, i);
@@ -133,33 +138,35 @@ async function abaDias() {
         const o = oc.get(k);
         const l = lims.get(k);
         if (o) {
-          // já tem patrocínio: tocar abre o dia para liberar mais tempo nesse período
-          const sit = situacao({ site: est.site, disp: on.has(k) ? (l || {}) : null, itens: o });
-          const mais = sit.livre && !passado;
+          // já tem patrocínio: tocar abre o dia
           const nomes = o.map((x) => `${x.titulo || 'Reservado'}${x.patrocinador_nome ? ' · ' + x.patrocinador_nome : ''}`).join(' | ');
-          return `<button class="pt ocup${mais ? ' mais' : ''}" data-dia="${d}" data-ocup="1" ${passado ? 'disabled' : ''} title="${p.nome}: ${esc(nomes)}${sit.cap != null ? ` · usa ${textoTempo(sit.usado)} de ${textoTempo(sit.cap)}${mais ? ` (sobram ${textoTempo(sit.restante)})` : ''}` : ''}. Toque para liberar mais tempo.">${p.nome[0]}${o.length > 1 ? `<sup>${o.length}</sup>` : ''}</button>`;
+          return `<button class="pt ocup" data-dia="${d}" data-ocup="1" ${passado ? 'disabled' : ''} title="${p.nome}: ${esc(nomes)}">${p.nome[0]}${o.length > 1 ? `<sup>${o.length}</sup>` : ''}</button>`;
         }
-        const temLim = l && (l.max_eps || l.max_horas);
-        return `<button class="pt ${on.has(k) ? 'on' : ''} ${temLim ? 'lim' : ''}" data-dia="${d}" data-per="${p.id}" ${passado ? 'disabled' : ''} title="${p.nome}: ${on.has(k) ? 'liberado' : 'bloqueado'}${temLim ? ` · limite: ${[l.max_eps ? l.max_eps + ' ep' : '', l.max_horas ? textoHoras(Math.round(l.max_horas * 60)) : ''].filter(Boolean).join(', ')}` : ''}">${p.nome[0]}</button>`;
+        const temLim = l && l.max_eps;
+        return `<button class="pt ${on.has(k) ? 'on' : ''} ${temLim ? 'lim' : ''}" data-dia="${d}" data-per="${p.id}" ${passado ? 'disabled' : ''} title="${p.nome}: ${on.has(k) ? 'liberado' : 'bloqueado'}${temLim ? ` · até ${l.max_eps} ep.` : ''}">${p.nome[0]}</button>`;
       }).join('')}</div></div>`;
   }
 
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Dias liberados</h2>
-      <p class="sub">Toque em M (manhã), T (tarde) ou N (noite) para liberar ou bloquear. Toque no <b>número do dia</b> para liberar e definir limite de episódios e horas daquele dia. Letra roxa = já tem patrocínio: toque nela para pôr mais tempo e receber mais pedidos no mesmo período.</p></div>
+      <p class="sub">Toque em M (manhã), T (tarde) ou N (noite) para liberar ou bloquear. Toque no <b>número do dia</b> para definir o máximo de episódios de cada período. Cada período liberado recebe um patrocínio. Letra roxa = já patrocinado.</p></div>
       <div class="cal-nav"><button class="btn-icone" id="d-ant">${icone('esquerda')}</button>
         <strong>${MESES[m.getMonth()]} ${m.getFullYear()}</strong>
         <button class="btn-icone" id="d-prox">${icone('direita')}</button></div></div>
     <div class="dias-corpo"><div class="cartao dias-cal" style="padding:14px"><div class="dias-grade">${grade}</div>
-      <div class="legenda"><span><i class="ponto livre"></i> Liberado</span><span><i class="ponto limite"></i> Com limite</span><span><i class="ponto ocupado"></i> Já patrocinado</span><span><i class="ponto ocupado mais"></i> Patrocinado com tempo livre</span><span><i class="ponto bloqueado"></i> Bloqueado</span></div></div>
+      <div class="legenda"><span><i class="ponto livre"></i> Liberado</span><span><i class="ponto limite"></i> Com máx. de episódios</span><span><i class="ponto ocupado"></i> Já patrocinado</span><span><i class="ponto bloqueado"></i> Bloqueado</span></div></div>
     <div class="cartao massa">
-      <strong>Em massa, neste mês</strong>
-      <span class="dica">Marcado = liberado. Desmarcado = bloqueado, nos períodos marcados.</span>
+      <strong>Em massa</strong>
+      <div class="m-escopo">
+        <select class="campo" id="m-esc" aria-label="Onde aplicar">
+          <option value="semana">Numa semana</option>
+          <option value="mes" selected>No mês (${esc(MESES[m.getMonth()].toLowerCase())})</option>
+          <option value="ano">No ano de ${m.getFullYear()}</option></select>
+        <select class="campo" id="m-semana" hidden aria-label="Qual semana">${semanasDoMes.map((w) => `<option value="${w.de}">${esc(w.nome)}</option>`).join('')}</select></div>
+      <span class="dica">Marcado = liberado; desmarcado = bloqueado.</span>
       <div class="grupo">${DIAS_CURTOS.map((d, i) => `<label class="chk"><input type="checkbox" name="ds" value="${(i + 1) % 7}" ${ini0.dows.includes((i + 1) % 7) ? 'checked' : ''}>${d}</label>`).join('')}</div>
       <div class="grupo">${PERIODOS.map((p) => `<label class="chk"><input type="checkbox" name="pr" value="${p.id}" ${ini0.pers.includes(p.id) ? 'checked' : ''}>${p.nome}</label>`).join('')}</div>
-      <div class="grupo lim-massa"><label>Máx. episódios <input class="campo" id="m-eps" type="number" min="1" value="${ini0.limites.max_eps ?? ''}" placeholder="sem limite"></label>
-        <label>Tempo por período ${campoTempo('m-tempo', ini0.limites.max_horas)}</label></div>
-      ${ini0.uniforme ? '' : '<p class="dica massa-aviso">Os dias deste mês não estão todos iguais. Aplicar deixa os períodos marcados exatamente como nas caixas.</p>'}
+      <div class="grupo lim-massa"><label title="Máximo de episódios em cada período">Máx. episódios <input class="campo" id="m-eps" type="number" min="1" value="${ini0.limites.max_eps ?? ''}" placeholder="sem limite"></label></div>
       <p class="massa-resumo" id="m-resumo"></p>
       <div class="grupo"><button class="btn btn-primario btn-mini" id="m-aplicar">Aplicar ao mês</button></div>
     </div></div>`;
@@ -179,18 +186,42 @@ async function abaDias() {
     }
     abaDias();
   };
+  const ano = m.getFullYear();
+  // o ano todo precisa dos dias liberados e patrocínios do ano inteiro (busca uma vez, quando escolhe)
+  let doAno = null;
+  const carregarAno = async () => {
+    if (doAno) return doAno;
+    const de = `${ano}-01-01` < h ? h : `${ano}-01-01`, ate = `${ano}-12-31`;
+    const [dA, aA] = await Promise.all([api.disponibilidade(de, ate), api.agenda(de, ate)]);
+    doAno = { on: new Map(dA.map((x) => [`${x.data}|${x.periodo}`, x])), ocupados: new Set(aA.map((x) => `${x.data}|${x.periodo}`)) };
+    return doAno;
+  };
+  const escopo = () => $('#m-esc').value || 'mes';
   const lerMassa = () => ({
+    escopo: escopo(),
     dows: [...document.querySelectorAll('input[name=ds]:checked')].map((x) => Number(x.value)),
     pers: [...document.querySelectorAll('input[name=pr]:checked')].map((x) => x.value),
-    limites: { max_eps: $('#m-eps').value, max_horas: lerTempo(document.querySelector('.massa'), 'm-tempo') },
+    limites: { max_eps: $('#m-eps').value },
   });
-  const planoAtual = () => { const sel = lerMassa(); return { sel, plano: planoMes({ ano: m.getFullYear(), mes: m.getMonth(), hoje: h, on: onMap, ocupados, ...sel }) }; };
-  const atualizarResumo = () => {
+  const planoAtual = () => {
+    const sel = lerMassa();
+    const dias = diasDoEscopo({ escopo: sel.escopo, ano, mes: m.getMonth(), de: $('#m-semana').value, hoje: h });
+    const base = sel.escopo === 'ano' && doAno ? doAno : { on: onMap, ocupados };
+    return { sel, plano: planoMes({ hoje: h, ...base, ...sel, dias }) };
+  };
+  const NOME_BOTAO = { semana: 'Aplicar à semana', mes: 'Aplicar ao mês', ano: `Aplicar ao ano de ${ano}` };
+  const atualizarResumo = async () => {
+    const e = escopo();
+    $('#m-semana').hidden = e !== 'semana';
+    if (e === 'semana' && !semanasDoMes.length) { $('#m-resumo').textContent = 'Este mês não tem mais semanas pela frente.'; $('#m-aplicar').disabled = true; return; }
+    $('#m-aplicar').textContent = NOME_BOTAO[e];
+    if (e === 'ano' && !doAno) { $('#m-resumo').textContent = 'Carregando o ano…'; $('#m-aplicar').disabled = true; await carregarAno(); if (escopo() !== 'ano') return; }
     const { sel, plano } = planoAtual();
     $('#m-resumo').textContent = resumoPlano(plano, sel);
     $('#m-aplicar').disabled = !plano.liberar.length && !plano.bloquear.length;
   };
   document.querySelector('.massa').addEventListener('input', atualizarResumo);
+  document.querySelector('.massa').addEventListener('change', (e) => { if (e.target.matches('select')) atualizarResumo(); });
   atualizarResumo();
   $('#m-aplicar').onclick = async (e) => {
     const { plano } = planoAtual();
@@ -209,25 +240,23 @@ async function abaDias() {
 
 // Um dia: liberar/bloquear cada período e definir o limite de episódios e de horas.
 function editarDia(d, on, lims, oc) {
-  const pad = [est.site?.max_eps_dia ? `${est.site.max_eps_dia} ep` : '', est.site?.max_horas_dia ? textoTempo(Math.round(est.site.max_horas_dia * 60)) : ''].filter(Boolean).join(' / ');
+  const pad = est.site?.max_eps_dia ? `${est.site.max_eps_dia} ep` : '';
   const m = abrirModal(`
     <h3>${esc(fmtDiaCurto(d))}</h3>
-    <p class="sub">Libere os períodos e diga o <b>tempo</b> de cada um: vários pedidos dividem o período enquanto houver tempo.
-      Em branco = padrão da aba Site${pad ? ` (<b>${pad}</b>)` : ' (sem tempo: um pedido por período)'}.</p>
+    <p class="sub">Libere os períodos: cada um recebe <b>um</b> patrocínio. Diga quantos episódios cabem em cada um
+      (em branco = padrão da aba Site${pad ? `, <b>${pad}</b>` : ', sem limite'}).</p>
     <form id="fd" class="dia-ed">
-      <div class="dia-ed-cab"><span></span><span>Liberado</span><span>Máx. ep. por pedido</span><span>Tempo disponível</span></div>
+      <div class="dia-ed-cab"><span></span><span>Liberado</span><span>Máx. episódios</span></div>
       ${PERIODOS.map((p) => {
         const k = `${d}|${p.id}`;
         const l = lims.get(k) || {};
         const o = oc.get(k) || [];
-        const sit = situacao({ site: est.site, disp: on.has(k) ? l : null, itens: o });
         return `<div class="dia-ed-linha"><b>${p.nome}</b>
           <label class="chk"><input type="checkbox" name="on-${p.id}" ${on.has(k) ? 'checked' : ''}></label>
           <input class="campo" name="eps-${p.id}" type="number" min="1" value="${l.max_eps ?? ''}" placeholder="padrão">
-          ${campoTempo(`tempo-${p.id}`, l.max_horas)}
-          ${o.length ? `<p class="dia-ed-ja">Já tem: ${o.map((x) => `<b>${esc(x.titulo || 'Reservado')}</b>${Number(x.minutos) > 0 ? ` (${textoTempo(x.minutos)})` : ''}`).join(', ')}${sit.cap != null ? ` · usa ${textoTempo(sit.usado)} de ${textoTempo(sit.cap)}` : on.has(k) ? ' · ponha o tempo para receber mais pedidos' : ' · marque Liberado e ponha o tempo para receber mais pedidos'}</p>` : ''}</div>`;
+          ${o.length ? `<p class="dia-ed-ja">Já patrocinado: ${o.map((x) => `<b>${esc(x.titulo || 'Reservado')}</b>`).join(', ')}</p>` : ''}</div>`;
       }).join('')}
-      <p class="dica">Ex.: Noite 5 h → 2 ep. de anime (50 min) e ainda cabe um filme. Filme conta pela duração real; episódios, duração × quantidade. O que passa do tempo que sobra não pode ser pedido.</p>
+      <p class="dica">Ex.: Noite com máx. 4 → quem patrocinar anime, série ou desenho pede até 4 episódios. Filme não usa esse limite.</p>
       <div class="modal-acoes"><button class="btn btn-primario btn-grande" type="submit">Salvar o dia</button></div>
     </form>`, { classe: 'modal-dia-ed' });
   $('#fd', m).onsubmit = async (e) => {
@@ -236,7 +265,7 @@ function editarDia(d, on, lims, oc) {
     const liberar = [], bloquear = [];
     for (const p of PERIODOS) {
       const k = `${d}|${p.id}`;
-      const lim = { max_eps: Number(v.get(`eps-${p.id}`)) || null, max_horas: lerTempo(e.target, `tempo-${p.id}`) };
+      const lim = { max_eps: Number(v.get(`eps-${p.id}`)) || null, max_horas: null };
       if (v.get(`on-${p.id}`)) liberar.push({ data: d, periodo: p.id, ...lim });
       else if (on.has(k)) bloquear.push({ data: d, periodo: p.id });
     }
@@ -712,13 +741,37 @@ async function abaTipos() {
       <button class="btn btn-primario" id="t-novo">${icone('mais')} Novo tipo</button></div>
     <div class="lista-adm rola-aba" id="t-lista"></div>`;
   const lista = $('#t-lista');
-  est.categorias.forEach((c) => lista.append(editorTipo(c)));
+  est.categorias.forEach((c) => { const ed = editorTipo(c); lista.append(ed); atualizarRegraCurto(ed); });
   $('#t-novo').onclick = () => {
     const el = editorTipo({ nome: '', descricao: '', imagem_url: '', opcoes: [{ rotulo: 'Sessão', valor: 10 }], usa_quantidade: false,
       rotulo_quantidade: 'episódios', max_quantidade: 10, pede_titulo: true, dica_titulo: '', ativo: true, ordem: est.categorias.length + 1 });
     lista.prepend(el);
     el.querySelector('[name=nome]').focus();
   };
+}
+
+// Desenho curto (tipo Desenhos): episódio com menos de N min custa X% do preço do Anime
+function htmlRegraCurto(c) {
+  if (tipoCatalogo(c) !== 'desenho') return '';
+  if (!('regra_curto' in c)) return '<div class="inteiro dica regra-curto-falta">Desenho curto mais barato: rode o SQL <b>migracao-2026-12-periodo-simples.sql</b> no Supabase para ligar.</div>';
+  const r = c.regra_curto || {};
+  const on = !!c.regra_curto;
+  return `<div class="inteiro regra-curto">
+      <label class="chk"><input type="checkbox" name="curto_on" ${on ? 'checked' : ''}> Desenho curto mais barato</label>
+      <div class="rc-linha">Episódio com menos de <input class="campo" name="curto_min" type="number" min="1" max="120" value="${r.ate_min ?? 15}" aria-label="Minutos"> min
+        custa <input class="campo" name="curto_pct" type="number" min="1" max="100" value="${r.pct ?? 50}" aria-label="Porcentagem"> % do preço do Anime</div>
+      <p class="dica rc-conta"></p></div>`;
+}
+function atualizarRegraCurto(el) {
+  const box = el.querySelector('.regra-curto');
+  if (!box) return;
+  const on = box.querySelector('[name=curto_on]').checked;
+  const ate = Number(box.querySelector('[name=curto_min]').value), pct = Number(box.querySelector('[name=curto_pct]').value);
+  box.querySelectorAll('input[type=number]').forEach((x) => { x.disabled = !on; });
+  const base = precoAnime(est.categorias);
+  box.querySelector('.rc-conta').textContent = !on ? 'Desligado: todo episódio paga o preço normal deste tipo.'
+    : base ? `Anime: ${brl(base)} por episódio → desenho com episódio de menos de ${ate} min: ${brl(Math.round(base * pct) / 100)} por episódio. ${ate} min ou mais: preço normal.`
+      : 'Crie o tipo Animes (ativo) para essa regra valer.';
 }
 
 function editorTipo(c) {
@@ -729,7 +782,7 @@ function editorTipo(c) {
   const htmlOpcoes = () => opcoes.map((o, i) => `<div class="op">
       <input class="campo" data-r="${i}" value="${esc(o.rotulo)}" placeholder="Ex.: Até 2h" required>
       <label class="op-campo"><small>R$</small><input class="campo" data-v="${i}" type="number" min="0" step="0.01" value="${o.valor}" required></label>
-      <label class="op-campo"><small>min</small><input class="campo" data-m="${i}" type="number" min="1" value="${o.minutos ?? ''}" placeholder="duração" title="Duração máxima em minutos (para o limite de horas)"></label>
+      <label class="op-campo"><small>min</small><input class="campo" data-m="${i}" type="number" min="1" value="${o.minutos ?? ''}" placeholder="duração" title="Duração máxima em minutos (o site escolhe a faixa pela duração do título)"></label>
       <button type="button" class="btn-icone" data-x="${i}" title="Remover">${icone('lixo')}</button></div>`).join('');
   el.innerHTML = `
     <div class="editor-img"><img src="${esc(imagem || 'img/categorias/filme.svg')}" alt="">
@@ -745,6 +798,7 @@ function editorTipo(c) {
       <div class="linha-botoes"><input class="campo" name="rotulo_quantidade" value="${esc(c.rotulo_quantidade || 'episódios')}" style="flex:1" title="Nome da quantidade">
         <input class="campo" name="max_quantidade" type="number" min="1" value="${c.max_quantidade || 10}" style="width:90px" title="Máximo por sessão"></div>
       <div class="inteiro dica">Nome da quantidade (ex.: episódios) e o máximo por sessão. O limite de cada dia fica em "Dias liberados".</div>
+      ${htmlRegraCurto(c)}
       <div><label class="chk"><input type="checkbox" name="pede_titulo" ${c.pede_titulo ? 'checked' : ''}> Pede o título</label></div>
       <div><input class="campo" name="dica_titulo" placeholder="Dica do campo (ex.: Nome do filme)" value="${esc(c.dica_titulo || '')}"></div>
       <div><label class="chk"><input type="checkbox" name="ativo" ${c.ativo ? 'checked' : ''}> Aparece no site</label></div>
@@ -754,6 +808,7 @@ function editorTipo(c) {
       <button class="btn btn-primario" type="submit">Salvar</button></div>`;
   const redesenhar = () => { el.querySelector('.opcoes-ed').innerHTML = htmlOpcoes(); };
   el.addEventListener('input', (e) => {
+    if (e.target.closest('.regra-curto')) atualizarRegraCurto(el);
     if (e.target.dataset.r) opcoes[e.target.dataset.r].rotulo = e.target.value;
     if (e.target.dataset.v) opcoes[e.target.dataset.v].valor = Number(e.target.value);
     if (e.target.dataset.m) opcoes[e.target.dataset.m].minutos = Number(e.target.value) || null;
@@ -785,6 +840,12 @@ function editorTipo(c) {
       max_quantidade: Number(v.get('max_quantidade')) || 1, pede_titulo: !!v.get('pede_titulo'),
       dica_titulo: v.get('dica_titulo').trim() || null, ativo: !!v.get('ativo'), ordem: Number(v.get('ordem')) || 0,
     };
+    // desenho curto (só quando o banco já tem a coluna: SQL migracao-2026-12-periodo-simples.sql)
+    if (el.querySelector('.regra-curto [name=curto_on]')) {
+      const ate = Number(v.get('curto_min')), pct = Number(v.get('curto_pct'));
+      if (v.get('curto_on') && !(ate >= 1 && ate <= 120 && pct >= 1 && pct <= 100)) { aviso('Desenho curto: minutos de 1 a 120 e porcentagem de 1 a 100.', 'erro'); return; }
+      reg.regra_curto = v.get('curto_on') ? { ate_min: ate, pct } : null;
+    }
     if (!reg.opcoes.length) { aviso('Coloque pelo menos uma faixa de preço.', 'erro'); return; }
     const b = e.submitter;
     carregando(b, true, 'Salvando…');
@@ -1772,8 +1833,7 @@ async function abaSite() {
         <div class="inteiro"><span class="rotulo">Descrição</span><textarea class="campo" name="descricao" maxlength="200">${esc(s.descricao || '')}</textarea></div>
         <div class="inteiro"><span class="rotulo">Link da Twitch (ou outro canal)</span><input class="campo" name="twitch_url" type="url" value="${esc(s.twitch_url || '')}" placeholder="https://www.twitch.tv/seu_canal"></div>
         <div><span class="rotulo">Minutos de reserva enquanto a pessoa paga</span><input class="campo" name="minutos_reserva" type="number" min="5" max="120" value="${s.minutos_reserva}"></div>
-        <div><span class="rotulo">Máx. episódios por pedido (todos os dias)</span><input class="campo" name="max_eps_dia" type="number" min="1" value="${s.max_eps_dia ?? ''}" placeholder="sem limite"></div>
-        <div><span class="rotulo">Tempo de cada período (padrão de todos os dias)</span>${campoTempo('max_horas_dia', s.max_horas_dia)}</div>
+        <div><span class="rotulo">Máx. episódios por período (padrão de todos os dias)</span><input class="campo" name="max_eps_dia" type="number" min="1" value="${s.max_eps_dia ?? ''}" placeholder="sem limite"></div>
         <div style="align-self:end"><label class="chk"><input type="checkbox" name="mostrar_valores_podio" ${s.mostrar_valores_podio ? 'checked' : ''}> Mostrar valores no pódio</label></div>
         ${'troca_ativa' in s ? `<div style="align-self:end"><label class="chk"><input type="checkbox" name="troca_ativa" ${s.troca_ativa !== false ? 'checked' : ''}> Quem patrocinou pode trocar o título</label></div>
         <div><span class="rotulo">Trocar até quantas horas antes do dia (0 = até 23h59 do dia anterior)</span><input class="campo" name="troca_horas_antes" type="number" min="0" max="168" value="${Number(s.troca_horas_antes) || 0}"></div>` : ''}
@@ -1800,7 +1860,7 @@ async function abaSite() {
         nome: v.get('nome').trim(), descricao: v.get('descricao').trim() || null, twitch_url: v.get('twitch_url').trim() || null,
         avatar_url: avatar || null, minutos_reserva: Number(v.get('minutos_reserva')) || 30,
         mostrar_valores_podio: !!v.get('mostrar_valores_podio'),
-        max_eps_dia: Number(v.get('max_eps_dia')) || null, max_horas_dia: lerTempo(f, 'max_horas_dia'),
+        max_eps_dia: Number(v.get('max_eps_dia')) || null, max_horas_dia: null,
         ...('troca_ativa' in s ? { troca_ativa: !!v.get('troca_ativa'), troca_horas_antes: Math.min(168, Math.max(0, parseInt(v.get('troca_horas_antes'), 10) || 0)) } : {}),
       });
       aviso('Dados do site salvos!');

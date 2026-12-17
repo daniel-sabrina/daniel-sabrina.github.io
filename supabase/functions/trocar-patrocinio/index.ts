@@ -3,8 +3,8 @@
 //  * a pessoa logada é a dona do patrocínio, que está pago e tem dia marcado;
 //  * as trocas estão ligadas e ainda está no prazo (até o fim do dia anterior, menos as horas que o dono definiu);
 //  * o título novo é do mesmo tipo (Filmes só filme, Animes só anime…) e vem do catálogo;
-//  * o preço do título novo cabe no que foi pago; a sobra vira saldo da pessoa;
-//  * o tempo cabe no período (o banco confere de novo, com trava).
+//  * o preço do título novo cabe no que foi pago (desenho curto custa menos); a sobra vira saldo da pessoa;
+//  * a quantidade de episódios cabe no máximo do período (o dono define no painel).
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -18,7 +18,6 @@ const resposta = (corpo: unknown, status = 200) =>
 
 const PADRAO_MIN: Record<string, number> = { filme: 120, serie: 45, dorama: 45, anime: 25, desenho: 25 };
 const NOMES: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
-const textoTempo = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`; };
 const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
 const centavos = (v: number) => Math.round(v * 100) / 100;
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
@@ -59,6 +58,18 @@ async function infoCatalogo(c: any): Promise<{ classe: string | null; minutos: n
     } else classe = (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
   }
   return { classe, minutos: m > 0 ? m : null };
+}
+
+// Desenho curto: episódio com menos de N min custa X% do preço do Anime por episódio
+// (categorias.regra_curto = { ate_min, pct }; mesma conta de js/util.js precoItem)
+async function precoUnitario(db: any, cat: any, opcao: any, minutos: number | null): Promise<number> {
+  const normal = Number(opcao?.valor) || 0;
+  const ate = Number(cat?.regra_curto?.ate_min), pct = Number(cat?.regra_curto?.pct);
+  if (tipoCatalogo(cat?.nome) !== 'desenho' || !(ate > 0) || !(pct > 0) || !(Number(minutos) > 0) || Number(minutos) >= ate) return normal;
+  const { data: cats } = await db.from('categorias').select('nome, opcoes, ordem').eq('ativo', true).order('ordem');
+  const anime = (cats || []).find((c: any) => tipoCatalogo(c.nome) === 'anime');
+  const base = Number(anime?.opcoes?.[0]?.valor);
+  return base > 0 ? Math.round(base * pct) / 100 : normal;
 }
 
 // meia-noite (horário de Brasília) do dia da live, menos as horas de antecedência
@@ -107,7 +118,12 @@ Deno.serve(async (req) => {
 
     const quantidade = cat.usa_quantidade
       ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1) : 1;
-    const novoValor = centavos(Number(opcao.valor) * quantidade);
+    if (cat.usa_quantidade) {
+      const { data: disp } = await db.from('disponibilidade').select('max_eps').eq('data', p.data).eq('periodo', p.periodo).maybeSingle();
+      const maxEps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
+      if (maxEps && quantidade > maxEps) return resposta({ erro: `Neste período cabem no máximo ${maxEps} ${cat.rotulo_quantidade}.` }, 400);
+    }
+    const novoValor = centavos(await precoUnitario(db, cat, opcao, info.minutos) * quantidade);
     const pago = Number(p.valor);
     if (novoValor > pago + 0.001) {
       return resposta({ erro: `Esse título custa ${brl(novoValor)} e você pagou ${brl(pago)}. Escolha um título mais curto${cat.usa_quantidade ? ' ou menos episódios' : ''}.` }, 400);
@@ -133,8 +149,6 @@ Deno.serve(async (req) => {
 
     const { error } = await db.from('patrocinios').update(campos).eq('id', p.id).eq('status', 'pago');
     if (error) {
-      const m = /TEMPO_ESGOTADO:(\d+)/.exec(error.message);
-      if (m) return resposta({ erro: `Esse título tem ${textoTempo(minutos)} e não cabe: neste período cabem até ${textoTempo(Number(m[1]))} para você. Escolha um mais curto.` }, 409);
       return resposta({ erro: 'Não foi possível trocar: ' + error.message }, 500);
     }
     await db.from('trocas_patrocinio').insert({

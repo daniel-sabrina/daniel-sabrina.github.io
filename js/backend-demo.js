@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxrdmg5o';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxrdmg5o';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxrj7t4e';
+import { minutosPedido } from './tempo.js?v=mxrj7t4e';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -54,7 +54,7 @@ function semente() {
       opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do anime e a partir de qual episódio' },
     { nome: 'Desenhos', descricao: 'Preço por episódio de desenho.', imagem_url: 'img/categorias/desenho.svg',
-      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }],
+      opcoes: [{ rotulo: 'Episódio de até 25 min', valor: 5, minutos: 25 }], regra_curto: { ate_min: 15, pct: 50 },
       usa_quantidade: true, rotulo_quantidade: 'episódios', max_quantidade: 12, dica_titulo: 'Nome do desenho' },
     { nome: 'Memes', descricao: 'Um bloco de vídeos e memes escolhidos por você.', imagem_url: 'img/categorias/memes.svg',
       opcoes: [{ rotulo: 'Bloco de 30 min', valor: 10, minutos: 30 }],
@@ -77,8 +77,8 @@ function semente() {
     const dia = ymd(x);
     if (dow === 3 && x > somaDias(seg, 6)) continue; // quartas de folga (fora desta semana)
     if (x.getDate() % 11 === 0) continue;             // alguns dias bloqueados
-    // segunda, sexta e sábado: noite de 5 h, dividida entre vários patrocínios
-    disponibilidade.push({ data: dia, periodo: 'noite', ...([1, 5, 6].includes(dow) ? { max_horas: 5 } : {}) });
+    // segunda, sexta e sábado: noite com no máximo 4 episódios
+    disponibilidade.push({ data: dia, periodo: 'noite', ...([1, 5, 6].includes(dow) ? { max_eps: 4 } : {}) });
     if (dow === 0 || dow === 6 || dow === 3) disponibilidade.push({ data: dia, periodo: 'tarde' });
     if (dow === 6) disponibilidade.push({ data: dia, periodo: 'manha' });
   }
@@ -147,6 +147,8 @@ export function criar() {
   if (!bd) bd = semente();
   // demonstrações antigas: trocas de título ligadas, até o fim do dia anterior
   bd.site.troca_ativa ??= true;
+  // desenho curto (menos de 15 min = metade do preço do anime), para quem já tinha a demonstração salva
+  bd.categorias.forEach((c) => { if (/desenho/i.test(c.nome) && !('regra_curto' in c)) c.regra_curto = { ate_min: 15, pct: 50 }; });
   bd.site.troca_horas_antes ??= 0;
   const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(bd));
   salvar();
@@ -323,15 +325,14 @@ export function criar() {
       const faixas = c.opcoes.filter((o) => Number(o.minutos) > 0).sort((a, b) => a.minutos - b.minutos);
       let o = c.opcoes.find((x) => x.rotulo === p.opcao_rotulo) || c.opcoes[0];
       if (item.dur && faixas.length) o = faixas.find((x) => item.dur <= x.minutos) || faixas[faixas.length - 1];
+      const dispT = bd.disponibilidade.find((x) => x.data === p.data && x.periodo === p.periodo);
+      const maxEpsT = limitesHorario(bd.site, dispT).eps;
       const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
-      const novo = Math.round(o.valor * qtd * 100) / 100;
+      if (c.usa_quantidade && maxEpsT && qtd > maxEpsT) throw new Error(`Neste período cabem no máximo ${maxEpsT} ${c.rotulo_quantidade}.`);
+      const novo = Math.round(precoItem(c, o, item.dur, bd.categorias.filter((x) => x.ativo !== false)) * qtd * 100) / 100;
       const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`;
       if (novo > p.valor + 0.001) throw new Error(`Esse título custa ${brl(novo)} e você pagou ${brl(p.valor)}. Escolha um título mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.`);
       const minutos = Math.round((item.dur || o.minutos || 30) * qtd);
-      const disp = bd.disponibilidade.find((x) => x.data === p.data && x.periodo === p.periodo);
-      const outros = bd.patrocinios.filter((x) => x.id !== p.id && x.data === p.data && x.periodo === p.periodo && ativo(x)).map((x) => ({ ...x, minutos: minutosDe(x) }));
-      const sit = situacao({ site: bd.site, disp, itens: outros });
-      if (minutos > minutosDe(p) && sit.cap != null && sit.usado + minutos > sit.cap) throw new Error(`Esse título tem ${textoTempo(minutos)} e não cabe: neste período cabem até ${textoTempo(sit.restante)} para você. Escolha um mais curto.`);
       const usado = Number(p.saldo_usado) || 0;
       const dif = Math.round((p.valor - novo) * 100) / 100;
       const reduzir = Math.max(0, usado - novo);
@@ -363,17 +364,18 @@ export function criar() {
         const o = c.opcoes[pedido.opcao];
         const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
         if (!bd.disponibilidade.some((x) => x.data === pedido.data && x.periodo === pedido.periodo)) throw new Error('Esse horário não está liberado.');
-        // mesma regra do banco: vários no mesmo período enquanto houver tempo
+        // mesma regra do banco: um patrocínio por período
         bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente' && p.user_id === bd.usuario.id) p.status = 'cancelado'; });
         const disp = bd.disponibilidade.find((x) => x.data === pedido.data && x.periodo === pedido.periodo);
         const itens = bd.patrocinios.filter((p) => p.data === pedido.data && p.periodo === pedido.periodo && ativo(p)).map((p) => ({ ...p, minutos: minutosDe(p) }));
         const minutos = minutosPedido({ categoria: c, opcao: o, quantidade: qtd, duracao: pedido.duracao || null, tipo: tipoDe(c) });
-        const sit = situacao({ site: bd.site, disp, itens });
-        if (sit.cap == null && itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
-        if (sit.cap != null && sit.usado + minutos > sit.cap) throw new Error(`Isso dá ${textoTempo(minutos)}, e só sobram ${textoTempo(sit.restante)} neste horário. Escolha menos ou outro horário.`);
+        if (itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
+        const maxEps = limitesHorario(bd.site, disp).eps;
+        if (c.usa_quantidade && maxEps && qtd > maxEps) throw new Error(`Neste horário cabem no máximo ${maxEps} ${c.rotulo_quantidade}.`);
         pedido.minutos = minutos;
+        const unit = precoItem(c, o, pedido.duracao, bd.categorias.filter((x) => x.ativo !== false));
         const titulo = (pedido.titulo || c.nome).slice(0, 120);
-        reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: o.valor * qtd,
+        reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: Math.round(unit * qtd * 100) / 100,
           titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo,
           temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null, minutos: pedido.minutos };
       }

@@ -1,7 +1,6 @@
-// Tempo disponível de cada período (Manhã, Tarde, Noite).
-// O dono define quantas horas tem (por dia/período, ou o padrão da aba Site). Cada pedido gasta tempo
-// (filme pela duração real, episódios pela duração × quantidade) e vários patrocinadores dividem o
-// mesmo período enquanto houver tempo. Sem tempo definido, vale a regra antiga: um pedido por período.
+// Períodos (Manhã, Tarde, Noite): cada período liberado recebe UM patrocínio, sem limite de tempo.
+// (Antes havia "tempo por período", dividido entre vários pedidos; foi tirado a pedido do dono.
+// Os minutos de cada patrocínio continuam guardados só para mostrar a duração.)
 // Funções puras (testes em testes/tempo.test.mjs). A mesma conta é feita no servidor
 // (supabase/functions/criar-pagamento) e o banco confere de novo (gatilho conferir_tempo_horario).
 
@@ -22,10 +21,9 @@ export function minutosPedido({ categoria, opcao, quantidade = 1, duracao = null
   return minutosPorItem({ duracao, opcao, tipo }) * qtd;
 }
 
-// minutos disponíveis no período (null = sem tempo definido)
-export function capacidade(site, disp) {
-  const h = Number(disp?.max_horas ?? site?.max_horas_dia);
-  return h > 0 ? Math.round(h * 60) : null;
+// sem tempo por período: sempre null (um patrocínio por período)
+export function capacidade() {
+  return null;
 }
 
 // Situação de um período. itens: patrocínios ativos dele (pagos e reservas em andamento).
