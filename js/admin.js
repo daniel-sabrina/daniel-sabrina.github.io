@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxqk26os';
+import { api, modoDemo } from './api.js?v=mxrdmg5o';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoHoras, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxqk26os';
-import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxqk26os';
-import { ligarVoltar } from './voltar.js?v=mxqk26os';
-import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxqk26os';
+} from './util.js?v=mxrdmg5o';
+import { estadoInicial, planoMes, resumoPlano } from './dias-massa.js?v=mxrdmg5o';
+import { ligarVoltar } from './voltar.js?v=mxrdmg5o';
+import { situacao, textoTempo, horasDeCampos, camposDeHoras, minutosPorItem } from './tempo.js?v=mxrdmg5o';
 
 // campo de tempo: horas + minutos (ex.: 5 h, 3 h 30, 0 h 45)
 const campoTempo = (nome, horas, extra = '') => { const v = camposDeHoras(horas); return `<span class="hm" ${extra}><input class="campo" name="${nome}-h" type="number" min="0" max="24" inputmode="numeric" value="${v.h}" placeholder="0" aria-label="Horas"><small>h</small><input class="campo" name="${nome}-m" type="number" min="0" max="59" inputmode="numeric" value="${v.m}" placeholder="0" aria-label="Minutos"><small>min</small></span>`; };
@@ -258,7 +258,9 @@ const NOMES_STATUS = { pago: 'Pago', pendente: 'Aguardando', conflito: 'Conflito
 async function abaPatrocinios() {
   est.categorias = await api.categorias({ todas: true });
   est.metas = await api.metas({ todas: true });
-  const lista = await api.patrocinios({ status: est.filtro || null });
+  const [lista, trocas] = await Promise.all([api.patrocinios({ status: est.filtro || null }), api.trocasPatrocinios ? api.trocasPatrocinios().catch(() => null) : null]);
+  const nTrocas = new Map();
+  (trocas || []).forEach((t) => nTrocas.set(String(t.patrocinio_id), (nTrocas.get(String(t.patrocinio_id)) || 0) + 1));
   $('#aba').innerHTML = `
     <div class="aba-cab"><div><h2>Patrocínios</h2>
       <p class="sub">Confira, troque a capa (busca no TMDB), ajuste ou lance um patrocínio recebido por fora (ex.: incentive.gg).</p></div>
@@ -266,6 +268,7 @@ async function abaPatrocinios() {
         <select class="campo" id="p-filtro" style="width:auto">
           <option value="">Todos</option>${Object.entries(NOMES_STATUS).map(([k, v]) => `<option value="${k}" ${est.filtro === k ? 'selected' : ''}>${v}</option>`).join('')}
         </select>
+        <button class="btn btn-vidro" id="p-trocas">${icone('copiar')} Trocas e saldo${trocas?.length ? ` · ${trocas.length}` : ''}</button>
         <button class="btn btn-primario" id="p-novo">${icone('mais')} Lançar manual</button></div></div>
     <div class="lista-adm rola-aba">${lista.length ? lista.map((p) => {
       const nome = p.perfil?.nome || p.nome_livre || '—';
@@ -273,7 +276,7 @@ async function abaPatrocinios() {
         <img class="c" src="${esc(p.capa_url || 'img/categorias/filme.svg')}" alt="">
         <div style="min-width:0"><h4>${esc(p.titulo || p.categoria_nome || '')}</h4>
           <div class="meta-l">${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${esc(textoEps(p))}` : ''} · ${brl(p.valor)} · por <b>${esc(nome)}</b></div>
-          <div class="meta-l">${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)}` : 'Meta coletiva'}${p.metodo ? ` · ${esc(p.metodo)}` : ''}${p.mp_payment_id ? ` · MP #${esc(p.mp_payment_id)}` : ''}</div>
+          <div class="meta-l">${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)}` : 'Meta coletiva'}${p.metodo ? ` · ${esc(p.metodo)}` : ''}${p.mp_payment_id ? ` · MP #${esc(p.mp_payment_id)}` : ''}${Number(p.saldo_usado) > 0 ? ` · ${brl(p.saldo_usado)} com saldo` : ''}${nTrocas.get(String(p.id)) ? ` · <span class="tag-trocado">trocado ${nTrocas.get(String(p.id))}×</span>` : ''}</div>
           ${p.mensagem ? `<div class="msg">“${esc(p.mensagem)}”</div>` : ''}</div>
         <div class="acoes"><span class="status ${p.status}">${NOMES_STATUS[p.status] || p.status}</span>
           <button class="btn btn-vidro btn-mini" data-ed="${esc(p.id)}">Editar</button></div></div>`;
@@ -281,10 +284,38 @@ async function abaPatrocinios() {
 
   $('#p-filtro').onchange = (e) => { est.filtro = e.target.value; abaPatrocinios(); };
   $('#p-novo').onclick = () => editarPatrocinio(null);
+  $('#p-trocas').onclick = () => abrirTrocasSaldo(trocas);
   $('.lista-adm').onclick = (e) => {
     const id = e.target.closest('[data-ed]')?.dataset.ed;
     if (id) editarPatrocinio(lista.find((x) => String(x.id) === id));
   };
+}
+
+// Trocas de título feitas por quem patrocinou e o saldo de cada pessoa (sobra de trocas)
+async function abrirTrocasSaldo(trocas) {
+  const m = abrirModal('<div class="ts"><p class="sub">Carregando…</p></div>', { classe: 'largo modal-trocas' });
+  const caixa = m.querySelector('.ts');
+  const saldos = api.saldosContas ? await api.saldosContas().catch(() => []) : [];
+  const ids = [...new Set([...(trocas || []).map((t) => t.user_id), ...saldos.map((x) => x.user_id)].filter(Boolean))];
+  const perfis = new Map((ids.length ? await api.perfisPorId(ids).catch(() => []) : []).map((x) => [x.id, x]));
+  const quem = (id) => { const pf = perfis.get(id); return `<span class="ts-quem"><img src="${esc(fotoOu(pf?.foto_url, pf?.nome))}" alt=""><b>${esc(pf?.nome || 'Conta')}</b></span>`; };
+  const quando = (t) => `${fmtDiaCurto(ymd(new Date(t)))} ${new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
+  const comSaldo = saldos.filter((x) => Number(x.saldo) > 0).sort((a, b) => b.saldo - a.saldo);
+  caixa.innerHTML = trocas === null
+    ? '<h3>Trocas e saldo</h3><p class="nr-aviso">Falta rodar no Supabase o SQL <code>supabase/migracao-2026-12-trocas-saldo.sql</code> e publicar a função <code>trocar-patrocinio</code>.</p>'
+    : `<h3>Trocas e saldo</h3>
+      <p class="sub">Quem patrocinou pode trocar o título até o fim do dia anterior. Se o novo for mais barato, a sobra vira saldo da pessoa e é descontada no próximo patrocínio.</p>
+      <div class="ts-grade">
+        <section><h4>Saldo das pessoas · ${comSaldo.length}</h4>
+          ${comSaldo.length ? `<ul class="ts-lista">${comSaldo.map((x) => `<li>${quem(x.user_id)}<span class="ts-valor">${brl(x.saldo)}</span></li>`).join('')}</ul>` : '<p class="sub">Ninguém tem saldo agora.</p>'}
+        </section>
+        <section><h4>Trocas · ${trocas.length}</h4>
+          ${trocas.length ? `<ul class="ts-lista ts-trocas">${trocas.map((t) => `<li>
+            <div class="ts-linha">${quem(t.user_id)}<time>${esc(quando(t.criado_em))}</time></div>
+            <div class="ts-de"><span>${esc(t.de_titulo || '')} <small>${brl(Number(t.de_valor) || 0)}</small></span>${icone('direita')}<span><b>${esc(t.para_titulo || '')}</b> <small>${brl(Number(t.para_valor) || 0)}</small></span></div>
+            ${Number(t.credito) > 0 ? `<div class="ts-cred">+ ${brl(Number(t.credito))} de saldo</div>` : ''}</li>`).join('')}</ul>` : '<p class="sub">Nenhuma troca ainda.</p>'}
+        </section>
+      </div>`;
 }
 
 // =====================================================================
@@ -1004,6 +1035,10 @@ const PASSOS = {
   cal_patrocinar: ['Calendário: foi patrocinar', 'cartao'],
   cal_faixa: ['Calendário: clicou na capa (faixa de baixo)', 'play'],
   cal_clique: ['Calendário: clicou em', 'direita'],
+  viu_item: ['Abriu um patrocínio em tela grande', 'imagem'],
+  buscou_titulo: ['Pesquisou o título', 'busca'],
+  abriu_troca: ['Abriu a troca de título', 'copiar'],
+  trocou_titulo: ['Trocou o título', 'check'],
 };
 // ações do calendário mostradas na visão "Calendário": chave, rótulo curto, cor, como reconhece
 const CAL_ACOES = [
@@ -1740,6 +1775,8 @@ async function abaSite() {
         <div><span class="rotulo">Máx. episódios por pedido (todos os dias)</span><input class="campo" name="max_eps_dia" type="number" min="1" value="${s.max_eps_dia ?? ''}" placeholder="sem limite"></div>
         <div><span class="rotulo">Tempo de cada período (padrão de todos os dias)</span>${campoTempo('max_horas_dia', s.max_horas_dia)}</div>
         <div style="align-self:end"><label class="chk"><input type="checkbox" name="mostrar_valores_podio" ${s.mostrar_valores_podio ? 'checked' : ''}> Mostrar valores no pódio</label></div>
+        ${'troca_ativa' in s ? `<div style="align-self:end"><label class="chk"><input type="checkbox" name="troca_ativa" ${s.troca_ativa !== false ? 'checked' : ''}> Quem patrocinou pode trocar o título</label></div>
+        <div><span class="rotulo">Trocar até quantas horas antes do dia (0 = até 23h59 do dia anterior)</span><input class="campo" name="troca_horas_antes" type="number" min="0" max="168" value="${Number(s.troca_horas_antes) || 0}"></div>` : ''}
       </div>
       <div class="editor-rodape"><button class="btn btn-primario" type="submit">Salvar</button></div>
     </form>
@@ -1764,6 +1801,7 @@ async function abaSite() {
         avatar_url: avatar || null, minutos_reserva: Number(v.get('minutos_reserva')) || 30,
         mostrar_valores_podio: !!v.get('mostrar_valores_podio'),
         max_eps_dia: Number(v.get('max_eps_dia')) || null, max_horas_dia: lerTempo(f, 'max_horas_dia'),
+        ...('troca_ativa' in s ? { troca_ativa: !!v.get('troca_ativa'), troca_horas_antes: Math.min(168, Math.max(0, parseInt(v.get('troca_horas_antes'), 10) || 0)) } : {}),
       });
       aviso('Dados do site salvos!');
     } catch (err) { aviso(err.message, 'erro'); }

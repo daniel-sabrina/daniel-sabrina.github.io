@@ -60,7 +60,8 @@ Deno.serve(async (req) => {
 
     if (pg.status === 'approved') {
       if (registro.status === 'pago') return ok('já pago');
-      const valorConfere = Math.abs(Number(pg.transaction_amount) - Number(registro.valor)) < 0.01;
+      // com saldo, o Mercado Pago cobra só o resto (valor - saldo_usado)
+      const valorConfere = Math.abs(Number(pg.transaction_amount) - (Number(registro.valor) - (Number(registro.saldo_usado) || 0))) < 0.01;
       const campos = {
         status: valorConfere ? 'pago' : 'conflito',
         pago_em: new Date().toISOString(),

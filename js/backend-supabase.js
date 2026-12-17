@@ -151,6 +151,34 @@ export function criar(cfg) {
       return data.minutos || null;
     },
 
+    // ---------- Saldo e troca de título ----------
+    async meuSaldo() {
+      if (!usuarioAtual) return 0;
+      const { data, error } = await sb.rpc('meu_saldo');
+      return error ? 0 : Number(data) || 0;
+    },
+    // só o dono: saldo de cada pessoa ([] se o SQL ainda não foi rodado)
+    async saldosContas() {
+      const { data, error } = await sb.rpc('saldos_contas');
+      return error ? [] : data;
+    },
+    // histórico de trocas (null se o SQL ainda não foi rodado)
+    async trocasPatrocinios() {
+      const r = await sb.from('trocas_patrocinio').select('*').order('criado_em', { ascending: false }).limit(300);
+      return r.error ? null : r.data;
+    },
+    async trocarPatrocinio(pedido) {
+      const { data, error } = await sb.functions.invoke('trocar-patrocinio', { body: pedido });
+      if (error) {
+        let msg = error.message;
+        try { msg = (await error.context.json()).erro || msg; } catch { /* sem corpo */ }
+        if (/failed to send|not found|404/i.test(msg)) msg = 'A troca de título ainda não foi ligada no servidor.';
+        throw new Error(msg);
+      }
+      if (data?.erro) throw new Error(data.erro);
+      return data;
+    },
+
     // ---------- Contas (só o dono, pela função do servidor) ----------
     async adminContas(acao, dados = {}) {
       const { data, error } = await sb.functions.invoke('admin-contas', { body: { acao, ...dados } });

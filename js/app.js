@@ -1,13 +1,13 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxqk26os';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxqk26os';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxqk26os';
-import { ligarVoltar } from './voltar.js?v=mxqk26os';
+import { api, modoDemo } from './api.js?v=mxrdmg5o';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxrdmg5o';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxrdmg5o';
+import { ligarVoltar } from './voltar.js?v=mxrdmg5o';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
-} from './util.js?v=mxqk26os';
+} from './util.js?v=mxrdmg5o';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -241,6 +241,8 @@ function tratarRetornoPagamento() {
 async function carregarConta() {
   est.perfil = est.usuario ? await api.perfil() : null;
   est.dono = est.usuario ? await api.souDono().catch(() => false) : false;
+  est.saldo = est.usuario && api.meuSaldo ? await api.meuSaldo().catch(() => 0) : 0;
+  est.meusCache = null;
   if (est.dono && !rastro.parado) {
     if (rastro.id) api.duracaoAcesso?.(rastro.id, rastro.visitante, 0); // liga a visita ao dono, para sumir do painel
     pararRastro();
@@ -262,6 +264,7 @@ function renderConta() {
     </button>
     <div class="menu-conta" id="menu-conta" role="menu" hidden>
       <button data-acao="perfil">${icone('usuario')} Editar nome e foto</button>
+      ${est.saldo > 0 ? `<div class="menu-saldo">${icone('estrela')}<span>Seu saldo: <b>${brl(est.saldo)}</b><small>Descontado no próximo patrocínio</small></span></div>` : ''}
       <button data-acao="meus">${icone('lista')} Meus patrocínios</button>
       ${est.dono ? `<a href="admin.html">${icone('engrenagem')} Painel do dono</a>` : ''}
       <button data-acao="sair">${icone('sair')} Sair</button>
@@ -584,14 +587,16 @@ function abrirPerfil({ obrigatorio = false } = {}) {
 
 async function abrirMeus() {
   marcar('abriu_meus');
-  const m = abrirModal(`<h3>Meus patrocínios</h3><p class="sub">Os últimos que você fez.</p><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul>`, { classe: 'largo' });
-  const lista = await api.meusPatrocinios();
+  const m = abrirModal(`<h3>Meus patrocínios</h3><p class="sub">Os últimos que você fez.</p><div id="l-saldo"></div><ul class="lista-meus" id="l-meus"><li>Carregando…</li></ul>`, { classe: 'largo' });
+  const [lista, saldo] = await Promise.all([api.meusPatrocinios(), api.meuSaldo ? api.meuSaldo().catch(() => 0) : 0]);
+  if (saldo > 0) $('#l-saldo', m).innerHTML = `<p class="meus-saldo">${icone('estrela')} Seu saldo: <b>${brl(saldo)}</b> · descontado sozinho no próximo patrocínio.</p>`;
   const nomes = { pago: 'Confirmado', pendente: 'Aguardando pagamento', conflito: 'Em análise', cancelado: 'Cancelado' };
   $('#l-meus', m).innerHTML = lista.length ? lista.map((p) => `
     <li><div><b>${esc(p.titulo || p.categoria_nome)}</b>
       <small>${p.data ? `${fmtDiaCurto(p.data)} · ${nomePeriodo(p.periodo)} · ` : ''}${esc(p.categoria_nome || '')}${textoEps(p) ? ` · ${textoEps(p)}` : ''} · ${brl(p.valor)}</small></div>
-      <span class="status ${p.status}">${nomes[p.status] ?? p.status}</span></li>`).join('')
+      <span class="meus-dir"><span class="status ${p.status}">${nomes[p.status] ?? p.status}</span>${p.status === 'pago' && p.categoria_id && podeTrocar(p) ? `<button type="button" class="btn btn-vidro btn-mini" data-trocar-meu="${esc(String(p.id))}">Trocar</button>` : ''}</span></li>`).join('')
     : '<li>Você ainda não patrocinou nada. Que tal escolher um dia? 😉</li>';
+  m.querySelectorAll('[data-trocar-meu]').forEach((b) => { b.onclick = () => { const p = lista.find((x) => String(x.id) === b.dataset.trocarMeu); abrirTroca(p, p, () => abrirMeus()); }; });
 }
 
 // =====================================================================
@@ -628,7 +633,7 @@ async function renderSemana() {
     const breve = i.data > h;
     const selo = fim ? `<span class="etiqueta fim" title="${esc(per?.nome || '')}">${icone('check')} Finalizado</span>`
       : breve ? `<span class="etiqueta breve">${icone(per?.icone || 'lua')} Em breve · ${esc(per?.nome || '')}</span>` : '';
-    html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}" data-ver-dia="${i.data}" tabindex="0" role="button" aria-label="Ver os patrocínios de ${esc(fmtDia(i.data))}">
+    html += `<li class="item-agenda ${i.data < h ? 'passou' : ''}" data-ver-dia="${i.data}" data-id="${esc(String(i.id))}" tabindex="0" role="button" aria-label="Ver os patrocínios de ${esc(fmtDia(i.data))}">
       <img class="capa" src="${esc(i.capa_url || i.categoria_imagem || 'img/categorias/filme.svg')}" alt="" loading="lazy">
       <div class="item-info">
         <div class="etiquetas"><span class="etiqueta cat">${esc(i.categoria_nome || '')}${qtd}</span>
@@ -641,8 +646,13 @@ async function renderSemana() {
     </li>`;
   }
   lista.innerHTML = html;
-  lista.onclick = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li) abrirDetalhesDia(li.dataset.verDia); };
-  lista.onkeydown = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirDetalhesDia(li.dataset.verDia); } };
+  const abrirDaAgenda = async (li) => {
+    const d = li.dataset.verDia;
+    if (!est.porDia?.has(d)) { try { await carregarIntervalo(deYmd(d), deYmd(d)); } catch { /* mostra o que tiver */ } }
+    abrirItem(d, Math.max(0, pagosDoDia(d).findIndex((x) => String(x.id) === li.dataset.id)));
+  };
+  lista.onclick = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li) abrirDaAgenda(li); };
+  lista.onkeydown = (e) => { const li = e.target.closest('[data-ver-dia]'); if (li && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirDaAgenda(li); } };
 }
 
 // =====================================================================
@@ -1457,9 +1467,11 @@ function ligarTrocas() {
 }
 
 // Detalhes de um dia: todos os patrocínios (capa, título, episódios, quem patrocinou e o período)
-async function abrirDetalhesDia(d, foco = -1) {
+async function abrirDetalhesDia(d, foco = -1, { lista = false } = {}) {
   if (!est.porDia?.has(d)) { try { await carregarIntervalo(deYmd(d), deYmd(d)); } catch { /* mostra o que tiver */ } }
   const itens = pagosDoDia(d);
+  // tocou numa capa: abre direto o patrocínio em tela grande
+  if (foco >= 0 && !lista && itens[foco]) { abrirItem(d, foco); return; }
   marcar('viu_dia', fmtDia(d, { weekday: 'short', day: '2-digit', month: '2-digit' }));
   const livre = d >= hoje() && PERIODOS.some((p) => estadoSlot(d, p.id) === 'livre');
   const m = abrirModal(`<div class="dd-cab"><span class="dd-alca" aria-hidden="true"></span>
@@ -1467,7 +1479,7 @@ async function abrirDetalhesDia(d, foco = -1) {
       <p class="sub">${itens.length ? `${itens.length} ${itens.length === 1 ? 'patrocínio' : 'patrocínios'} neste dia` : 'Nenhum patrocínio neste dia.'}</p></div>
     <ul class="dd-lista">${itens.map((o, k) => {
       const per = PERIODOS.find((p) => p.id === o.periodo);
-      return `<li${k === foco ? ' class="dd-foco"' : ''}><img class="dd-capa" src="${esc(capaDe(o))}" alt="" loading="lazy">
+      return `<li${k === foco ? ' class="dd-foco"' : ''} data-item="${k}" role="button" tabindex="0" aria-label="Ver ${esc(o.titulo || '')} em tela grande"><img class="dd-capa" src="${esc(capaDe(o))}" alt="" loading="lazy">
         <div class="dd-info"><span class="dd-per">${icone(per?.icone || 'lua')} ${esc(per?.nome || '')}</span>
           <b>${esc(o.titulo || o.categoria_nome || '')}</b>
           <small>${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</small>
@@ -1475,6 +1487,11 @@ async function abrirDetalhesDia(d, foco = -1) {
     }).join('')}</ul>
     ${livre ? '<button class="btn btn-primario btn-grande dd-patrocinar">Patrocinar neste dia</button>' : ''}`, { classe: 'modal-dia' });
   m.querySelector('.dd-foco')?.scrollIntoView({ block: 'nearest' });
+  m.querySelectorAll('[data-item]').forEach((li) => {
+    const abrir = () => abrirItem(d, Number(li.dataset.item), { daLista: true });
+    li.onclick = abrir;
+    li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } };
+  });
   m.querySelector('.dd-patrocinar')?.addEventListener('click', () => {
     marcar('cal_patrocinar', `${diaCurto(d)} · detalhes do dia`);
     fecharModal();
@@ -1482,6 +1499,224 @@ async function abrirDetalhesDia(d, foco = -1) {
     if (est.vista === 'ano') { est.vista = 'mes'; est.ref = deYmd(d); }
     escolherDia(d);
   });
+}
+
+// =====================================================================
+//  Um patrocínio em tela grande: capa grande, duração enorme no meio, quem patrocinou,
+//  busca no Google/TMDB e, para quem patrocinou, trocar o título (até o dia anterior)
+// =====================================================================
+const NOME_TIPO = { filme: 'filme', serie: 'série', anime: 'anime', desenho: 'desenho', dorama: 'dorama' };
+// capa em boa qualidade (TMDB w780); outras imagens ficam como estão
+const capaGrande = (o) => capaDe(o).replace(/(image\.tmdb\.org\/t\/p\/)w\d+\//, '$1w780/');
+// só o nome da obra (sem "ep. 5 a 8", "T2"…), para pesquisar
+const tituloBusca = (t) => String(t || '').replace(/\s+(ep\.?|eps\.?|epis[oó]dios?)\s.*$/i, '').replace(/\s+T\d+(\s.*)?$/i, '').trim();
+const ehEpisodio = (o) => !!(Number(o.ep_inicio) || Number(o.quantidade) > 1 || /anime|s[eé]rie|desenho|dorama/i.test(o.categoria_nome || ''));
+function tempoGrande(o) {
+  const min = Number(o.minutos) || 0;
+  const q = Math.max(1, Number(o.quantidade) || 1);
+  if (ehEpisodio(o) && tipoCatalogo({ nome: o.categoria_nome })) return min ? `${q} ep · ${textoTempo(min)}` : `${q} ep`;
+  return min ? textoTempo(min) : '';
+}
+// até quando dá para trocar: meia-noite (Brasília) do dia da live, menos as horas que o dono definiu
+const prazoTroca = (data) => Date.parse(`${data}T00:00:00-03:00`) - (Number(est.site?.troca_horas_antes) || 0) * 3600e3;
+const podeTrocar = (o) => est.site?.troca_ativa !== false && !!o?.data && Date.now() < prazoTroca(o.data);
+function textoPrazo(data) {
+  const t = new Date(prazoTroca(data) - 60e3);
+  return `${fmtDia(ymd(t), { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${t.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' })}`;
+}
+// meus patrocínios pagos (para mostrar o botão Trocar só para quem patrocinou)
+async function meusPagos(forcar = false) {
+  if (!est.usuario) return new Map();
+  if (!forcar && est.meusCache && Date.now() - est.meusCache.t < 60e3 && est.meusCache.u === est.usuario.id) return est.meusCache.m;
+  const lista = await api.meusPatrocinios().catch(() => []);
+  const m = new Map(lista.filter((p) => p.status === 'pago').map((p) => [String(p.id), p]));
+  est.meusCache = { t: Date.now(), u: est.usuario.id, m };
+  return m;
+}
+
+async function abrirItem(d, k = 0, { daLista = false } = {}) {
+  if (!est.porDia?.has(d)) { try { await carregarIntervalo(deYmd(d), deYmd(d)); } catch { /* mostra o que tiver */ } }
+  const itens = pagosDoDia(d);
+  if (!itens.length) { abrirDetalhesDia(d); return; }
+  let i = Math.min(Math.max(0, k), itens.length - 1);
+  const m = abrirModal('<div class="it" id="it"></div>', { classe: 'modal-item' });
+  const caixa = $('#it', m);
+  const meus = await meusPagos();
+  const desenhar = (dir = 0) => {
+    const o = itens[i];
+    const per = PERIODOS.find((p) => p.id === o.periodo);
+    const tipo = tipoCatalogo({ nome: o.categoria_nome });
+    const busca = tituloBusca(o.titulo || o.categoria_nome);
+    const q = encodeURIComponent;
+    const tipoTxt = NOME_TIPO[tipo] || '';
+    const meu = meus.get(String(o.id));
+    const tempo = tempoGrande(o);
+    marcar('viu_item', `${diaCurto(d)} · ${o.titulo || ''}`);
+    caixa.innerHTML = `
+      <div class="it-topo">
+        <button type="button" class="it-voltar" data-dia-lista>${icone('voltar')}<span>${itens.length > 1 ? `Todos do dia · ${itens.length}` : 'Ver o dia'}</span></button>
+        ${itens.length > 1 ? `<span class="it-cont">${i + 1}/${itens.length}</span>` : ''}
+      </div>
+      <div class="it-corpo">
+        <div class="it-palco ${dir > 0 ? 'vem-dir' : dir < 0 ? 'vem-esq' : ''}">
+          ${itens.length > 1 ? `<button type="button" class="it-seta ant" aria-label="Patrocínio anterior">${icone('esquerda')}</button>` : ''}
+          <img class="it-capa" src="${esc(capaGrande(o))}" alt="Capa de ${esc(o.titulo || '')}" onerror="this.onerror=null;this.src='${esc(capaDe(o))}'">
+          ${itens.length > 1 ? `<button type="button" class="it-seta prox" aria-label="Próximo patrocínio">${icone('direita')}</button>` : ''}
+        </div>
+        <div class="it-info">
+          ${tempo ? `<div class="it-tempo" aria-label="Duração">${icone('relogio')}<b>${esc(tempo)}</b></div>` : ''}
+          <h3 class="it-titulo">${esc(o.titulo || o.categoria_nome || '')}</h3>
+          <p class="it-meta"><span>${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</span>
+            <span>${icone(per?.icone || 'lua')} ${esc(per?.nome || '')} · ${esc(fmtDia(d, { weekday: 'short', day: '2-digit', month: '2-digit' }))}</span></p>
+          <div class="it-quem"><img src="${esc(fotoOu(o.patrocinador_foto, o.patrocinador_nome))}" alt=""><span>por <b>${esc(o.patrocinador_nome || 'Anônimo')}</b></span></div>
+          <div class="it-busca">
+            <a class="btn btn-vidro" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?tbm=isch&q=${q(`${busca} ${tipoTxt}`.trim())}" data-busca="imagens">${icone('imagem')} Ver mais imagens no Google</a>
+            <a class="btn btn-vidro" target="_blank" rel="noopener noreferrer" href="https://www.themoviedb.org/search?language=pt-BR&query=${q(busca)}" data-busca="tmdb">${icone('busca')} Mais informações</a>
+            <a class="btn btn-vidro" target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q=${q(`${busca} ${tipoTxt}`.trim())}" data-busca="google">${ICONE_GOOGLE} Pesquisar no Google</a>
+          </div>
+          ${meu && podeTrocar(o) ? `<div class="it-troca"><button type="button" class="btn btn-primario" data-trocar>${icone('copiar')} Trocar título</button>
+            <small>Você patrocinou. Pode trocar até ${esc(textoPrazo(o.data))}.</small></div>` : ''}
+          ${meu && !podeTrocar(o) && est.site?.troca_ativa !== false && o.data >= hoje() ? '<p class="it-aviso">O prazo para trocar este título já acabou (vale até o dia anterior).</p>' : ''}
+        </div>
+      </div>`;
+    caixa.querySelector('[data-dia-lista]').onclick = () => abrirDetalhesDia(d, i, { lista: true });
+    caixa.querySelector('.it-seta.ant')?.addEventListener('click', () => ir(-1));
+    caixa.querySelector('.it-seta.prox')?.addEventListener('click', () => ir(1));
+    caixa.querySelectorAll('[data-busca]').forEach((a) => { a.onclick = () => marcar('buscou_titulo', `${a.dataset.busca} · ${busca}`.slice(0, 60)); });
+    caixa.querySelector('[data-trocar]')?.addEventListener('click', () => abrirTroca(o, meu, () => abrirItem(d, i)));
+  };
+  const ir = (passo) => { i = (i + passo + itens.length) % itens.length; desenhar(passo); };
+  // deslizar o dedo para os lados troca de patrocínio
+  let x0 = null, y0 = null;
+  caixa.addEventListener('touchstart', (e) => { if (e.target.closest('.it-palco')) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+  caixa.addEventListener('touchend', (e) => {
+    if (x0 == null || itens.length < 2) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) ir(dx < 0 ? 1 : -1);
+  });
+  m.addEventListener('keydown', (e) => { if (itens.length > 1 && (e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.target.closest('input')) ir(e.key === 'ArrowRight' ? 1 : -1); });
+  desenhar();
+}
+
+// ---------- Trocar o título (só quem patrocinou; o servidor confere tudo de novo) ----------
+async function abrirTroca(o, meu, voltar) {
+  try { await carregarIntervalo(deYmd(meu.data), deYmd(meu.data)); } catch { /* o servidor confere de novo */ }
+  const c = est.categorias.find((x) => String(x.id) === String(meu.categoria_id));
+  if (!c) { aviso('Esse tipo de patrocínio não aceita troca agora.', 'erro'); return; }
+  const tipo = tipoCatalogo(c);
+  const tipoTxt = NOME_TIPO[tipo] || 'título';
+  const pago = Number(meu.valor) || 0;
+  const s = situacaoSlot(meu.data, meu.periodo);
+  // tempo máximo para o título novo: o meu + o que sobra no período (sem tempo definido: sem limite)
+  const limite = s.cap == null ? null : (Number(meu.minutos) || 0) + s.restante;
+  const st = { item: null, dur: null, qtd: Math.max(1, Number(meu.quantidade) || 1), temporada: meu.temporada ?? null, ep: meu.ep_inicio ?? null };
+  marcar('abriu_troca', `${meu.titulo || ''}`);
+  const m = abrirModal(`<div class="tr">
+      <h3>Trocar título</h3>
+      <p class="sub">Você pagou <b>${brl(pago)}</b> por <b>${esc(meu.titulo || '')}</b>${Number(meu.minutos) ? ` (${esc(tempoGrande({ ...meu, categoria_nome: c.nome }))})` : ''}. Escolha outro ${esc(tipoTxt)} que caiba nesse valor${limite != null ? ` e em até ${esc(textoTempo(limite))}` : ''}. Se sair mais barato, a diferença vira <b>saldo</b> para o seu próximo patrocínio.</p>
+      <label class="tr-busca"><span class="rotulo">Buscar ${esc(tipoTxt)}</span><input class="campo" id="tr-q" autocomplete="off" placeholder="Digite o nome"></label>
+      <div class="tr-res" id="tr-res" hidden></div>
+      <div class="tr-novo" id="tr-novo" hidden></div>
+      <div class="modal-acoes"><button class="btn btn-primario btn-grande" id="tr-ok" disabled>Trocar</button><button class="btn btn-vidro" id="tr-cancelar">Voltar</button></div>
+      <p class="dica tr-prazo">Pode trocar quantas vezes quiser até ${esc(textoPrazo(meu.data))}. No dia da live não dá mais.</p>
+    </div>`, { classe: 'modal-troca' });
+  const q = $('#tr-q', m), res = $('#tr-res', m), novo = $('#tr-novo', m), ok = $('#tr-ok', m);
+  $('#tr-cancelar', m).onclick = () => voltar();
+  const faixaPara = (dur) => {
+    const fx = c.opcoes.filter((x) => Number(x.minutos) > 0).sort((a, b) => a.minutos - b.minutos);
+    let op = c.opcoes.find((x) => x.rotulo === meu.opcao_rotulo) || c.opcoes[0];
+    if (dur && fx.length) op = fx.find((x) => dur <= x.minutos) || fx[fx.length - 1];
+    return op;
+  };
+  const conta = () => {
+    const op = faixaPara(st.dur);
+    const porItem = minutosPorItem({ duracao: st.dur, opcao: op, tipo });
+    const preco = Math.round(Number(op?.valor || 0) * st.qtd * 100) / 100;
+    const minutos = porItem * st.qtd;
+    return { op, porItem, preco, minutos, caroDemais: preco > pago + 0.001, longoDemais: limite != null && minutos > limite };
+  };
+  // quantos episódios cabem no valor pago e no tempo
+  const maxQtd = () => {
+    const { op, porItem } = conta();
+    let n = Math.max(1, Number(c.max_quantidade) || 1);
+    if (Number(op?.valor) > 0) n = Math.min(n, Math.floor((pago + 0.001) / Number(op.valor)));
+    if (limite != null && porItem > 0) n = Math.min(n, Math.floor(limite / porItem));
+    return Math.max(0, n);
+  };
+  const desenharNovo = () => {
+    if (!st.item) { novo.hidden = true; ok.disabled = true; return; }
+    const r = conta();
+    const sobra = Math.round((pago - r.preco) * 100) / 100;
+    const barrado = r.caroDemais || r.longoDemais || (c.usa_quantidade && maxQtd() < 1);
+    novo.hidden = false;
+    novo.innerHTML = `<div class="tr-escolhido"><img src="${esc(st.item.capa || '')}" alt="">
+        <div><b>${esc(st.item.titulo)}</b><small>${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
+      ${c.usa_quantidade ? `<div class="tr-qtd"><span>${esc(c.rotulo_quantidade || 'episódios')}</span>
+        <button type="button" class="btn btn-vidro btn-mini" data-q="-1" aria-label="Menos">${icone('menos')}</button><b>${st.qtd}</b>
+        <button type="button" class="btn btn-vidro btn-mini" data-q="1" aria-label="Mais">${icone('mais')}</button>
+        <label>Temp. <input class="campo" type="number" min="0" max="300" id="tr-temp" value="${st.temporada ?? ''}"></label>
+        <label>EP <input class="campo" type="number" min="1" max="10000" id="tr-ep" value="${st.ep ?? ''}"></label></div>` : ''}
+      <div class="tr-conta ${barrado ? 'ruim' : ''}">
+        <div><span>Novo título</span><b>${brl(r.preco)}</b><small>${esc(textoTempo(r.minutos))}</small></div>
+        <div><span>Você pagou</span><b>${brl(pago)}</b></div>
+        <div><span>${sobra > 0 ? 'Vira saldo' : 'Diferença'}</span><b>${brl(Math.max(0, sobra))}</b></div>
+      </div>
+      ${r.caroDemais ? `<p class="aviso-lim">Esse título custa ${brl(r.preco)} e você pagou ${brl(pago)}. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
+        : r.longoDemais ? `<p class="aviso-lim">Isso dá ${esc(textoTempo(r.minutos))} e neste período cabem até ${esc(textoTempo(limite))} para você. Escolha um mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.</p>`
+        : sobra > 0 ? `<p class="tr-saldo">${icone('estrela')}<span>Sobram <b>${brl(sobra)}</b>: viram saldo seu e são descontados no próximo patrocínio.</span></p>` : ''}`;
+    ok.disabled = barrado;
+    novo.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { st.qtd = Math.max(1, Math.min(maxQtd() || 1, st.qtd + Number(b.dataset.q))); desenharNovo(); }; });
+    const temp = $('#tr-temp', novo), ep = $('#tr-ep', novo);
+    if (temp) temp.oninput = () => { st.temporada = temp.value === '' ? null : Number(temp.value); };
+    if (ep) ep.oninput = () => { st.ep = ep.value === '' ? null : Number(ep.value); };
+  };
+  let espera = null, pedidoBusca = 0;
+  q.oninput = () => {
+    clearTimeout(espera);
+    const termo = q.value.trim();
+    if (termo.length < 2) { res.hidden = true; return; }
+    espera = setTimeout(async () => {
+      const n = ++pedidoBusca;
+      res.hidden = false; res.innerHTML = '<p class="busca-info">Buscando…</p>';
+      const lista = await api.buscarCatalogo(termo).catch(() => []);
+      if (n !== pedidoBusca) return;
+      const itens = lista.map((r) => ({ ...r, ok: tipoAceita(tipo, classeTitulo(r)) })).sort((x, y) => y.ok - x.ok);
+      res.innerHTML = itens.length ? itens.map((r, k) => `<button type="button" class="tr-op" data-k="${k}" ${r.ok ? '' : 'disabled'}>
+          <img src="${esc(r.capa || '')}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${esc(r.ano || '')}${r.ok ? '' : ` · não é ${esc(tipoTxt)}`}</small></span></button>`).join('')
+        : '<p class="busca-info">Nada encontrado com esse nome.</p>';
+      res.querySelectorAll('[data-k]').forEach((b) => { b.onclick = async () => {
+        const r = itens[Number(b.dataset.k)];
+        st.item = r; st.dur = null; res.hidden = true; q.value = r.titulo;
+        novo.hidden = false; novo.innerHTML = '<p class="busca-info">Vendo a duração…</p>';
+        st.dur = await api.buscarDuracao(r.id, r.midia).catch(() => null);
+        if (c.usa_quantidade) st.qtd = Math.max(1, Math.min(st.qtd, maxQtd() || 1));
+        desenharNovo();
+      }; });
+    }, 350);
+  };
+  ok.onclick = async () => {
+    const r = conta();
+    carregando(ok, true, 'Trocando…');
+    try {
+      const out = await api.trocarPatrocinio({
+        id: meu.id, catalogo: { id: st.item.id, midia: st.item.midia }, titulo: st.item.titulo, capa_url: st.item.capa || null,
+        quantidade: st.qtd, ...(c.usa_quantidade ? { temporada: st.temporada, ep_inicio: st.ep } : {}),
+      });
+      marcar('trocou_titulo', `${meu.titulo || ''} → ${st.item.titulo}`);
+      aviso(out.credito > 0 ? `Título trocado para ${st.item.titulo}. ${brl(out.credito)} viraram saldo seu (total ${brl(out.saldo)}).` : `Título trocado para ${st.item.titulo}.`, 'ok', 8000);
+      est.meusCache = null;
+      est.saldo = out.saldo;
+      fecharModal();
+      await Promise.all([renderSemana(), renderPodio(), !$('#folha').hidden ? renderCalendario() : null, carregarConta(), carregarIntervalo(deYmd(meu.data), deYmd(meu.data)).catch(() => {})]);
+      abrirItem(meu.data, Math.max(0, pagosDoDia(meu.data).findIndex((x) => String(x.id) === String(meu.id))));
+    } catch (err) {
+      aviso(err.message, 'erro', 8000);
+      carregando(ok, false);
+      void r;
+    }
+  };
+  setTimeout(() => q.focus(), 80);
 }
 
 // troca só a faixa (sem buscar de novo), com uma animação curta
@@ -1979,22 +2214,36 @@ function confirmarPedido(pedido, resumo) {
     <div class="resumo-pedido"><img src="${esc(resumo.imagem || 'img/categorias/filme.svg')}" alt="">
       <div><b>${esc(resumo.titulo)}</b><small>${esc(resumo.detalhe)}</small></div></div>
     <div class="resumo-total" style="margin-top:14px"><div><small>Patrocinador</small>${esc(est.perfil?.nome || '')}</div><strong>${brl(resumo.valor)}</strong></div>
+    <div class="resumo-saldo" id="c-saldo" hidden></div>
     <div class="modal-acoes">
       <button class="btn btn-primario btn-grande" id="c-pagar">Ir para o pagamento</button>
       <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Mercado Pago</span></div>
     </div>
     <p class="dica" style="text-align:center">O horário fica reservado para você por ${est.site?.minutos_reserva || 30} minutos enquanto paga.</p>`);
+  // saldo da pessoa (sobra de trocas): descontado deste pedido
+  let usarSaldo = 0;
+  (async () => {
+    const saldo = api.meuSaldo ? await api.meuSaldo().catch(() => 0) : 0;
+    usarSaldo = Math.min(saldo, Number(resumo.valor) || 0);
+    if (!(usarSaldo > 0) || !m.isConnected) return;
+    const resto = Math.round((resumo.valor - usarSaldo) * 100) / 100;
+    const cx = $('#c-saldo', m);
+    cx.hidden = false;
+    cx.innerHTML = `<span>${icone('estrela')} Seu saldo</span><b>− ${brl(usarSaldo)}</b><span>Você paga</span><strong>${brl(resto)}</strong>`;
+    if (resto <= 0) { $('#c-pagar', m).textContent = 'Usar meu saldo e confirmar'; m.querySelector('.pagamento-info')?.setAttribute('hidden', ''); }
+  })();
   $('#c-pagar', m).onclick = async (e) => {
     const b = e.currentTarget;
     marcar('iniciou_pagamento', `${resumo.titulo} · ${brl(resumo.valor)}`);
     carregando(b, true, 'Preparando pagamento…');
-    // A aba nova precisa ser aberta já no clique (senão o navegador bloqueia).
-    const janela = modoDemo ? null : window.open('', '_blank');
+    // A aba nova precisa ser aberta já no clique (senão o navegador bloqueia). Com saldo pagando tudo, não precisa.
+    const janela = modoDemo || usarSaldo >= resumo.valor ? null : window.open('', '_blank');
     if (janela) {
       try { janela.document.write('<title>Abrindo o Mercado Pago…</title><body style="background:#0d0b14;color:#eee;font:18px system-ui;display:grid;place-items:center;height:100vh;margin:0">Abrindo o Mercado Pago…</body>'); } catch { /* ignora */ }
     }
     try {
       const r = await api.pagar(pedido);
+      if (r.pago) { janela?.close(); patrocinioConfirmado(resumo); return; }
       if (r.url) {
         if (janela) janela.location.href = r.url;
         aguardarPagamento(r, resumo, janela, pedido);
@@ -2090,14 +2339,17 @@ function checkoutDemo(r, resumo) {
   $('#d-ok', m).onclick = async (e) => {
     carregando(e.currentTarget, true, 'Confirmando…');
     await api.confirmarDemo(r.id);
-    marcar('pagou', `${resumo.titulo} · ${brl(resumo.valor)}`);
-    fecharModal();
-    aviso(`Patrocínio confirmado: ${resumo.titulo}. Obrigado! 💜`, 'ok', 6000);
-    if (!$('#folha').hidden) fecharFolha();
-    est.metas = await api.metas();
-    renderOpcoes();
-    await Promise.all([renderSemana(), renderPodio(), renderCalendario()]);
+    patrocinioConfirmado(resumo);
   };
+}
+async function patrocinioConfirmado(resumo) {
+  marcar('pagou', `${resumo.titulo} · ${brl(resumo.valor)}`);
+  fecharModal();
+  aviso(`Patrocínio confirmado: ${resumo.titulo}. Obrigado! 💜`, 'ok', 6000);
+  if (!$('#folha').hidden) fecharFolha();
+  est.metas = await api.metas();
+  renderOpcoes();
+  await Promise.all([renderSemana(), renderPodio(), renderCalendario(), carregarConta()]);
 }
 
 document.addEventListener('click', (e) => {

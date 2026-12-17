@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxqk26os';
-import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxqk26os';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl } from './util.js?v=mxrdmg5o';
+import { situacao, minutosPedido, textoTempo } from './tempo.js?v=mxrdmg5o';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -128,10 +128,26 @@ function semente() {
   };
 }
 
+// catálogo de mentira do modo demonstração (dur = minutos do filme ou de um episódio)
+const CATALOGO_DEMO = [
+  { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220, dur: 169 },
+  { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35, dur: 166 },
+  { id: 9003, midia: 'movie', titulo: 'O Senhor dos Anéis', ano: '2001', m: 120, dur: 178 },
+  { id: 9007, midia: 'movie', titulo: 'Toy Story', ano: '1995', m: 200, dur: 81 },
+  { id: 9008, midia: 'movie', titulo: 'Up: Altas Aventuras', ano: '2009', m: 20, dur: 96 },
+  { id: 9004, midia: 'tv', titulo: 'Frieren', ano: '2023', m: 280, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
+  { id: 9009, midia: 'tv', titulo: 'Spy x Family', ano: '2022', m: 330, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
+  { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, dur: 11, generos: [16], pais: ['US'], idioma: 'en' },
+  { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, dur: 47, pais: ['US'], idioma: 'en' },
+];
+
 export function criar() {
   let bd;
   try { bd = JSON.parse(localStorage.getItem(CHAVE)); } catch { bd = null; }
   if (!bd) bd = semente();
+  // demonstrações antigas: trocas de título ligadas, até o fim do dia anterior
+  bd.site.troca_ativa ??= true;
+  bd.site.troca_horas_antes ??= 0;
   const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(bd));
   salvar();
   const ouvintes = [];
@@ -153,6 +169,10 @@ export function criar() {
     const o = c?.opcoes.find((x) => x.rotulo === p.opcao_rotulo);
     return (Number(o?.minutos) || 60) * Math.max(1, Number(p.quantidade) || 1);
   };
+  const saldoDe = (u) => Math.max(0, Math.round(((bd.creditos || []).filter((c) => c.user_id === u).reduce((t, c) => t + c.valor, 0)
+    - bd.patrocinios.filter((p) => p.user_id === u && p.saldo_usado > 0 && (['pago', 'conflito'].includes(p.status) || ativo(p))).reduce((t, p) => t + p.saldo_usado, 0)) * 100) / 100);
+  // até a meia-noite (horário de Brasília) do dia da live, menos as horas do dono
+  const prazoTroca = (data) => Date.parse(`${data}T00:00:00-03:00`) - (Number(bd.site.troca_horas_antes) || 0) * 3600000;
   const ativo = (p) => p.status === 'pago' ||
     (p.status === 'pendente' && new Date(p.criado_em) > new Date(Date.now() - bd.site.minutos_reserva * 60000));
 
@@ -271,20 +291,62 @@ export function criar() {
     // catálogo de mentira (no site de verdade é o TMDB), só para dar para testar a escolha
     async buscarCatalogo(q) {
       await espera(250);
-      const lista = [
-        { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220 },
-        { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35 },
-        { id: 9003, midia: 'movie', titulo: 'O Senhor dos Anéis', ano: '2001', m: 120 },
-        { id: 9004, midia: 'tv', titulo: 'Frieren', ano: '2023', m: 280, generos: [16], pais: ['JP'], idioma: 'ja' },
-        { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, generos: [16], pais: ['US'], idioma: 'en' },
-        { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, pais: ['US'], idioma: 'en' },
-      ];
+      const lista = CATALOGO_DEMO;
       const n = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, ...x }) => ({ ...x, capa: capaExemplo(x.titulo, m) }));
+      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, dur, ...x }) => ({ ...x, capa: capaExemplo(x.titulo, m) }));
     },
+    async buscarDuracao(id) { return CATALOGO_DEMO.find((x) => x.id === Number(id))?.dur || null; },
     async buscarTemporadas() { return []; },
-    async buscarDuracao() { return null; },
     async statusPatrocinio() { return 'pendente'; },
+    // ---------- Saldo e troca de título (no site de verdade: função trocar-patrocinio) ----------
+    async meuSaldo() { return bd.usuario ? saldoDe(bd.usuario.id) : 0; },
+    async saldosContas() {
+      const ids = [...new Set((bd.creditos || []).map((c) => c.user_id))];
+      return ids.map((u) => ({ user_id: u, saldo: saldoDe(u), creditos: (bd.creditos || []).filter((c) => c.user_id === u).reduce((t, c) => t + c.valor, 0) }));
+    },
+    async trocasPatrocinios() { return copia([...(bd.trocas || [])].sort((a, b) => b.criado_em.localeCompare(a.criado_em))); },
+    async trocarPatrocinio(pedido) {
+      await espera(500);
+      if (!bd.usuario) throw new Error('Entre com sua conta para trocar o título.');
+      if (bd.site.troca_ativa === false) throw new Error('As trocas de título estão desligadas no momento.');
+      const p = bd.patrocinios.find((x) => x.id === pedido.id);
+      if (!p || p.user_id !== bd.usuario.id) throw new Error('Só quem patrocinou pode trocar o título.');
+      if (p.status !== 'pago' || !p.data) throw new Error('Só dá para trocar um patrocínio pago com dia marcado.');
+      if (Date.now() >= prazoTroca(p.data)) throw new Error('O prazo para trocar já acabou: a troca vale só até o dia anterior à live.');
+      const c = bd.categorias.find((x) => x.id === p.categoria_id);
+      const tipo = tipoDe(c);
+      const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
+      if (!item) throw new Error('Escolha o título novo na lista do catálogo.');
+      const classe = item.midia === 'movie' ? 'filme' : (item.generos || []).includes(16) ? ((item.pais || []).includes('JP') ? 'anime' : 'desenho') : 'serie';
+      const NOMES = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
+      if (tipo && classe !== tipo) throw new Error(`Esse título é do tipo ${NOMES[classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.`);
+      const faixas = c.opcoes.filter((o) => Number(o.minutos) > 0).sort((a, b) => a.minutos - b.minutos);
+      let o = c.opcoes.find((x) => x.rotulo === p.opcao_rotulo) || c.opcoes[0];
+      if (item.dur && faixas.length) o = faixas.find((x) => item.dur <= x.minutos) || faixas[faixas.length - 1];
+      const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
+      const novo = Math.round(o.valor * qtd * 100) / 100;
+      const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`;
+      if (novo > p.valor + 0.001) throw new Error(`Esse título custa ${brl(novo)} e você pagou ${brl(p.valor)}. Escolha um título mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.`);
+      const minutos = Math.round((item.dur || o.minutos || 30) * qtd);
+      const disp = bd.disponibilidade.find((x) => x.data === p.data && x.periodo === p.periodo);
+      const outros = bd.patrocinios.filter((x) => x.id !== p.id && x.data === p.data && x.periodo === p.periodo && ativo(x)).map((x) => ({ ...x, minutos: minutosDe(x) }));
+      const sit = situacao({ site: bd.site, disp, itens: outros });
+      if (minutos > minutosDe(p) && sit.cap != null && sit.usado + minutos > sit.cap) throw new Error(`Esse título tem ${textoTempo(minutos)} e não cabe: neste período cabem até ${textoTempo(sit.restante)} para você. Escolha um mais curto.`);
+      const usado = Number(p.saldo_usado) || 0;
+      const dif = Math.round((p.valor - novo) * 100) / 100;
+      const reduzir = Math.max(0, usado - novo);
+      const credito = Math.round((dif - reduzir) * 100) / 100;
+      bd.trocas = bd.trocas || [];
+      bd.trocas.push({ id: Date.now(), patrocinio_id: p.id, user_id: p.user_id, criado_em: new Date().toISOString(),
+        de_titulo: p.titulo, de_capa: p.capa_url, de_valor: p.valor, de_minutos: minutosDe(p), de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
+        para_titulo: item.titulo, para_capa: capaExemplo(item.titulo, item.m), para_valor: novo, para_minutos: minutos, para_quantidade: qtd, para_opcao: o.rotulo, credito });
+      Object.assign(p, { titulo: String(pedido.titulo || item.titulo).slice(0, 120), capa_url: capaExemplo(item.titulo, item.m), opcao_rotulo: o.rotulo, quantidade: qtd, valor: novo, minutos,
+        temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null });
+      if (reduzir > 0) p.saldo_usado = usado - reduzir;
+      if (credito > 0) { bd.creditos = bd.creditos || []; bd.creditos.push({ id: Date.now(), user_id: p.user_id, valor: credito, patrocinio_id: p.id, criado_em: new Date().toISOString() }); }
+      salvar();
+      return { ok: true, credito, saldo: saldoDe(p.user_id), valor: novo, minutos };
+    },
     async cancelarReserva() {},
 
     async pagar(pedido) {
@@ -316,9 +378,13 @@ export function criar() {
           temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null, minutos: pedido.minutos };
       }
       const p = { id: novoId(), user_id: bd.usuario.id, mensagem: pedido.mensagem || null, status: 'pendente', criado_em: new Date().toISOString(), ...reg };
+      const usar = pedido.usar_saldo === false ? 0 : Math.min(saldoDe(bd.usuario.id), p.valor);
+      if (usar > 0) p.saldo_usado = Math.round(usar * 100) / 100;
+      if (usar > 0 && usar >= p.valor) Object.assign(p, { status: 'pago', pago_em: new Date().toISOString(), metodo: 'saldo' });
       bd.patrocinios.push(p);
       salvar();
-      return { id: p.id, demo: true, valor: p.valor, descricao: p.titulo };
+      if (p.status === 'pago') return { id: p.id, pago: true, saldo_usado: p.saldo_usado };
+      return { id: p.id, demo: true, valor: p.valor - (p.saldo_usado || 0), saldo_usado: p.saldo_usado || 0, descricao: p.titulo };
     },
     async confirmarDemo(id) {
       await espera(700);

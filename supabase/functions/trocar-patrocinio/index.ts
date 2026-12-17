@@ -1,0 +1,155 @@
+// Função de servidor: troca o título de um patrocínio já pago, por quem patrocinou.
+// Confere tudo aqui (nunca confia no navegador):
+//  * a pessoa logada é a dona do patrocínio, que está pago e tem dia marcado;
+//  * as trocas estão ligadas e ainda está no prazo (até o fim do dia anterior, menos as horas que o dono definiu);
+//  * o título novo é do mesmo tipo (Filmes só filme, Animes só anime…) e vem do catálogo;
+//  * o preço do título novo cabe no que foi pago; a sobra vira saldo da pessoa;
+//  * o tempo cabe no período (o banco confere de novo, com trava).
+// Segredos usados: TMDB_KEY (e os padrões do Supabase).
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const resposta = (corpo: unknown, status = 200) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+const PADRAO_MIN: Record<string, number> = { filme: 120, serie: 45, dorama: 45, anime: 25, desenho: 25 };
+const NOMES: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
+const textoTempo = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`; };
+const brl = (v: number) => `R$ ${v.toFixed(2).replace('.', ',')}`;
+const centavos = (v: number) => Math.round(v * 100) / 100;
+const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
+
+function tipoCatalogo(nome: string) {
+  const n = String(nome || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  if (/filme/.test(n)) return 'filme';
+  if (/anime/.test(n)) return 'anime';
+  if (/desenho/.test(n)) return 'desenho';
+  if (/dorama/.test(n)) return 'dorama';
+  if (/serie/.test(n)) return 'serie';
+  return null;
+}
+
+async function tmdb(caminho: string) {
+  const chave = Deno.env.get('TMDB_KEY');
+  if (!chave) return null;
+  const longa = chave.length > 40;
+  const u = new URL(`https://api.themoviedb.org/3/${caminho}`);
+  if (!longa) u.searchParams.set('api_key', chave);
+  const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
+  return r.ok ? r.json() : null;
+}
+
+// classe do título (filme, série, anime, desenho, dorama) e duração (filme ou um episódio)
+async function infoCatalogo(c: any): Promise<{ classe: string | null; minutos: number | null }> {
+  const id = parseInt(String(c?.id), 10);
+  if (!(id > 0)) return { classe: null, minutos: null };
+  const tv = c?.midia === 'tv';
+  const d = await tmdb(`${tv ? 'tv' : 'movie'}/${id}`).catch(() => null);
+  if (!d) return { classe: tv ? null : 'filme', minutos: null };
+  const m = Number(tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime);
+  let classe: string = 'filme';
+  if (tv) {
+    if (!(d.genres || []).some((g: any) => g.id === 16)) {
+      const asia = (d.origin_country || []).some((p: string) => ['KR', 'JP', 'CN', 'TW', 'HK', 'TH'].includes(p)) || ['ko', 'ja', 'zh', 'th', 'cn'].includes(d.original_language);
+      classe = asia ? 'dorama' : 'serie';
+    } else classe = (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
+  }
+  return { classe, minutos: m > 0 ? m : null };
+}
+
+// meia-noite (horário de Brasília) do dia da live, menos as horas de antecedência
+function prazoDaTroca(data: string, horasAntes: number) {
+  return new Date(Date.parse(`${data}T00:00:00-03:00`) - Math.max(0, horasAntes) * 3600_000);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return resposta({ erro: 'Use POST.' }, 405);
+  try {
+    const url = Deno.env.get('SUPABASE_URL')!;
+    const comoUsuario = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {
+      global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
+    });
+    const { data: { user } } = await comoUsuario.auth.getUser();
+    if (!user) return resposta({ erro: 'Entre com sua conta para trocar o título.' }, 401);
+
+    const db = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const pedido = await req.json().catch(() => ({}));
+    const { data: site } = await db.from('site').select('*').eq('id', 1).single();
+    if (site?.troca_ativa === false) return resposta({ erro: 'As trocas de título estão desligadas no momento.' }, 403);
+
+    const { data: p } = await db.from('patrocinios').select('*').eq('id', String(pedido.id ?? '')).maybeSingle();
+    if (!p || p.user_id !== user.id) return resposta({ erro: 'Só quem patrocinou pode trocar o título.' }, 403);
+    if (p.status !== 'pago' || !p.data || !p.periodo) return resposta({ erro: 'Só dá para trocar um patrocínio pago com dia marcado.' }, 400);
+    if (Date.now() >= prazoDaTroca(p.data, Number(site?.troca_horas_antes) || 0).getTime()) {
+      return resposta({ erro: 'O prazo para trocar já acabou: a troca vale só até o dia anterior à live.' }, 400);
+    }
+
+    const { data: cat } = await db.from('categorias').select('*').eq('id', p.categoria_id).maybeSingle();
+    if (!cat) return resposta({ erro: 'Esse tipo de patrocínio não existe mais.' }, 400);
+    const tipo = tipoCatalogo(cat.nome);
+    if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título novo na lista do catálogo.' }, 400);
+    const info = await infoCatalogo(pedido.catalogo);
+    if (tipo && info.classe && info.classe !== tipo) {
+      return resposta({ erro: `Esse título é do tipo ${NOMES[info.classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.` }, 400);
+    }
+
+    // faixa de preço do título novo: a mais barata que comporta a duração dele
+    const opcoes: any[] = Array.isArray(cat.opcoes) ? cat.opcoes : [];
+    const faixas = opcoes.map((o, i) => ({ o, i, m: Number(o.minutos) || 0 })).filter((x) => x.m > 0).sort((a, b) => a.m - b.m);
+    let opcao = opcoes.find((o) => String(o.rotulo) === String(p.opcao_rotulo)) || opcoes[0];
+    if (info.minutos && faixas.length) opcao = (faixas.find((x) => info.minutos! <= x.m) || faixas[faixas.length - 1]).o;
+    if (!opcao) return resposta({ erro: 'Esse tipo não tem preço definido.' }, 400);
+
+    const quantidade = cat.usa_quantidade
+      ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1) : 1;
+    const novoValor = centavos(Number(opcao.valor) * quantidade);
+    const pago = Number(p.valor);
+    if (novoValor > pago + 0.001) {
+      return resposta({ erro: `Esse título custa ${brl(novoValor)} e você pagou ${brl(pago)}. Escolha um título mais curto${cat.usa_quantidade ? ' ou menos episódios' : ''}.` }, 400);
+    }
+    const porItem = info.minutos || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
+    const minutos = Math.round(porItem * quantidade);
+    const titulo = texto(pedido.titulo, 120);
+    if (!titulo) return resposta({ erro: 'Diga o título novo.' }, 400);
+
+    // sobra: vira saldo. Se a pessoa tinha usado saldo neste patrocínio, devolve primeiro por aí.
+    const diferenca = centavos(pago - novoValor);
+    const usado = Number(p.saldo_usado) || 0;
+    const reduzir = centavos(Math.max(0, usado - novoValor));
+    const credito = centavos(diferenca - reduzir);
+
+    const campos: Record<string, unknown> = {
+      titulo, quantidade, minutos, valor: novoValor, opcao_rotulo: String(opcao.rotulo ?? ''),
+      capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
+      temporada: cat.usa_quantidade && Number.isInteger(Number(pedido.temporada)) && Number(pedido.temporada) >= 0 && Number(pedido.temporada) <= 300 ? Number(pedido.temporada) : null,
+      ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
+    };
+    if (reduzir > 0) campos.saldo_usado = centavos(usado - reduzir);
+
+    const { error } = await db.from('patrocinios').update(campos).eq('id', p.id).eq('status', 'pago');
+    if (error) {
+      const m = /TEMPO_ESGOTADO:(\d+)/.exec(error.message);
+      if (m) return resposta({ erro: `Esse título tem ${textoTempo(minutos)} e não cabe: neste período cabem até ${textoTempo(Number(m[1]))} para você. Escolha um mais curto.` }, 409);
+      return resposta({ erro: 'Não foi possível trocar: ' + error.message }, 500);
+    }
+    await db.from('trocas_patrocinio').insert({
+      patrocinio_id: p.id, user_id: user.id,
+      de_titulo: p.titulo, de_capa: p.capa_url, de_valor: pago, de_minutos: p.minutos, de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
+      para_titulo: titulo, para_capa: campos.capa_url, para_valor: novoValor, para_minutos: minutos, para_quantidade: quantidade, para_opcao: campos.opcao_rotulo,
+      credito,
+    });
+    if (credito > 0) {
+      await db.from('saldo_creditos').insert({ user_id: user.id, valor: credito, patrocinio_id: p.id, motivo: `Troca: ${p.titulo} → ${titulo}`.slice(0, 200) });
+    }
+    const { data: saldo } = await db.rpc('saldo_de', { p_user: user.id });
+    return resposta({ ok: true, credito, saldo: Number(saldo) || 0, valor: novoValor, minutos });
+  } catch (e) {
+    console.error(e);
+    return resposta({ erro: 'Erro inesperado. Tente de novo.' }, 500);
+  }
+});

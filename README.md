@@ -92,6 +92,7 @@ npx supabase secrets set MP_ACCESS_TOKEN=APP_USR-xxxx SITE_URL=https://SEU-USUAR
 npx supabase functions deploy criar-pagamento
 npx supabase functions deploy mp-webhook --no-verify-jwt
 npx supabase functions deploy admin-contas   # aba Contas do painel (só o dono usa)
+npx supabase functions deploy trocar-patrocinio   # troca de título por quem patrocinou (e saldo)
 ```
 
 - `SEU-PROJETO` é o código que aparece na URL do Supabase (`https://SEU-PROJETO.supabase.co`).

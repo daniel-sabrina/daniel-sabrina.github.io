@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.cancelar-reserva]
 verify_jwt = true
+
+[functions.trocar-patrocinio]
+verify_jwt = true

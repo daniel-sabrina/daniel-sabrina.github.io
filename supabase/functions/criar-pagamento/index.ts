@@ -214,6 +214,18 @@ Deno.serve(async (req) => {
       descricao = `${cat.nome}: ${titulo || cat.nome}${eps} (${d}/${m}/${a}, ${NOME_PERIODO[periodo]})`;
     }
 
+    // Saldo da pessoa (sobra de trocas): desconta deste pedido. O banco confere de novo, com trava.
+    let saldoUsado = 0;
+    if (pedido.usar_saldo !== false) {
+      const { data: saldo, error: erroSaldo } = await db.rpc('saldo_de', { p_user: user.id });
+      if (!erroSaldo) saldoUsado = centavos(Math.min(Math.max(Number(saldo) || 0, 0), Number(registro.valor)));
+    }
+    if (saldoUsado > 0) {
+      registro.saldo_usado = saldoUsado;
+      // saldo paga tudo: já fica pago, sem Mercado Pago
+      if (saldoUsado >= Number(registro.valor)) Object.assign(registro, { status: 'pago', pago_em: new Date().toISOString(), metodo: 'saldo' });
+    }
+
     let { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
     if (erroInsert && /minutos/.test(erroInsert.message) && /column/i.test(erroInsert.message)) {
       // banco ainda sem a coluna "minutos" (migração não rodada): reserva do jeito antigo
@@ -225,15 +237,18 @@ Deno.serve(async (req) => {
       const m = /TEMPO_ESGOTADO:(\d+)/.exec(erroInsert.message);
       if (m) return resposta({ erro: `Alguém acabou de pegar parte desse horário: só sobram ${textoTempo(Number(m[1]))}. Escolha menos ou outro horário.` }, 409);
       if (/HORARIO_OCUPADO/.test(erroInsert.message)) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
+      if (/SALDO_INSUFICIENTE/.test(erroInsert.message)) return resposta({ erro: 'Seu saldo mudou agora há pouco. Abra o pedido de novo.' }, 409);
       return resposta({ erro: 'Não foi possível reservar: ' + erroInsert.message }, 500);
     }
+
+    if (registro.status === 'pago') return resposta({ id: criado.id, pago: true, saldo_usado: saldoUsado });
 
     // ----- Mercado Pago: Checkout Pro (PIX e cartão) -----
     const expira = new Date(Date.now() + minutosReserva * 60_000).toISOString();
     const preferencia = {
       items: [{
         id: criado.id, title: descricao.slice(0, 250), quantity: 1,
-        unit_price: Number(registro.valor), currency_id: 'BRL',
+        unit_price: centavos(Number(registro.valor) - saldoUsado), currency_id: 'BRL',
       }],
       payer: { email: user.email },
       external_reference: criado.id,
@@ -266,7 +281,7 @@ Deno.serve(async (req) => {
     }
     await db.from('patrocinios').update({ mp_preference_id: pref.id }).eq('id', criado.id);
 
-    return resposta({ id: criado.id, url: pref.init_point });
+    return resposta({ id: criado.id, url: pref.init_point, saldo_usado: saldoUsado });
   } catch (e) {
     console.error(e);
     return resposta({ erro: 'Erro inesperado. Tente de novo.' }, 500);
