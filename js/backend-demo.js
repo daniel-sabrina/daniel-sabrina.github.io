@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtcbo5o';
-import { minutosPedido } from './tempo.js?v=mxtcbo5o';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtcj8r0';
+import { minutosPedido } from './tempo.js?v=mxtcj8r0';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -139,7 +139,8 @@ const CATALOGO_DEMO = [
   { id: 9009, midia: 'tv', titulo: 'Spy x Family', ano: '2022', m: 330, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
   { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, dur: 11, generos: [16], pais: ['US'], idioma: 'en' },
   { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, dur: 47, pais: ['US'], idioma: 'en' },
-  // exemplos para ver o limite de episódios das séries
+  // exemplos para ver o limite de episódios das séries e dos doramas
+  ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9030 + i, midia: 'tv', titulo: dur ? `Dorama de exemplo ${dur} min` : 'Dorama de exemplo sem duração', ano: '2024', m: 60 + i * 60, dur, pais: ['KR'], idioma: 'ko' })),
   ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9020 + i, midia: 'tv', titulo: dur ? `Série de exemplo ${dur} min` : 'Série de exemplo sem duração', ano: '2024', m: 40 + i * 60, dur, pais: ['US'], idioma: 'en' })),
 ];
 
@@ -334,7 +335,7 @@ export function criar() {
       const tipo = tipoDe(c);
       const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
       if (!item) throw new Error('Escolha o título novo na lista do catálogo.');
-      const classe = item.midia === 'movie' ? 'filme' : (item.generos || []).includes(16) ? ((item.pais || []).includes('JP') ? 'anime' : 'desenho') : 'serie';
+      const classe = item.midia === 'movie' ? 'filme' : (item.generos || []).includes(16) ? ((item.pais || []).includes('JP') ? 'anime' : 'desenho') : (item.pais || []).includes('KR') ? 'dorama' : 'serie';
       const NOMES = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
       if (tipo && classe !== tipo) throw new Error(`Esse título é do tipo ${NOMES[classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.`);
       const faixas = c.opcoes.filter((o) => Number(o.minutos) > 0).sort((a, b) => a.minutos - b.minutos);

@@ -1,13 +1,13 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxtcbo5o';
+import { api, modoDemo } from './api.js?v=mxtcj8r0';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo,
-} from './util.js?v=mxtcbo5o';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxtcbo5o';
-import { ligarVoltar } from './voltar.js?v=mxtcbo5o';
-import { minutosPorItem } from './tempo.js?v=mxtcbo5o';
+} from './util.js?v=mxtcj8r0';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxtcj8r0';
+import { ligarVoltar } from './voltar.js?v=mxtcj8r0';
+import { minutosPorItem } from './tempo.js?v=mxtcj8r0';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };

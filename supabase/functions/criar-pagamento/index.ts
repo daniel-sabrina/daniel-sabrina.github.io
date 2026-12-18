@@ -22,12 +22,12 @@ function hojeSaoPaulo(): string {
 const texto = (v: unknown, max: number) => String(v ?? '').trim().slice(0, max);
 const centavos = (v: number) => Math.round(v * 100) / 100;
 
-// Séries: episódio de mais de 25 min = no máximo 2 por período; mais de 1h = 1; até 25 min = só o máximo do painel.
+// Séries e doramas: episódio de mais de 25 min = no máximo 2 por período; mais de 1h = 1; até 25 min = só o máximo do painel.
 // Sem duração no catálogo: 2. (Mesma regra de js/util.js limiteSerie.)
 function limiteSerie(tipo: string | null, min: number | null): { max: number; motivo: string } | null {
-  if (tipo !== 'serie') return null;
+  if (tipo !== 'serie' && tipo !== 'dorama') return null;
   const m = Number(min) || 0;
-  if (!m) return { max: 2, motivo: 'série sem duração no catálogo' };
+  if (!m) return { max: 2, motivo: 'título sem duração no catálogo' };
   if (m > 60) return { max: 1, motivo: 'episódio de mais de 1h' };
   if (m > 25) return { max: 2, motivo: 'episódio de mais de 25 min' };
   return null;

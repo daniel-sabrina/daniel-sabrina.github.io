@@ -194,13 +194,13 @@ export function limitesHorario(site, disp) {
   const eps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
   return { eps, minutos: null };
 }
-// Séries: quanto mais longo o episódio, menos cabem no período (a mesma conta é feita no servidor).
+// Séries e doramas: quanto mais longo o episódio, menos cabem no período (a mesma conta é feita no servidor).
 //   até 25 min: só o máximo do painel (null) · mais de 25 min até 1h: 2 · mais de 1h: 1
 //   duração desconhecida no catálogo: 2
 export function limiteSerie(tipo, min) {
-  if (tipo !== 'serie') return null;
+  if (tipo !== 'serie' && tipo !== 'dorama') return null;
   const m = Number(min) || 0;
-  if (!m) return { max: 2, motivo: 'série sem duração no catálogo' };
+  if (!m) return { max: 2, motivo: 'título sem duração no catálogo' };
   if (m > 60) return { max: 1, motivo: 'episódio de mais de 1h' };
   if (m > 25) return { max: 2, motivo: 'episódio de mais de 25 min' };
   return null;

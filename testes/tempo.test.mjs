@@ -50,10 +50,11 @@ test('desenho: preço normal por episódio, qualquer que seja a duração', () =
   assert.equal(precoItem({ ...des }, des.opcoes[0], 11, CATS), 5); // regra antiga no banco é ignorada
 });
 
-test('séries: episódio longo limita a quantidade por período', () => {
-  const max = (min) => limiteSerie('serie', min)?.max ?? null;
-  assert.deepEqual([22, 25, 26, 60, 61, null].map(max), [null, null, 2, 2, 1, 2]);
-  for (const t of ['anime', 'desenho', 'dorama', 'filme', null]) assert.equal(limiteSerie(t, 90), null);
+test('séries e doramas: episódio longo limita a quantidade por período', () => {
+  for (const t of ['serie', 'dorama']) {
+    assert.deepEqual([22, 25, 26, 60, 61, null].map((min) => limiteSerie(t, min)?.max ?? null), [null, null, 2, 2, 1, 2]);
+  }
+  for (const t of ['anime', 'desenho', 'filme', null]) assert.equal(limiteSerie(t, 90), null);
 });
 
 // Modo demonstração de verdade (mesma regra do banco), com localStorage de mentira

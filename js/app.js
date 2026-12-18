@@ -1,14 +1,14 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxtcbo5o';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxtcbo5o';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtcbo5o';
-import { ligarVoltar } from './voltar.js?v=mxtcbo5o';
+import { api, modoDemo } from './api.js?v=mxtcj8r0';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxtcj8r0';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtcj8r0';
+import { ligarVoltar } from './voltar.js?v=mxtcj8r0';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxtcbo5o';
+} from './util.js?v=mxtcj8r0';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -2097,8 +2097,8 @@ function ligarBuscaCatalogo() {
         if (est.form.titulo !== titulo) return;
         if (min) ajustarDuracao(min); else { est.form.semDuracao = true; ajustarQuantidade(); pintarTotal(); }
       });
-    } else if (r.id && tipoCatalogo(est.categoria) === 'serie') {
-      // série com preço único: a duração só define quantos episódios cabem
+    } else if (r.id && ['serie', 'dorama'].includes(tipoCatalogo(est.categoria))) {
+      // série ou dorama com preço único: a duração só define quantos episódios cabem
       const titulo = r.titulo;
       api.buscarDuracao(r.id, r.midia).catch(() => null).then((min) => {
         if (est.form.titulo !== titulo) return;
