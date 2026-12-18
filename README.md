@@ -143,6 +143,7 @@ Os preços dos tipos que já vêm prontos seguem o que foi combinado. **Desenhos
 1. A pessoa escolhe um dia liberado, depois um período livre (Manhã, Tarde ou Noite), o tipo, a opção de preço, a quantidade e o título.
    Cada período liberado recebe **um** patrocínio. O dono define, por período, o máximo de episódios (aba Dias liberados; em massa numa semana, no mês ou no ano todo).
    Nas **Séries** e nos **Doramas**, a duração do episódio também limita: mais de 25 min, no máximo 2 por período; mais de 1h, 1 (vale o menor entre isso e o máximo do painel; sem duração no catálogo, 2).
+   A duração é a dos **episódios escolhidos** (temporada, episódio inicial e quantidade), lida da temporada no TMDB: o mais longo define a faixa de preço e o limite, e a soma vira a duração do patrocínio. Episódio sem tempo usa a mediana da temporada e, se faltar, a da série; o último episódio da série nunca serve de referência. A conta fica em `js/duracao.js`, idêntica a `supabase/functions/_shared/duracao.js`: mudou uma, copie para a outra e publique `buscar-catalogo`, `criar-pagamento` e `trocar-patrocinio`.
    Desenhos custam o preço normal por episódio (R$ 5,00), qualquer que seja a duração.
 2. Entra com o Google na primeira vez e escolhe nome e foto.
 3. A função `criar-pagamento` **recalcula o preço no servidor** (o valor que vem do navegador é ignorado), confere se o horário está livre, **reserva o horário** por alguns minutos (30 por padrão) e manda a pessoa para o Mercado Pago.

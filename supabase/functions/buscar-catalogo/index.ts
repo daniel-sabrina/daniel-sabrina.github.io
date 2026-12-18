@@ -1,7 +1,7 @@
 // Função de servidor: busca filmes, séries, animes e desenhos no catálogo do TMDB
 // (em português) para o público escolher o título e a capa ao patrocinar.
 // A chave do TMDB fica só nos segredos do Supabase (TMDB_KEY), nunca no navegador.
-import { detalhes, lerConteudo } from '../_shared/conteudo.js';
+import { detalhes, infoDuracao, lerConteudo, sinais, temporadaPedida } from '../_shared/conteudo.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -32,23 +32,28 @@ async function conteudoDe(id: number, midia: string) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    const { q, temporadas, duracao, conferir } = await req.json().catch(() => ({}));
+    const body = await req.json().catch(() => ({})) || {};
+    const { q, temporadas, duracao, conferir } = body;
     const chave = Deno.env.get('TMDB_KEY');
     if (!chave) return resposta({ erro: 'Busca indisponível no momento.' }, 503);
     const longa = chave.length > 40; // token de leitura (v4) ou chave (v3)
 
-    // Duração em minutos: do filme, ou de um episódio da série/anime/desenho
+    // Duração. Filme: { minutos }. Série, anime, desenho ou dorama: os minutos de cada episódio da temporada pedida
+    // (sem temporada, a primeira); `minutos` é a mediana, nunca o último episódio exibido.
     if (duracao) {
-      const id = parseInt(String(duracao.id), 10);
-      const tv = duracao.midia === 'tv';
-      if (!(id > 0)) return resposta({ minutos: null });
-      const u = new URL(`https://api.themoviedb.org/3/${tv ? 'tv' : 'movie'}/${id}`);
-      if (!longa) u.searchParams.set('api_key', chave);
-      const rd = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
-      if (!rd.ok) return resposta({ minutos: null });
-      const d = await rd.json();
-      const m = tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime;
-      return resposta({ minutos: Number(m) > 0 ? Number(m) : null });
+      const midia = duracao.midia === 'tv' ? 'tv' : 'movie';
+      const temporada = temporadaPedida(duracao.temporada ?? null);
+      const rd: any = await detalhes(duracao.id, midia, undefined, temporada);
+      const info: any = await infoDuracao(rd.dados, midia, temporada);
+      if (midia === 'movie') return resposta({ minutos: info?.filme ?? null });
+      return resposta({ minutos: info?.mediana ?? info?.serie ?? null, temporada, episodios: info?.episodios ?? {}, mediana: info?.mediana ?? null, serie: info?.serie ?? null });
+    }
+
+    // Sinais crus do TMDB (classificações, descritores e palavras-chave), para calibrar o filtro
+    if (body.sinais) {
+      const midia = body.sinais.midia === 'tv' ? 'tv' : 'movie';
+      const rs: any = await detalhes(body.sinais.id, midia);
+      return resposta(rs.dados ? sinais(rs.dados, midia) : { erro: 'Sem dados.' });
     }
 
     // Classificação e conteúdo de títulos já conhecidos (o painel confere os próximos patrocínios)

@@ -1,15 +1,16 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxtdppqs';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxtdppqs';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtdppqs';
-import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdppqs';
-import { ligarVoltar } from './voltar.js?v=mxtdppqs';
+import { api, modoDemo } from './api.js?v=mxte6ye9';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxte6ye9';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxte6ye9';
+import { duracaoEscolhida, maximoPelaDuracao } from './duracao.js?v=mxte6ye9';
+import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxte6ye9';
+import { ligarVoltar } from './voltar.js?v=mxte6ye9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxtdppqs';
+} from './util.js?v=mxte6ye9';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -1711,7 +1712,7 @@ async function abrirTroca(o, meu, voltar) {
   const saldo = Math.max(0, Number(est.saldo) || 0);
   // máximo de episódios do período (o dono define no painel)
   const maxEpsPer = limitesHorario(est.site, est.lim?.get(chave(meu.data, meu.periodo))).eps;
-  const st = { item: null, dur: null, qtd: Math.max(1, Number(meu.quantidade) || 1), temporada: meu.temporada ?? null, ep: meu.ep_inicio ?? null };
+  const st = { item: null, info: null, vendo: false, qtd: Math.max(1, Number(meu.quantidade) || 1), temporada: meu.temporada ?? null, ep: meu.ep_inicio ?? null };
   marcar('abriu_troca', `${meu.titulo || ''}`);
   const m = abrirModal(`<div class="tr">
       <h3>Trocar título</h3>
@@ -1730,33 +1731,37 @@ async function abrirTroca(o, meu, voltar) {
     if (dur && fx.length) op = fx.find((x) => dur <= x.minutos) || fx[fx.length - 1];
     return op;
   };
-  const conta = () => {
-    const op = faixaPara(st.dur);
-    const porItem = minutosPorItem({ duracao: st.dur, opcao: op, tipo });
-    const unit = precoItem(c, op, st.dur, est.categorias);
-    const preco = Math.round(unit * st.qtd * 100) / 100;
-    const minutos = porItem * st.qtd;
+  // duração de n episódios a partir do escolhido (ou do filme): a mesma conta do servidor
+  const durDe = (n) => (st.item?.midia === 'tv' ? duracaoEscolhida(st.info, st.ep ?? 1, n) : st.info?.filme ? { maior: st.info.filme, total: st.info.filme, iguais: true } : null);
+  const limDur = () => maximoPelaDuracao((min) => limiteSerie(tipo, min), st.info, st.ep ?? 1, Number(c.max_quantidade) || 1);
+  const conta = (n = st.qtd) => {
+    const dur = durDe(n);
+    const op = faixaPara(dur?.maior);
+    const porItem = minutosPorItem({ duracao: dur?.maior, opcao: op, tipo });
+    const unit = precoItem(c, op);
+    const preco = Math.round(unit * n * 100) / 100;
+    const minutos = dur?.total ?? porItem * n;
     const doSaldo = Math.max(0, Math.round((preco - pago) * 100) / 100);
-    return { op, porItem, unit, preco, minutos, doSaldo, falta: Math.max(0, Math.round((doSaldo - saldo) * 100) / 100), caroDemais: preco > pago + saldo + 0.001 };
+    return { dur, op, porItem, unit, preco, minutos, doSaldo, falta: Math.max(0, Math.round((doSaldo - saldo) * 100) / 100), caroDemais: preco > pago + saldo + 0.001 };
   };
   // quantos episódios cabem no valor pago e no máximo do período
   const maxQtd = () => {
-    const { unit } = conta();
     let n = Math.max(1, Number(c.max_quantidade) || 1);
     if (maxEpsPer) n = Math.min(n, maxEpsPer);
-    n = Math.min(n, limiteSerie(tipo, st.dur)?.max ?? n);
-    if (unit > 0) n = Math.min(n, Math.floor((pago + saldo + 0.001) / unit));
-    return Math.max(0, n);
+    n = Math.min(n, limDur()?.max ?? n);
+    while (n > 0 && conta(n).caroDemais) n--;
+    return n;
   };
   const desenharNovo = () => {
     if (!st.item) { novo.hidden = true; ok.disabled = true; return; }
+    if (c.usa_quantidade) st.qtd = Math.max(1, Math.min(st.qtd, maxQtd() || 1));
     const r = conta();
     const sobra = Math.round((pago - r.preco) * 100) / 100;
     const barrado = r.caroDemais || (c.usa_quantidade && maxQtd() < 1);
-    const limS = c.usa_quantidade ? limiteSerie(tipo, st.dur) : null;
+    const limS = c.usa_quantidade ? limDur() : null;
     novo.hidden = false;
     novo.innerHTML = `<div class="tr-escolhido"><img src="${esc(st.item.capa || '')}" alt="">
-        <div><b>${esc(st.item.titulo)}</b><small>${seloClasse(st.item.conteudo)}${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
+        <div><b>${esc(st.item.titulo)}</b><small>${seloClasse(st.item.conteudo)}${esc(st.item.ano || '')}${r.dur ? ` · ${r.dur.iguais ? '' : 'até '}${esc(textoTempo(r.dur.maior))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
       ${c.usa_quantidade ? `<div class="tr-qtd"><span>${esc(c.rotulo_quantidade || 'episódios')}</span>
         <button type="button" class="btn btn-vidro btn-mini" data-q="-1" aria-label="Menos">${icone('menos')}</button><b>${st.qtd}</b>
         <button type="button" class="btn btn-vidro btn-mini" data-q="1" aria-label="Mais">${icone('mais')}</button>
@@ -1775,8 +1780,20 @@ async function abrirTroca(o, meu, voltar) {
     ok.disabled = barrado;
     novo.querySelectorAll('[data-q]').forEach((b) => { b.onclick = () => { st.qtd = Math.max(1, Math.min(maxQtd() || 1, st.qtd + Number(b.dataset.q))); desenharNovo(); }; });
     const temp = $('#tr-temp', novo), ep = $('#tr-ep', novo);
-    if (temp) temp.oninput = () => { st.temporada = temp.value === '' ? null : Number(temp.value); };
-    if (ep) ep.oninput = () => { st.ep = ep.value === '' ? null : Number(ep.value); };
+    const inteiro = (el, min, max) => Math.min(max, Math.max(min, parseInt(el.value, 10) || (min === 0 && el.value === '0' ? 0 : 1)));
+    if (temp) temp.onchange = () => { st.temporada = inteiro(temp, 0, 300); verDuracao(); };
+    if (ep) ep.onchange = () => { st.ep = inteiro(ep, 1, 10000); desenharNovo(); };
+  };
+  // busca a duração da temporada; resposta antiga (a pessoa já mudou algo) é ignorada
+  let buscaTroca = 0;
+  const verDuracao = async () => {
+    const n = ++buscaTroca, r = st.item;
+    st.info = null; ok.disabled = true;
+    novo.hidden = false; novo.innerHTML = '<p class="busca-info">Vendo a duração…</p>';
+    const info = await semDemora(api.buscarDuracao(r.id, r.midia, r.midia === 'tv' ? st.temporada : null));
+    if (n !== buscaTroca) return;
+    st.info = info;
+    desenharNovo();
   };
   let espera = null, pedidoBusca = 0;
   q.oninput = () => {
@@ -1794,11 +1811,11 @@ async function abrirTroca(o, meu, voltar) {
         : '<p class="busca-info">Nada encontrado com esse nome.</p>';
       res.querySelectorAll('[data-k]').forEach((b) => { b.onclick = async () => {
         const r = itens[Number(b.dataset.k)];
-        st.item = r; st.dur = null; res.hidden = true; q.value = r.titulo;
-        novo.hidden = false; novo.innerHTML = '<p class="busca-info">Vendo a duração…</p>';
-        st.dur = await api.buscarDuracao(r.id, r.midia).catch(() => null);
-        if (c.usa_quantidade) st.qtd = Math.max(1, Math.min(st.qtd, maxQtd() || 1));
-        desenharNovo();
+        // mesmo título: continua na temporada e no episódio que já eram; outro: começa do começo
+        const mesmo = meu.catalogo_id ? Number(meu.catalogo_id) === Number(r.id) : r.titulo === meu.titulo;
+        st.temporada = (mesmo ? meu.temporada : null) ?? 1; st.ep = (mesmo ? meu.ep_inicio : null) ?? 1;
+        st.item = r; res.hidden = true; q.value = r.titulo;
+        await verDuracao();
       }; });
     }, 350);
   };
@@ -2014,7 +2031,7 @@ function totalAtual() {
   return Math.round(precoItem(c, o, est.form.duracao, est.categorias) * (c.usa_quantidade ? est.form.quantidade : 1) * 100) / 100;
 }
 
-const textoDuracao = (min, cabe) => `⏱ <b>${textoHoras(min)}</b>${est.categoria.usa_quantidade ? ' por ep.' : ''} ${cabe ? '· pelo catálogo' : `· não cabe${textoSobra() ? `: ${textoSobra()}` : ''}`}`;
+const textoDuracao = (min) => `⏱ ${est.form.durIguais === false ? 'até ' : ''}<b>${textoHoras(min)}</b>${est.categoria.usa_quantidade ? ' por ep.' : ''} · pelo catálogo`;
 
 // Faixa que o título exige pela duração: as mais baratas que ela ficam travadas.
 function faixaMinima(c, min) {
@@ -2036,37 +2053,58 @@ function ajustarQuantidade() {
   }
 }
 
-// O catálogo diz quanto dura (filme ou episódio): já escolhe a faixa de preço certa.
-function ajustarDuracao(min) {
-  est.form.duracao = min;
-  const c = est.categoria;
-  atualizarCurto();
-  // cabe no tempo que sobra no período?
-  const lim = limAtual();
-  ajustarQuantidade();
-  const tempoOk = c.usa_quantidade ? maxAtual() >= 1 : (lim.minutos == null || min <= lim.minutos);
-  const fx = faixaMinima(c, min);
-  if (!fx) {
-    const av = $('#f-dur'); if (av) { av.innerHTML = textoDuracao(min, tempoOk); av.hidden = false; av.classList.toggle('ruim', !tempoOk); }
-    const env = $('#f-patro .fp-enviar'); if (env && !env.dataset.nenhuma) env.disabled = !tempoOk;
-    if (!tempoOk) aviso(`${c.usa_quantidade ? 'Um episódio' : 'Esse título'} tem ${textoTempo(min)} e ${textoSobra()} neste dia. Escolha outro título ou outro horário.`, 'erro', 7000);
-    return;
-  }
-  const alvo = fx.i;
-  document.querySelectorAll('#f-patro [data-op]').forEach((b) => {
-    const baixa = abaixoDaFaixa(est.categoria, est.categoria.opcoes[b.dataset.op], min);
-    b.classList.toggle('abaixo', baixa);
-    if (baixa) { b.disabled = true; b.title = `Este título tem ${textoHoras(min)}: use a faixa de ${est.categoria.opcoes[alvo].rotulo}`; }
+// ---------- Duração do título escolhido ----------
+// Séries: conta os episódios escolhidos (temporada, episódio inicial e quantidade), igual ao servidor (js/duracao.js).
+// Cada busca tem um número: se a pessoa mudar algo no meio, a resposta antiga é ignorada.
+let buscaDur = 0;
+const semDemora = (p) => Promise.race([p.catch(() => null), new Promise((r) => { setTimeout(() => r(null), 12000); })]);
+function carregarDuracao() {
+  const f = est.form, n = ++buscaDur;
+  Object.assign(f, { infoDur: null, duracao: null, durIguais: true, semDuracao: false, vendoDur: !!f.catalogo });
+  pintarFaixas();
+  if (!f.catalogo) return;
+  const { id, midia } = f.catalogo;
+  semDemora(api.buscarDuracao(id, midia, midia === 'tv' ? f.temporada : null)).then((info) => {
+    if (n !== buscaDur || est.form !== f) return;
+    f.vendoDur = false; f.infoDur = info;
+    recalcularDuracao();
   });
-  const btn = document.querySelector(`#f-patro [data-op="${alvo}"]`);
-  const rotDur = $('#f-dur');
-  const cabe = btn && !btn.disabled && !btn.classList.contains('abaixo') && tempoOk;
-  if (cabe) btn.click();
-  if (!tempoOk) aviso(`${c.usa_quantidade ? 'Um episódio' : 'Esse título'} tem ${textoTempo(min)} e ${textoSobra()} neste dia. Escolha outro título ou outro horário.`, 'erro', 7000);
-  if (rotDur) { rotDur.innerHTML = textoDuracao(min, cabe); rotDur.hidden = false; rotDur.classList.toggle('ruim', !cabe); }
-  $('#f-lim')?.toggleAttribute('hidden', true);
-  const env = $('#f-patro .fp-enviar'); if (env) env.disabled = !cabe;
 }
+// Mudou o episódio, a quantidade ou chegou a duração: refaz máximo, duração, faixa e preço.
+function recalcularDuracao() {
+  const f = est.form, c = est.categoria;
+  if (!f.catalogo || f.vendoDur || !c) return;
+  ajustarQuantidade();
+  const eps = f.catalogo.midia === 'tv' ? duracaoEscolhida(f.infoDur, f.ep, c.usa_quantidade ? f.quantidade : 1) : null;
+  f.duracao = eps?.maior || f.infoDur?.filme || null;
+  f.durIguais = eps ? eps.iguais : true;
+  f.semDuracao = !f.duracao;
+  const fx = faixaMinima(c, f.duracao);
+  if (fx) f.opcao = fx.i; else if (!f.duracao) f.opcao = 0;
+  pintarFaixas();
+  est.atualizarEps?.();
+}
+// Faixas de preço, aviso da duração, total e botão conforme o que está escolhido agora
+function pintarFaixas() {
+  const f = est.form, c = est.categoria;
+  if (!c) return;
+  document.querySelectorAll('#f-patro [data-op]').forEach((b) => {
+    const i = Number(b.dataset.op), o = c.opcoes[i];
+    const baixa = abaixoDaFaixa(c, o, f.duracao);
+    b.classList.toggle('abaixo', baixa);
+    b.disabled = baixa || qtdCabe(c, o, limAtual()) < 1;
+    b.title = baixa ? `${c.usa_quantidade ? 'O episódio' : 'Este título'} tem ${textoHoras(f.duracao)}: use a faixa de ${c.opcoes[faixaMinima(c, f.duracao).i].rotulo}` : o.rotulo;
+    b.setAttribute('aria-pressed', String(i === f.opcao));
+  });
+  const rot = $('#f-dur');
+  if (rot) { rot.innerHTML = htmlDuracao(); rot.hidden = !rot.innerHTML; }
+  $('#f-lim')?.toggleAttribute('hidden', !!f.duracao);
+  const env = $('#f-patro .fp-enviar');
+  if (env && !env.dataset.nenhuma) env.disabled = !!f.vendoDur;
+  $('#f-patro .resumo-total')?.classList.toggle('vendo', !!f.vendoDur);
+  atualizarCurto();
+}
+const htmlDuracao = () => (est.form.vendoDur ? 'Vendo a duração…' : est.form.duracao ? textoDuracao(est.form.duracao) : est.form.semDuracao ? 'Sem duração no catálogo' : '');
 
 // A capa aparece ao lado (PC) e miniatura junto do nome (celular)
 function trocarCapa(url) {
@@ -2105,31 +2143,20 @@ function ligarBuscaCatalogo() {
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
     est.form.catalogo = r.id ? { id: r.id, midia: r.midia } : null;
     est.form.conteudo = r.conteudo || null; pintarSelo();
-    est.form.duracao = null; est.form.semDuracao = false; atualizarCurto();
     marcar('escolheu_titulo', `${est.categoria?.nome ? est.categoria.nome + ': ' : ''}${r.titulo}`);
-    if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
-      const titulo = r.titulo;
-      api.buscarDuracao(r.id, r.midia).catch(() => null).then((min) => {
-        if (est.form.titulo !== titulo) return;
-        if (min) ajustarDuracao(min); else { est.form.semDuracao = true; ajustarQuantidade(); pintarTotal(); }
-      });
-    } else if (r.id && ['serie', 'dorama'].includes(tipoCatalogo(est.categoria))) {
-      // série ou dorama com preço único: a duração só define quantos episódios cabem
-      const titulo = r.titulo;
-      api.buscarDuracao(r.id, r.midia).catch(() => null).then((min) => {
-        if (est.form.titulo !== titulo) return;
-        est.form.duracao = min || null; est.form.semDuracao = !min;
-        ajustarQuantidade(); pintarTotal();
-      });
-    }
     est.form.temporadas = [];
     est.form.temporada = 1; est.form.ep = 1;
+    carregarDuracao();
     if (est.form.tmdb && est.categoria.usa_quantidade) {
       const id = est.form.tmdb;
       api.buscarTemporadas(id).then((ts) => {
         if (est.form.tmdb !== id) return;
         est.form.temporadas = ts;
-        est.form.temporada = (ts.find((t) => t.numero > 0) || ts[0])?.numero ?? 1;
+        // a pessoa pode já ter mexido na temporada enquanto a lista não chegava
+        if (ts.length && !ts.some((t) => t.numero === est.form.temporada)) {
+          est.form.temporada = (ts.find((t) => t.numero > 0) || ts[0]).numero; est.form.ep = 1;
+          carregarDuracao();
+        }
         redesenharEps();
       });
     }
@@ -2139,14 +2166,7 @@ function ligarBuscaCatalogo() {
   est.escolherCatalogo = escolher;
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
-    est.form.capa = ''; est.form.duracao = null; est.form.semDuracao = false; est.form.catalogo = null; est.form.conteudo = null; pintarSelo(); atualizarCurto(); est.atualizarEps?.();
-    document.querySelectorAll('#f-patro [data-op].abaixo').forEach((b) => {
-      b.classList.remove('abaixo'); b.title = est.categoria.opcoes[b.dataset.op].rotulo;
-      b.disabled = qtdCabe(est.categoria, est.categoria.opcoes[b.dataset.op], limAtual()) < 1;
-    });
-    const dur = $('#f-dur'); if (dur) dur.hidden = true;
-    $('#f-lim')?.removeAttribute('hidden');
-    const env = $('#f-patro .fp-enviar'); if (env && !env.dataset.nenhuma) env.disabled = false;
+    est.form.capa = ''; est.form.catalogo = null; est.form.conteudo = null; pintarSelo(); carregarDuracao(); est.atualizarEps?.();
     trocarCapa(est.categoria.imagem_url || 'img/categorias/filme.svg');
     clearTimeout(timer);
     const q = campo.value.trim();
@@ -2186,7 +2206,11 @@ const limAtual = () => {
 // minutos de cada item (filme ou episódio): duração real do catálogo, senão a da faixa, senão um padrão
 const minItem = (o) => minutosPorItem({ duracao: est.form.duracao, opcao: o, tipo: tipoCatalogo(est.categoria) });
 // regra das séries para o título escolhido (null enquanto não se sabe o título ou a duração está sendo vista)
-const limSerie = () => (est.form.duracao || est.form.semDuracao ? limiteSerie(tipoCatalogo(est.categoria), est.form.duracao) : null);
+const limSerie = () => {
+  const f = est.form, c = est.categoria;
+  if (!f.catalogo || f.vendoDur) return null;
+  return maximoPelaDuracao((min) => limiteSerie(tipoCatalogo(c), min), f.infoDur, f.ep, Number(c.max_quantidade) || 1);
+};
 // quantos cabem com esta faixa (filme: 1 ou 0, conferido pela duração real quando já se sabe)
 function qtdCabe(c, o, lim) {
   if (c.usa_quantidade) {
@@ -2250,7 +2274,7 @@ function htmlFormulario() {
   const nenhuma = !cabe.includes(true);
   f.quantidade = Math.max(1, Math.min(f.quantidade, maxAtual() || 1));
   const opcoes = c.opcoes.length > 1
-    ? `<div class="fp-valor"><div class="fp-valor-cab"><span class="rotulo">Duração</span><span class="dica-dur" id="f-dur" ${f.duracao ? '' : 'hidden'}>${f.duracao ? textoDuracao(f.duracao, true) : ''}</span></div><div class="opcoes">${c.opcoes.map((o, i) => `
+    ? `<div class="fp-valor"><div class="fp-valor-cab"><span class="rotulo">Duração</span><span class="dica-dur" id="f-dur" ${htmlDuracao() ? '' : 'hidden'}>${htmlDuracao()}</span></div><div class="opcoes">${c.opcoes.map((o, i) => `
         <button type="button" class="opcao${baixa[i] ? ' abaixo' : ''}" data-op="${i}" aria-pressed="${i === f.opcao}" title="${esc(o.rotulo)}" ${cabe[i] && !baixa[i] ? '' : 'disabled'}><span>${esc(rotuloCurto(o.rotulo))}</span><b>${brl(o.valor)}</b></button>`).join('')}</div></div>`
     : '';
   const precoTopo = c.opcoes.length > 1 ? '' : `<span class="fp-preco"><b id="f-preco-un">${brl(precoItem(c, c.opcoes[0], f.duracao, est.categorias))}</b><small id="f-preco-txt">${esc(textoPrecoTopo(c))}</small></span>`;
@@ -2271,7 +2295,7 @@ function htmlFormulario() {
         <div class="resumo-total"><div><small>${esc(fmtDia(est.dia, { weekday: 'short', day: 'numeric', month: 'short' }))} · ${nomePeriodo(est.periodo)}</small>Total</div>
           ${htmlTotal()}</div>
         ${nenhuma ? `<p class="aviso-lim">Neste horário ${lim.minutos != null ? `só sobram ${textoTempo(lim.minutos)}` : 'não cabe mais nada'}${lim.eps && c.usa_quantidade ? ` (máx. ${lim.eps} ${esc(c.rotulo_quantidade)})` : ''}. Escolha outro tipo ou outro dia.</p>` : ''}
-        <button class="btn btn-primario btn-grande btn-bloco fp-enviar${textoBotaoPatrocinar() !== 'Patrocinar' ? ' com-saldo' : ''}" type="submit" ${nenhuma ? 'disabled data-nenhuma="1"' : ''}>${textoBotaoPatrocinar()}</button>
+        <button class="btn btn-primario btn-grande btn-bloco fp-enviar${textoBotaoPatrocinar() !== 'Patrocinar' ? ' com-saldo' : ''}" type="submit" ${nenhuma ? 'disabled data-nenhuma="1"' : f.vendoDur ? 'disabled' : ''}>${textoBotaoPatrocinar()}</button>
         <div class="pagamento-info"><span>${icone('pix')} PIX</span><span>${icone('cartao')} Cartão</span><span>${icone('cadeado')} Pagamento seguro pelo Mercado Pago</span></div>
       </form>
     </div></div>`;
@@ -2299,14 +2323,16 @@ function ligarEps() {
   const f = est.form;
   const atualizar = () => { $('#f-eps-resumo').innerHTML = htmlResumoEps(); $('#f-qtd').textContent = f.quantidade; pintarTotal(); };
   el.querySelectorAll('[data-q]').forEach((b) => {
-    b.onclick = () => { f.quantidade = Math.min(Math.max(f.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1)); atualizar(); };
+    b.onclick = () => { f.quantidade = Math.min(Math.max(f.quantidade + Number(b.dataset.q), 1), Math.max(maxAtual(), 1)); mudou(); };
   });
+  // mexeu nos episódios: a duração, a faixa, o preço e o máximo são os dos episódios escolhidos agora
+  const mudou = () => { atualizar(); recalcularDuracao(); };
   const maxEp = () => f.temporadas.find((t) => t.numero === f.temporada)?.episodios || 9999;
-  $('#f-temp', el).onchange = (e) => { f.temporada = Math.max(0, parseInt(e.target.value, 10) || 0); f.ep = Math.min(f.ep, maxEp()); $('#f-ep', el).max = maxEp(); $('#f-ep', el).value = f.ep; atualizar(); };
-  $('#f-ep', el).oninput = (e) => { const v = parseInt(e.target.value, 10); if (v >= 1) { f.ep = Math.min(v, maxEp()); atualizar(); } };
+  $('#f-temp', el).onchange = (e) => { f.temporada = Math.max(0, parseInt(e.target.value, 10) || 0); f.ep = Math.min(f.ep, maxEp()); $('#f-ep', el).max = maxEp(); $('#f-ep', el).value = f.ep; carregarDuracao(); atualizar(); };
+  $('#f-ep', el).oninput = (e) => { const v = parseInt(e.target.value, 10); if (v >= 1) { f.ep = Math.min(v, maxEp()); mudou(); } };
   $('#f-ep', el).onblur = (e) => { e.target.value = f.ep; };
   el.querySelectorAll('[data-e]').forEach((b) => {
-    b.onclick = () => { f.ep = Math.min(Math.max(f.ep + Number(b.dataset.e), 1), maxEp()); $('#f-ep', el).value = f.ep; atualizar(); };
+    b.onclick = () => { f.ep = Math.min(Math.max(f.ep + Number(b.dataset.e), 1), maxEp()); $('#f-ep', el).value = f.ep; mudou(); };
   });
   est.atualizarEps = atualizar;
 }
@@ -2341,6 +2367,7 @@ function ligarFormulario() {
       $('#f-titulo').focus();
       return;
     }
+    if (est.form.vendoDur) return; // o preço depende da duração, que está chegando
     const o = c.opcoes[est.form.opcao];
     const qtd = c.usa_quantidade ? est.form.quantidade : 1;
     const precisa = minutosPedido({ categoria: c, opcao: o, quantidade: qtd, duracao: est.form.duracao, tipo: tipoCatalogo(c) });

@@ -151,10 +151,13 @@ export function criar(cfg) {
       return data.temporadas || [];
     },
 
-    async buscarDuracao(id, midia) {
-      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { duracao: { id, midia } } });
+    // filme: { filme: minutos }; série: minutos de cada episódio da temporada (ver duracao.js). null = sem dados
+    async buscarDuracao(id, midia, temporada = null) {
+      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { duracao: { id, midia, temporada } } });
       if (error || data?.erro) return null;
-      return data.minutos || null;
+      if (midia !== 'tv') return data.minutos ? { filme: data.minutos } : null;
+      if (data.episodios) return { episodios: data.episodios, mediana: data.mediana, serie: data.serie };
+      return data.minutos ? { episodios: {}, mediana: null, serie: data.minutos } : null; // função antiga ainda publicada
     },
 
     // ---------- Saldo e troca de título ----------

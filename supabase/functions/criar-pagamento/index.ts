@@ -2,7 +2,8 @@
 // que vem do navegador), reserva o horário e cria o pagamento no Mercado Pago.
 // Segredos usados (configure com `supabase secrets set`): MP_ACCESS_TOKEN, SITE_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { conferirPedido, conferirTexto, lerFiltro } from '../_shared/conteudo.js';
+import { conferirPedido, conferirTexto, infoDuracao, lerFiltro, temporadaPedida } from '../_shared/conteudo.js';
+import { duracaoEscolhida } from '../_shared/duracao.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -64,12 +65,6 @@ function classeCatalogo(d: any, midia: string): string | null {
     return asia ? 'dorama' : 'serie';
   }
   return (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
-}
-
-// Duração (minutos) do filme ou do episódio no TMDB; null se não der para saber
-function duracaoCatalogo(d: any, midia: string): number | null {
-  const m = Number(midia === 'tv' ? (d?.episode_run_time?.[0] || d?.last_episode_to_air?.runtime || d?.next_episode_to_air?.runtime) : d?.runtime);
-  return m > 0 ? m : null;
 }
 
 Deno.serve(async (req) => {
@@ -135,9 +130,10 @@ Deno.serve(async (req) => {
       }
       // Classificação e conteúdo: conferidos aqui, com os dados do TMDB (o navegador não decide nada)
       const midia = pedido.catalogo?.midia === 'tv' ? 'tv' : 'movie';
+      const temporada = temporadaPedida(pedido.temporada ?? null);
       let doCatalogo: any = null, conteudo: any = null;
       if (pedido.catalogo?.id) {
-        const c = await conferirPedido(site, pedido.catalogo) as any;
+        const c = await conferirPedido(site, pedido.catalogo, midia === 'tv' ? temporada : null) as any;
         if (c.erro) return resposta({ erro: c.erro }, c.status);
         doCatalogo = c.d; conteudo = c.conteudo;
       } else if (cat.pede_titulo) {
@@ -157,8 +153,10 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Duração real no catálogo (filme inteiro ou um episódio)
-      const duracaoReal = duracaoCatalogo(doCatalogo, midia);
+      // Duração real no catálogo: o filme, ou os episódios escolhidos (o mais longo define faixa e limite; a soma, os minutos)
+      const infoDur: any = await infoDuracao(doCatalogo, midia, temporada);
+      const escolhida = midia === 'tv' && infoDur ? duracaoEscolhida(infoDur, pedido.ep_inicio, quantidade) : null;
+      const duracaoReal: number | null = infoDur?.filme ?? escolhida?.maior ?? null;
 
       // Preço: faixa × quantidade
       const valor = centavos(await precoUnitario(db, cat, opcao, duracaoReal) * quantidade);
@@ -196,7 +194,7 @@ Deno.serve(async (req) => {
       }
       // Duração do pedido (só para mostrar): duração real (catálogo), senão a da faixa de preço, senão um padrão
       const porItem = duracaoReal || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
-      const minutos = Math.round(porItem * quantidade);
+      const minutos = escolhida?.total ?? Math.round(porItem * quantidade);
 
       // Cancela reservas antigas da própria pessoa neste horário e confere se o período está livre (um por período)
       await db.from('patrocinios').update({ status: 'cancelado' })

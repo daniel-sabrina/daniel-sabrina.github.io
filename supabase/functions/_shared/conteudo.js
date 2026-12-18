@@ -1,3 +1,5 @@
+import { infoTemporada, mediana } from './duracao.js';
+
 // Classificação indicativa e filtro de conteúdo (nudez e terror muito pesado).
 // Usado por buscar-catalogo, criar-pagamento e trocar-patrocinio: os dados vêm sempre do TMDB, no servidor.
 // `veredito` e `NOME_CLASSE` são iguais em js/conteudo.js (o teste testes/conteudo.test.mjs confere).
@@ -81,6 +83,15 @@ export function lerConteudo(d, midia) {
   return { classe, aprox, nudez, terror };
 }
 
+/** Os sinais crus do TMDB (públicos), para calibrar a regra com títulos reais. */
+export function sinais(d, midia) {
+  const tv = midia === 'tv';
+  const paises = (tv ? d?.content_ratings?.results : d?.release_dates?.results) || [];
+  const itens = paises.filter((x) => ['BR', 'US'].includes(x?.iso_3166_1)).flatMap((x) => (tv ? [{ p: x.iso_3166_1, c: x.rating, d: x.descriptors }]
+    : (x.release_dates || []).map((y) => ({ p: x.iso_3166_1, c: y.certification, d: y.descriptors }))));
+  return { classificacoes: itens, palavras: (d?.keywords?.keywords || d?.keywords?.results || []).map((k) => k?.name) };
+}
+
 /** Configuração do dono. Sem a coluna no banco (SQL ainda não rodado), o filtro fica desligado. */
 export function lerFiltro(site) {
   if (!site || site.filtro_conteudo === undefined) return null;
@@ -127,10 +138,30 @@ export async function tmdb(caminho, parametros = {}, espera = 6000) {
 }
 
 /** Detalhes de um título (nome em português, capa, duração, classificação e palavras-chave) numa busca só. */
-export async function detalhes(id, midia, espera) {
+export async function detalhes(id, midia, espera, temporada = null) {
   const n = parseInt(String(id), 10);
   if (!(n > 0) || !['tv', 'movie'].includes(midia)) return { naoExiste: true };
-  return await tmdb(`${midia}/${n}`, { language: 'pt-BR', append_to_response: `keywords,${midia === 'tv' ? 'content_ratings' : 'release_dates'}` }, espera);
+  return await tmdb(`${midia}/${n}`, { language: 'pt-BR', append_to_response: `keywords,${midia === 'tv' ? 'content_ratings' : 'release_dates'}${midia === 'tv' && temporada != null ? `,season/${temporada}` : ''}` }, espera);
+}
+
+/** Temporada pedida (0 = especiais); sem ela, vale a primeira. */
+export const temporadaPedida = (t) => (t !== null && t !== '' && Number.isInteger(Number(t)) && Number(t) >= 0 && Number(t) <= 300 ? Number(t) : 1);
+
+/**
+ * Duração no catálogo. Filme: { filme: minutos }. Série: os minutos de cada episódio da temporada
+ * (ver duracao.js). `d` vem de detalhes() com a mesma temporada. null = sem dados.
+ */
+export async function infoDuracao(d, midia, temporada) {
+  if (!d) return null;
+  if (midia !== 'tv') return Number(d.runtime) > 0 ? { filme: Number(d.runtime) } : null;
+  const info = infoTemporada(d[`season/${temporada}`]?.episodes, mediana(d.episode_run_time));
+  if (info.mediana || info.serie) return info;
+  // a temporada não tem tempo nenhum: mediana dos episódios das outras temporadas
+  const outras = (d.seasons || []).map((s) => s.season_number).filter((n) => n > 0 && n !== temporada).slice(0, 15);
+  if (!outras.length) return info;
+  const { dados } = await tmdb(`tv/${d.id}`, { append_to_response: outras.map((n) => `season/${n}`).join(',') });
+  info.serie = mediana(outras.flatMap((n) => (dados?.[`season/${n}`]?.episodes || []).map((e) => e.runtime)));
+  return info;
 }
 
 /**
@@ -139,10 +170,10 @@ export async function detalhes(id, midia, espera) {
  * não respondeu e o filtro está desligado ou o dono liberou o título).
  * Se o TMDB não responder, não dá para saber: pede para tentar de novo (nada é cobrado).
  */
-export async function conferirPedido(site, catalogo) {
+export async function conferirPedido(site, catalogo, temporada = null) {
   const filtro = lerFiltro(site);
   const midia = catalogo?.midia === 'tv' ? 'tv' : 'movie';
-  const r = await detalhes(catalogo?.id, midia);
+  const r = await detalhes(catalogo?.id, midia, undefined, temporada);
   if (r.naoExiste) return { erro: 'Esse título não existe mais no catálogo. Escolha outro na lista.', status: 400 };
   if (!r.dados) {
     const ex = (filtro?.excecoes || []).find((e) => Number(e.id) === Number(catalogo?.id) && e.midia === midia);

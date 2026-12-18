@@ -2059,4 +2059,9 @@ html, body { overflow-x: clip; max-width: 100%; }
 .busca-res button.barrado img, .tr-op.barrado img { opacity: .35; filter: grayscale(1); }
 .busca-res button.barrado b, .tr-op.barrado b { color: var(--suave); }
 .busca-res button.barrado small, .tr-op.barrado small { color: #ffb4c8; }
-@media (max-width: 860px) { #f-msg { scrollbar-width: none; } #f-msg::-webkit-scrollbar { display: none; } }
+/* mensagem: sem barra ao lado (rola com o dedo ou a roda); o respiro menor evita sobrar 1px de rolagem */
+.folha .fp-campos #f-msg { scrollbar-width: none; padding-block: 8px; }
+#f-msg::-webkit-scrollbar { display: none; }
+/* total enquanto a duração (e o preço) chega */
+.resumo-total.vendo { opacity: .45; }
+@media (min-width: 861px) { .folha-corpo:has(#f-patro) { padding-bottom: 10px; } }

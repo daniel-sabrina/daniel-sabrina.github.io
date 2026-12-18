@@ -1,14 +1,15 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxtdppqs';
+import { api, modoDemo } from './api.js?v=mxte6ye9';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxtdppqs';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxtdppqs';
-import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdppqs';
-import { ligarVoltar } from './voltar.js?v=mxtdppqs';
-import { minutosPorItem } from './tempo.js?v=mxtdppqs';
+} from './util.js?v=mxte6ye9';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxte6ye9';
+import { duracaoEscolhida } from './duracao.js?v=mxte6ye9';
+import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxte6ye9';
+import { ligarVoltar } from './voltar.js?v=mxte6ye9';
+import { minutosPorItem } from './tempo.js?v=mxte6ye9';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -579,18 +580,29 @@ function editarPatrocinio(p, { conta = null } = {}) {
     trocarQuem();
   }
   // duração: pelo catálogo (TMDB) × quantidade, ou o padrão do tipo; o dono pode mudar à mão
-  let minItem = null, minManual = p.minutos != null;
+  let itemDur = null, infoDur = null, buscaDur = 0, minManual = p.minutos != null;
   const catAtual = () => est.categorias.find((x) => String(x.id) === String(f.elements.categoria_id?.value ?? p.categoria_id)) || null;
   const qtdAtual = () => Math.max(1, Number(f.elements.quantidade?.value || f.elements.quantidade_ed?.value || p.quantidade) || 1);
   const calcMin = () => {
     if (minManual) return;
     const tipo = tipoCatalogo(catAtual() || { nome: p.categoria_nome });
-    const por = minItem || minutosPorItem({ tipo });
-    f.elements.minutos.value = tipo === 'filme' ? por : por * qtdAtual();
-    $('#fp-min-dica', m).textContent = minItem ? `Pela duração do catálogo${tipo === 'filme' ? '' : ` (${minItem} min × ${qtdAtual()})`}. Conta no pódio.` : 'Duração padrão do tipo. Escolha a capa no TMDB para usar a duração real. Conta no pódio.';
+    // catálogo: o filme, ou a soma dos episódios escolhidos (temporada, episódio inicial e quantidade)
+    const doCat = infoDur?.filme || duracaoEscolhida(infoDur, f.elements.ep_inicio?.value, qtdAtual())?.total || null;
+    f.elements.minutos.value = doCat || (tipo === 'filme' ? 1 : qtdAtual()) * minutosPorItem({ tipo });
+    $('#fp-min-dica', m).textContent = doCat ? `Pela duração do catálogo${infoDur.filme ? '' : ' (soma dos episódios escolhidos)'}. Conta no pódio.` : 'Duração padrão do tipo. Escolha a capa no TMDB para usar a duração real. Conta no pódio.';
   };
   f.elements.minutos.oninput = () => { minManual = true; $('#fp-min-dica', m).textContent = 'Você ajustou à mão. Conta no pódio.'; };
-  ['categoria_id', 'quantidade', 'quantidade_ed'].forEach((n) => f.elements[n]?.addEventListener('input', calcMin));
+  const verDuracao = () => {
+    const n = ++buscaDur;
+    const t = f.elements.temporada?.value;
+    api.buscarDuracao(itemDur.id, itemDur.midia, itemDur.midia === 'tv' ? (t ? Number(t) : 1) : null).catch(() => null).then((info) => {
+      if (n !== buscaDur) return;
+      infoDur = info;
+      if (info) { minManual = false; calcMin(); }
+    });
+  };
+  f.elements.temporada?.addEventListener('change', () => { if (itemDur?.midia === 'tv') verDuracao(); });
+  ['categoria_id', 'quantidade', 'quantidade_ed', 'ep_inicio'].forEach((n) => f.elements[n]?.addEventListener('input', calcMin));
   f.elements.categoria_id?.addEventListener('change', calcMin);
   calcMin();
   const destino = f.elements.destino;
@@ -643,7 +655,7 @@ function editarPatrocinio(p, { conta = null } = {}) {
         const it = itens[Number(b.dataset.i)];
         p.capa_url = it.capa;
         itemCat = it.id ? it : null;
-        if (it.id) api.buscarDuracao(it.id, it.midia).then((min) => { if (min) { minItem = min; minManual = false; calcMin(); } }).catch(() => {});
+        if (it.id) { itemDur = it; infoDur = null; verDuracao(); }
         $('#fp-capa', m).src = it.capa;
         if (!f.elements.titulo.value.trim()) f.elements.titulo.value = it.titulo;
       };

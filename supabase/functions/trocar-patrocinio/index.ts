@@ -11,7 +11,8 @@
 // para a pessoa patrocinar outro dia. O período fica livre para outra pessoa.
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { conferirPedido } from '../_shared/conteudo.js';
+import { conferirPedido, infoDuracao, temporadaPedida } from '../_shared/conteudo.js';
+import { duracaoEscolhida } from '../_shared/duracao.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -37,10 +38,9 @@ function tipoCatalogo(nome: string) {
   return null;
 }
 
-// classe do título (filme, série, anime, desenho, dorama) e duração (filme ou um episódio)
-function infoCatalogo(d: any, tv: boolean): { classe: string | null; minutos: number | null } {
-  if (!d) return { classe: tv ? null : 'filme', minutos: null };
-  const m = Number(tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime);
+// classe do título (filme, série, anime, desenho, dorama)
+function classeCatalogo(d: any, tv: boolean): string | null {
+  if (!d) return tv ? null : 'filme';
   let classe: string = 'filme';
   if (tv) {
     if (!(d.genres || []).some((g: any) => g.id === 16)) {
@@ -48,7 +48,7 @@ function infoCatalogo(d: any, tv: boolean): { classe: string | null; minutos: nu
       classe = asia ? 'dorama' : 'serie';
     } else classe = (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
   }
-  return { classe, minutos: m > 0 ? m : null };
+  return classe;
 }
 
 // Séries e doramas: episódio de mais de 25 min = no máximo 2 por período; mais de 1h = 1; até 25 min = só o máximo do painel.
@@ -129,10 +129,16 @@ Deno.serve(async (req) => {
     const tipo = tipoCatalogo(cat.nome);
     if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título novo na lista do catálogo.' }, 400);
     const midia = pedido.catalogo.midia === 'tv' ? 'tv' : 'movie';
-    const conferido = await conferirPedido(site, pedido.catalogo) as any;
+    const temporada = temporadaPedida(pedido.temporada ?? null);
+    const quantidade = cat.usa_quantidade
+      ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1) : 1;
+    const conferido = await conferirPedido(site, pedido.catalogo, midia === 'tv' ? temporada : null) as any;
     if (conferido.erro) return resposta({ erro: conferido.erro }, conferido.status);
     const doCatalogo = conferido.d;
-    const info = infoCatalogo(doCatalogo, midia === 'tv');
+    // o mais longo dos episódios escolhidos define faixa e limite; a soma, os minutos (mesma conta do site e do pagamento)
+    const infoDur: any = await infoDuracao(doCatalogo, midia, temporada);
+    const escolhida = midia === 'tv' && infoDur ? duracaoEscolhida(infoDur, pedido.ep_inicio, quantidade) : null;
+    const info: { classe: string | null; minutos: number | null } = { classe: classeCatalogo(doCatalogo, midia === 'tv'), minutos: infoDur?.filme ?? escolhida?.maior ?? null };
     if (tipo && info.classe && info.classe !== tipo) {
       return resposta({ erro: `Esse título é do tipo ${NOMES[info.classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.` }, 400);
     }
@@ -144,8 +150,6 @@ Deno.serve(async (req) => {
     if (info.minutos && faixas.length) opcao = (faixas.find((x) => info.minutos! <= x.m) || faixas[faixas.length - 1]).o;
     if (!opcao) return resposta({ erro: 'Esse tipo não tem preço definido.' }, 400);
 
-    const quantidade = cat.usa_quantidade
-      ? Math.min(Math.max(parseInt(pedido.quantidade, 10) || 1, 1), Number(cat.max_quantidade) || 1) : 1;
     if (cat.usa_quantidade) {
       const { data: disp } = await db.from('disponibilidade').select('max_eps').eq('data', p.data).eq('periodo', p.periodo).maybeSingle();
       const maxEps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
@@ -165,7 +169,7 @@ Deno.serve(async (req) => {
       }
     }
     const porItem = info.minutos || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
-    const minutos = Math.round(porItem * quantidade);
+    const minutos = escolhida?.total ?? Math.round(porItem * quantidade);
     // nome e capa são os do catálogo: não dá para mandar um título liberado com o nome de outro
     const titulo = texto(doCatalogo?.title || doCatalogo?.name || pedido.titulo, 120);
     if (!titulo) return resposta({ erro: 'Diga o título novo.' }, 400);

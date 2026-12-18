@@ -1,8 +1,9 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtdppqs';
-import { minutosPedido } from './tempo.js?v=mxtdppqs';
-import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxtdppqs';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxte6ye9';
+import { minutosPedido } from './tempo.js?v=mxte6ye9';
+import { duracaoEscolhida, infoTemporada } from './duracao.js?v=mxte6ye9';
+import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxte6ye9';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -131,6 +132,18 @@ function semente() {
 
 // catálogo de mentira do modo demonstração (dur = minutos do filme ou de um episódio)
 const cont = (classe, extra = {}) => ({ classe, aprox: false, nudez: false, terror: false, ...extra });
+// duração como o servidor responde: por episódio da temporada (item.eps) ou igual para todos (item.dur)
+const infoDemo = (item, temporada) => {
+  if (!item) return null;
+  if (item.midia === 'movie') return item.dur ? { filme: item.dur } : null;
+  if (!item.eps) return item.dur ? { episodios: {}, mediana: item.dur, serie: item.dur } : null;
+  return infoTemporada((item.eps[temporada ?? 1] || []).map((runtime, i) => ({ episode_number: i + 1, runtime })), item.dur);
+};
+const duracaoDemo = (item, pedido, qtd) => {
+  const info = infoDemo(item, pedido.temporada);
+  if (info?.filme) return { maior: info.filme, total: info.filme };
+  return info ? duracaoEscolhida(info, pedido.ep_inicio, qtd) : null;
+};
 const CATALOGO_DEMO = [
   { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220, dur: 169, conteudo: cont(10) },
   { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35, dur: 166, conteudo: cont(14) },
@@ -149,6 +162,9 @@ const CATALOGO_DEMO = [
   { id: 9044, midia: 'movie', titulo: 'Filme sem classificação de exemplo', ano: '2021', m: 150, dur: 95, conteudo: cont(null) },
   { id: 9045, midia: 'movie', titulo: 'Filme aproximado de exemplo', ano: '2021', m: 190, dur: 99, conteudo: cont(12, { aprox: true }) },
   { id: 9046, midia: 'tv', titulo: 'Série 18 anos de exemplo', ano: '2010', m: 350, dur: 45, pais: ['US'], idioma: 'en', conteudo: cont(18) },
+  // episódios de durações diferentes: estreia e final longos, um sem duração
+  { id: 9050, midia: 'tv', titulo: 'Série de final longo de exemplo', ano: '2010', m: 15, dur: 43, pais: ['US'], idioma: 'en', conteudo: cont(14), eps: { 1: [67, 45, 44, 43, 43, 65], 2: [44, 43, 42, null, 64, 43], 3: [] } },
+  { id: 9051, midia: 'tv', titulo: 'Dorama curto de exemplo', ano: '2017', m: 75, dur: 15, pais: ['KR'], idioma: 'ko', conteudo: cont(12), eps: { 1: [15, 14, 15, 16, 15, 15, 14, 38] } },
   // exemplos para ver o limite de episódios das séries e dos doramas
   ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9030 + i, midia: 'tv', titulo: dur ? `Dorama de exemplo ${dur} min` : 'Dorama de exemplo sem duração', ano: '2024', m: 60 + i * 60, dur, pais: ['KR'], idioma: 'ko' })),
   ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9020 + i, midia: 'tv', titulo: dur ? `Série de exemplo ${dur} min` : 'Série de exemplo sem duração', ano: '2024', m: 40 + i * 60, dur, pais: ['US'], idioma: 'en' })),
@@ -309,11 +325,14 @@ export function criar() {
       await espera(250);
       const lista = CATALOGO_DEMO;
       const n = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, dur, ...x }) => ({ conteudo: null, ...x, capa: capaExemplo(x.titulo, m) }));
+      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, dur, eps, ...x }) => ({ conteudo: null, ...x, capa: capaExemplo(x.titulo, m) }));
     },
-    async buscarDuracao(id) { return CATALOGO_DEMO.find((x) => x.id === Number(id))?.dur || null; },
+    async buscarDuracao(id, midia, temporada) { await espera(150); return infoDemo(CATALOGO_DEMO.find((x) => x.id === Number(id)), temporada); },
     async conferirTitulos(lista) { return lista.map((x) => ({ ...x, conteudo: CATALOGO_DEMO.find((c) => c.id === Number(x.id))?.conteudo || null })); },
-    async buscarTemporadas() { return []; },
+    async buscarTemporadas(id) {
+      const eps = CATALOGO_DEMO.find((x) => x.id === Number(id))?.eps || {};
+      return Object.entries(eps).map(([n, l]) => ({ numero: Number(n), nome: `Temporada ${n}`, episodios: l.length || 6 }));
+    },
     async statusPatrocinio() { return 'pendente'; },
     // ---------- Saldo e troca de título (no site de verdade: função trocar-patrocinio) ----------
     async meuSaldo() { return bd.usuario ? saldoDe(bd.usuario.id) : 0; },
@@ -352,22 +371,23 @@ export function criar() {
       const classe = item.midia === 'movie' ? 'filme' : (item.generos || []).includes(16) ? ((item.pais || []).includes('JP') ? 'anime' : 'desenho') : (item.pais || []).includes('KR') ? 'dorama' : 'serie';
       const NOMES = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
       if (tipo && classe !== tipo) throw new Error(`Esse título é do tipo ${NOMES[classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.`);
+      const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
+      const dur = duracaoDemo(item, pedido, qtd);
       const faixas = c.opcoes.filter((o) => Number(o.minutos) > 0).sort((a, b) => a.minutos - b.minutos);
       let o = c.opcoes.find((x) => x.rotulo === p.opcao_rotulo) || c.opcoes[0];
-      if (item.dur && faixas.length) o = faixas.find((x) => item.dur <= x.minutos) || faixas[faixas.length - 1];
+      if (dur && faixas.length) o = faixas.find((x) => dur.maior <= x.minutos) || faixas[faixas.length - 1];
       const dispT = bd.disponibilidade.find((x) => x.data === p.data && x.periodo === p.periodo);
       const maxEpsT = limitesHorario(bd.site, dispT).eps;
-      const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
-      const limT = limiteSerie(tipo, item.dur);
+      const limT = limiteSerie(tipo, dur?.maior);
       if (c.usa_quantidade && limT && qtd > limT.max) throw new Error(`No máximo ${limT.max} por período: ${limT.motivo}.`);
       if (c.usa_quantidade && maxEpsT && qtd > maxEpsT) throw new Error(`Neste período cabem no máximo ${maxEpsT} ${c.rotulo_quantidade}.`);
-      const novo = Math.round(precoItem(c, o, item.dur, bd.categorias.filter((x) => x.ativo !== false)) * qtd * 100) / 100;
+      const novo = Math.round(precoItem(c, o) * qtd * 100) / 100;
       const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`;
       // custa mais que o pago? a diferença sai do saldo da pessoa, se der
       const falta = Math.max(0, Math.round((novo - p.valor) * 100) / 100);
       const saldoAgora = saldoDe(p.user_id);
       if (falta > saldoAgora + 0.001) throw new Error(`Esse título custa ${brl(novo)}. Você pagou ${brl(p.valor)}${saldoAgora > 0 ? ` e tem ${brl(saldoAgora)} de saldo` : ''}: faltam ${brl(Math.round((falta - saldoAgora) * 100) / 100)}. Escolha um título mais curto${c.usa_quantidade ? ' ou menos episódios' : ''}.`);
-      const minutos = Math.round((item.dur || o.minutos || 30) * qtd);
+      const minutos = dur?.total ?? Math.round((o.minutos || 30) * qtd);
       const usado = Number(p.saldo_usado) || 0;
       const dif = Math.round((p.valor - novo) * 100) / 100;
       const reduzir = Math.max(0, usado - novo);
@@ -404,15 +424,19 @@ export function criar() {
         bd.patrocinios.forEach((p) => { if (p.data === pedido.data && p.periodo === pedido.periodo && p.status === 'pendente' && p.user_id === bd.usuario.id) p.status = 'cancelado'; });
         const disp = bd.disponibilidade.find((x) => x.data === pedido.data && x.periodo === pedido.periodo);
         const itens = bd.patrocinios.filter((p) => p.data === pedido.data && p.periodo === pedido.periodo && ativo(p)).map((p) => ({ ...p, minutos: minutosDe(p) }));
-        const minutos = minutosPedido({ categoria: c, opcao: o, quantidade: qtd, duracao: pedido.duracao || null, tipo: tipoDe(c) });
+        const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
+        const dur = duracaoDemo(item, pedido, qtd);
+        const minutos = dur?.total ?? minutosPedido({ categoria: c, opcao: o, quantidade: qtd, tipo: tipoDe(c) });
         if (itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
         const maxEps = limitesHorario(bd.site, disp).eps;
         if (c.usa_quantidade && maxEps && qtd > maxEps) throw new Error(`Neste horário cabem no máximo ${maxEps} ${c.rotulo_quantidade}.`);
-        const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
         if (!item && c.pede_titulo && lerFiltro(bd.site).fora_catalogo !== 'permitir') throw new Error('Escolha o título na lista do catálogo. Vídeos de fora dela não são aceitos.');
         const barrado = item && veredito(lerFiltro(bd.site), item.conteudo, item.id, item.midia);
         if (barrado) throw new Error(`${barrado}. Escolha outro título.`);
-        const limS = limiteSerie(tipoDe(c), item?.dur);
+        const limS = limiteSerie(tipoDe(c), dur?.maior);
+        const faixasP = c.opcoes.map((x) => Number(x.minutos) || 0).filter((x) => x > 0).sort((x, y) => x - y);
+        const exigida = dur && faixasP.length > 1 ? faixasP.find((x) => dur.maior <= x) ?? faixasP[faixasP.length - 1] : 0;
+        if (exigida && o.minutos < exigida) throw new Error('Esse título é mais longo que a faixa escolhida. Escolha a faixa da duração dele.');
         if (c.usa_quantidade && limS && qtd > limS.max) throw new Error(`No máximo ${limS.max} por período: ${limS.motivo}.`);
         pedido.minutos = minutos;
         const unit = precoItem(c, o, pedido.duracao, bd.categorias.filter((x) => x.ativo !== false));
