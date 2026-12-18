@@ -2047,3 +2047,16 @@ html, body { overflow-x: clip; max-width: 100%; }
 @media (min-width: 861px) { .eps-limite { flex-basis: auto; } .eps-resumo small { order: 1; } }
 /* "Patrocinar com meu saldo" é longo: no celular vai para a linha de baixo do Total */
 @media (max-width: 860px) { .folha .fp-campos > .resumo-total:has(+ .com-saldo), .folha .fp-campos > .fp-enviar.com-saldo { grid-column: 1 / -1; height: auto; min-height: 48px; } }
+
+/* ---------- Classificação indicativa ---------- */
+.selo-cl { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 6px; border-radius: 5px; background: #475569; color: #fff; font: 800 11px/1 Arial, sans-serif; vertical-align: middle; flex: none; }
+.selo-cl.cl-0 { background: #00963f; } .selo-cl.cl-6 { background: #0f9d9a; } .selo-cl.cl-10 { background: #0a7fc2; }
+.selo-cl.cl-12 { background: #f5c400; color: #1a1400; } .selo-cl.cl-14 { background: #ea7a12; } .selo-cl.cl-16 { background: #d8102f; }
+.selo-cl.cl-18 { background: #000; box-shadow: 0 0 0 1px rgba(255, 255, 255, .45); }
+#f-selo .selo-cl { margin: 0 0 0 6px; }
+.it-meta .selo-cl { margin: 0; }
+.busca-res button.barrado, .tr-op.barrado:disabled { cursor: not-allowed; opacity: 1; }
+.busca-res button.barrado img, .tr-op.barrado img { opacity: .35; filter: grayscale(1); }
+.busca-res button.barrado b, .tr-op.barrado b { color: var(--suave); }
+.busca-res button.barrado small, .tr-op.barrado small { color: #ffb4c8; }
+@media (max-width: 860px) { #f-msg { scrollbar-width: none; } #f-msg::-webkit-scrollbar { display: none; } }

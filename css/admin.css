@@ -714,3 +714,38 @@ body.tela-fixa .massa .grupo:has(input[name=ds]) .chk, body.tela-fixa .massa .gr
 body.tela-fixa .massa .massa-resumo { margin: 0; font-size: 12.5px; line-height: 1.4; }
 body.tela-fixa .massa > .grupo:last-child { padding-top: 6px; }
 .ts-cred.ts-usou { color: #fcd34d; }
+
+/* ---------- Classificação e conteúdo ---------- */
+.linha-patro .pt-regra { color: #fcd34d; margin-top: 4px; }
+.ct-aviso { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .35); color: #fde68a; font-size: 14px; overflow-wrap: anywhere; }
+.ct-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+.ct-bloco { padding: 14px 16px; min-width: 0; margin: 0; }
+.ct-bloco h3 { font-size: 17px; margin: 0 0 4px; }
+.ct-bloco .dica { margin: 0 0 10px; }
+.ct-classes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.ct-classes button { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 8px; border-radius: 12px; border: 1px solid rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .08); color: var(--texto); font: inherit; text-align: left; cursor: pointer; }
+.ct-classes button:last-child { grid-column: span 2; }
+.ct-classes .selo-cl { width: 28px; height: 28px; font-size: 14px; margin: 0; }
+.ct-classes b { display: block; font-size: 13px; white-space: nowrap; }
+.ct-classes small { font-size: 11.5px; color: var(--verde); }
+.ct-classes button.nao { border-color: rgba(248, 113, 113, .55); background: rgba(248, 113, 113, .1); }
+.ct-classes button.nao small { color: var(--vermelho); }
+.ct-op { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; cursor: pointer; }
+.ct-op + .ct-op { border-top: 1px solid var(--borda); }
+.ct-op input { width: 18px; height: 18px; margin: 2px 0 0; flex: none; accent-color: var(--rosa); }
+.ct-op b { display: block; font-size: 14.5px; }
+.ct-op small { display: block; color: var(--suave); font-size: 12.5px; line-height: 1.4; }
+.ct-res { display: grid; gap: 8px; margin-top: 10px; }
+.ct-lista { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.ct-lista li:not(.dica), .ct-item { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ct-lista img, .ct-item img { width: 34px; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 6px; flex: none; }
+.ct-lista li > span, .ct-item > span:not(.ct-botoes) { flex: 1; min-width: 0; }
+.ct-lista b, .ct-item b { display: block; font-size: 14px; overflow-wrap: anywhere; }
+.ct-lista small, .ct-item small { display: block; color: var(--suave); font-size: 12.5px; }
+.ct-botoes { display: flex; gap: 6px; flex: none; }
+.ct-modo { border: 1px solid rgba(52, 211, 153, .45); background: rgba(52, 211, 153, .1); color: var(--verde); border-radius: 999px; padding: 6px 10px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.ct-modo.nao { border-color: rgba(248, 113, 113, .55); background: rgba(248, 113, 113, .1); color: var(--vermelho); }
+/* celular: o Salvar fica sempre à mão, no pé da tela */
+@media (max-width: 860px) { #ct-salvar { position: fixed; z-index: 20; left: 16px; right: 16px; bottom: 14px; justify-content: center; } .ct-grade { padding-bottom: 76px; } }
+@media (max-width: 860px) { .ct-grade { grid-template-columns: minmax(0, 1fr); } .ct-classes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .ct-item { flex-wrap: wrap; } .ct-botoes { width: 100%; } .ct-botoes .btn { flex: 1; justify-content: center; } }

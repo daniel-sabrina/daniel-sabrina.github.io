@@ -92,6 +92,7 @@ npx supabase secrets set MP_ACCESS_TOKEN=APP_USR-xxxx SITE_URL=https://SEU-USUAR
 npx supabase functions deploy criar-pagamento
 npx supabase functions deploy mp-webhook --no-verify-jwt
 npx supabase functions deploy admin-contas   # aba Contas do painel (só o dono usa)
+npx supabase functions deploy buscar-catalogo --no-verify-jwt   # busca, classificação e conteúdo dos títulos (TMDB)
 npx supabase functions deploy trocar-patrocinio   # troca de título ou tirar da agenda (o valor vira saldo)
 ```
 
@@ -122,6 +123,12 @@ Abra `https://.../admin.html` com a conta de dono.
   - **Faixas de preço**, por exemplo para Filmes: "Até 2h" R$ 30, "De 2h a 2h30" R$ 35, "De 2h30 a 3h" R$ 40, "3h ou mais" R$ 45;
   - **"Pessoa escolhe a quantidade"** para cobrar por episódio (Anime R$ 5 × episódios, Série R$ 15 ou R$ 20 × episódios), com um máximo por sessão;
   - **"Novo tipo"** para criar outros, e **"Aparece no site"** para esconder sem apagar.
+- **Classificação:** o que pode ser pedido. Vale para pedidos novos e trocas; o que já foi pago não muda (só aparece um aviso em **Patrocínios**).
+  - **Classificação indicativa** (Livre, 6, 10, 12, 14, 16, 18): cada uma permitida ou proibida. Vem só com 18 proibida. Usa a do Brasil no TMDB; sem ela, aproxima pela dos EUA: G/TV-G/TV-Y = Livre, TV-Y7 = 6, PG/TV-PG = 10, PG-13 = 12, TV-14 = 14, R/TV-MA = 16, NC-17 = 18.
+  - **Nudez e sexo:** barra títulos 16+ (ou sem classificação) marcados no TMDB com nudez ou sexo. Até 14 anos passa, porque a marca aparece até em comédia romântica. Sexo explícito é barrado sempre.
+  - **Terror muito pesado:** só o gênero terror, 16+ (ou sem classificação), com uma marca extrema (ex.: `torture porn`) ou duas de grupos diferentes (gore, tortura, mutilação, canibalismo, violência extrema, massacre). Em título 18, uma basta.
+  - **Exceções** por título (sempre permitir ou sempre proibir) valem mais que tudo.
+  - Quem decide é o servidor (`supabase/functions/_shared/conteudo.js`), com os dados, o nome e a capa do TMDB. Se o TMDB não responder, o pedido não é aceito e nada é cobrado. Precisa do SQL `migracao-2026-12-classificacao.sql`; sem ele o filtro fica desligado.
 - **Metas:** título, descrição, imagem, valor da meta e valor mínimo por apoio. A barra enche sozinha com os pagamentos aprovados.
 - **Patrocínios:** veja todos (pagos, aguardando, conflito), troque a capa (busca no TMDB, envio de imagem), corrija o título e lance patrocínios recebidos por fora. Esses contam no pódio e nas metas.
 - **Site:** nome, descrição, foto do canal, link da Twitch, se o pódio mostra os valores e a **chave do TMDB** (guardada só no navegador).

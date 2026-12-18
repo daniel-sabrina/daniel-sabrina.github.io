@@ -139,6 +139,12 @@ export function criar(cfg) {
       return data.resultados || [];
     },
 
+    // classificação de títulos já conhecidos (painel). null = a função ainda não foi publicada ou não respondeu
+    async conferirTitulos(lista) {
+      const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { conferir: lista } });
+      return error || !data?.conteudos ? null : data.conteudos;
+    },
+
     async buscarTemporadas(id) {
       const { data, error } = await sb.functions.invoke('buscar-catalogo', { body: { temporadas: id } });
       if (error || data?.erro) return [];

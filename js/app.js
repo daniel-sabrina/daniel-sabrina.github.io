@@ -1,14 +1,15 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxtcj8r0';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxtcj8r0';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtcj8r0';
-import { ligarVoltar } from './voltar.js?v=mxtcj8r0';
+import { api, modoDemo } from './api.js?v=mxtdl0ny';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxtdl0ny';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtdl0ny';
+import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdl0ny';
+import { ligarVoltar } from './voltar.js?v=mxtdl0ny';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxtcj8r0';
+} from './util.js?v=mxtdl0ny';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -1630,7 +1631,7 @@ async function abrirItem(d, k = 0, { daLista = false } = {}) {
         <div class="it-info">
           ${tempo ? `<div class="it-tempo" aria-label="Duração">${icone('relogio')}<b>${esc(tempo)}</b></div>` : ''}
           <h3 class="it-titulo">${esc(o.titulo || o.categoria_nome || '')}</h3>
-          <p class="it-meta"><span>${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</span>
+          <p class="it-meta">${o.classificacao != null ? `<span>${seloClasse({ classe: o.classificacao })}</span>` : ''}<span>${esc(o.categoria_nome || '')}${textoEps(o) ? ` · ${esc(textoEps(o))}` : ''}</span>
             <span>${icone(per?.icone || 'lua')} ${esc(per?.nome || '')} · ${esc(fmtDia(d, { weekday: 'short', day: '2-digit', month: '2-digit' }))}</span></p>
           <div class="it-quem"><img src="${esc(fotoOu(o.patrocinador_foto, o.patrocinador_nome))}" alt=""><span>por <b>${esc(o.patrocinador_nome || 'Anônimo')}</b></span></div>
           <div class="it-busca">
@@ -1755,7 +1756,7 @@ async function abrirTroca(o, meu, voltar) {
     const limS = c.usa_quantidade ? limiteSerie(tipo, st.dur) : null;
     novo.hidden = false;
     novo.innerHTML = `<div class="tr-escolhido"><img src="${esc(st.item.capa || '')}" alt="">
-        <div><b>${esc(st.item.titulo)}</b><small>${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
+        <div><b>${esc(st.item.titulo)}</b><small>${seloClasse(st.item.conteudo)}${esc(st.item.ano || '')}${st.dur ? ` · ${esc(textoTempo(st.dur))}${c.usa_quantidade ? ' por ep.' : ''}` : ''} · ${esc(r.op?.rotulo || '')}</small></div></div>
       ${c.usa_quantidade ? `<div class="tr-qtd"><span>${esc(c.rotulo_quantidade || 'episódios')}</span>
         <button type="button" class="btn btn-vidro btn-mini" data-q="-1" aria-label="Menos">${icone('menos')}</button><b>${st.qtd}</b>
         <button type="button" class="btn btn-vidro btn-mini" data-q="1" aria-label="Mais">${icone('mais')}</button>
@@ -1787,9 +1788,9 @@ async function abrirTroca(o, meu, voltar) {
       res.hidden = false; res.innerHTML = '<p class="busca-info">Buscando…</p>';
       const lista = await api.buscarCatalogo(termo).catch(() => []);
       if (n !== pedidoBusca) return;
-      const itens = lista.map((r) => ({ ...r, ok: tipoAceita(tipo, classeTitulo(r)) })).sort((x, y) => y.ok - x.ok);
-      res.innerHTML = itens.length ? itens.map((r, k) => `<button type="button" class="tr-op" data-k="${k}" ${r.ok ? '' : 'disabled'}>
-          <img src="${esc(r.capa || '')}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${esc(r.ano || '')}${r.ok ? '' : ` · não é ${esc(tipoTxt)}`}</small></span></button>`).join('')
+      const itens = lista.map(avaliarTitulo(tipo)).sort((x, y) => y.ok - x.ok);
+      res.innerHTML = itens.length ? itens.map((r, k) => `<button type="button" class="tr-op ${r.motivo ? 'barrado' : ''}" data-k="${k}" ${r.ok ? '' : 'disabled'}>
+          <img src="${esc(r.capa || '')}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${seloClasse(r.conteudo)}${r.motivo ? esc(r.motivo) : `${esc(r.ano || '')}${r.ok ? '' : ` · não é ${esc(tipoTxt)}`}`}</small></span></button>`).join('')
         : '<p class="busca-info">Nada encontrado com esse nome.</p>';
       res.querySelectorAll('[data-k]').forEach((b) => { b.onclick = async () => {
         const r = itens[Number(b.dataset.k)];
@@ -2076,6 +2077,14 @@ function trocarCapa(url) {
 // Tipos em que vale buscar título e capa no catálogo (filmes, séries, animes, desenhos).
 const usaCatalogo = (c) => c.pede_titulo && !/meme/i.test(c.nome);
 
+// O que dá para escolher na busca: tem de ser do tipo certo e passar na classificação do dono.
+// Aqui só mostra; o servidor confere de novo na hora do pedido.
+const avaliarTitulo = (tipo) => (r) => {
+  const motivo = veredito(lerFiltro(est.site), r.conteudo, r.id, r.midia);
+  return { ...r, motivo, ok: !motivo && tipoAceita(tipo, classeTitulo(r)) };
+};
+const pintarSelo = () => { const s = $('#f-selo'); if (s) s.innerHTML = seloClasse(est.form.conteudo); };
+
 function ligarBuscaCatalogo() {
   const campo = $('#f-titulo');
   const caixa = $('#f-res');
@@ -2089,6 +2098,7 @@ function ligarBuscaCatalogo() {
     fechar();
     est.form.tmdb = r.midia === 'tv' ? r.id : null;
     est.form.catalogo = r.id ? { id: r.id, midia: r.midia } : null;
+    est.form.conteudo = r.conteudo || null; pintarSelo();
     est.form.duracao = null; est.form.semDuracao = false; atualizarCurto();
     marcar('escolheu_titulo', `${est.categoria?.nome ? est.categoria.nome + ': ' : ''}${r.titulo}`);
     if (r.id && est.categoria.opcoes.length > 1 && est.categoria.opcoes.some((o) => Number(o.minutos) > 0)) {
@@ -2123,7 +2133,7 @@ function ligarBuscaCatalogo() {
   est.escolherCatalogo = escolher;
   campo.addEventListener('input', () => {
     if (est.form.tmdb) { est.form.tmdb = null; est.form.temporadas = []; redesenharEps(); }
-    est.form.capa = ''; est.form.duracao = null; est.form.semDuracao = false; est.form.catalogo = null; atualizarCurto(); est.atualizarEps?.();
+    est.form.capa = ''; est.form.duracao = null; est.form.semDuracao = false; est.form.catalogo = null; est.form.conteudo = null; pintarSelo(); atualizarCurto(); est.atualizarEps?.();
     document.querySelectorAll('#f-patro [data-op].abaixo').forEach((b) => {
       b.classList.remove('abaixo'); b.title = est.categoria.opcoes[b.dataset.op].rotulo;
       b.disabled = qtdCabe(est.categoria, est.categoria.opcoes[b.dataset.op], limAtual()) < 1;
@@ -2143,7 +2153,7 @@ function ligarBuscaCatalogo() {
       if (ultima !== q) return;
       // só o que é deste tipo fica clicável; o resto mostra onde patrocinar
       const tipo = tipoCatalogo(est.categoria);
-      const res = brutos.map((r) => ({ ...r, ok: tipoAceita(tipo, classeTitulo(r)) })).sort((x, y) => y.ok - x.ok);
+      const res = brutos.map(avaliarTitulo(tipo)).sort((x, y) => y.ok - x.ok);
       const nomeClasse = { filme: 'Filme', serie: 'Série', anime: 'Anime', desenho: 'Desenho', dorama: 'Dorama' };
       const ondePatrocinar = (r) => {
         const cl = classeTitulo(r);
@@ -2151,7 +2161,7 @@ function ligarBuscaCatalogo() {
         return `${nomeClasse[cl]} · patrocine em ${cat ? cat.nome : 'outro tipo'}`;
       };
       caixa.innerHTML = res.length
-        ? res.map((r, i) => `<button type="button" data-i="${i}" class="${r.ok ? '' : 'outro-tipo'}" ${r.ok ? '' : 'disabled'}><img src="${esc(r.capa)}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${r.ok ? `${esc(nomeClasse[classeTitulo(r)])}${r.ano ? ' · ' + esc(r.ano) : ''}` : esc(ondePatrocinar(r))}</small></span></button>`).join('')
+        ? res.map((r, i) => `<button type="button" data-i="${i}" class="${r.motivo ? 'barrado' : r.ok ? '' : 'outro-tipo'}" ${r.ok ? '' : 'disabled'}><img src="${esc(r.capa)}" alt="" loading="lazy"><span><b>${esc(r.titulo)}</b><small>${seloClasse(r.conteudo)}${r.motivo ? esc(r.motivo) : r.ok ? `${esc(nomeClasse[classeTitulo(r)])}${r.ano ? ' · ' + esc(r.ano) : ''}` : esc(ondePatrocinar(r))}</small></span></button>`).join('')
           + '<p class="busca-info">Dados e capas: TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>'
         : '<p class="busca-info">Nada encontrado. Confira o nome e tente de novo.</p>';
       caixa.querySelectorAll('[data-i]:not([disabled])').forEach((b) => { b.onclick = () => escolher(res[Number(b.dataset.i)]); });
@@ -2245,7 +2255,7 @@ function htmlFormulario() {
       <form class="fp-campos" id="f-patro">
         <div class="fp-topo"><button type="button" class="btn-icone" id="f-voltar" aria-label="Trocar tipo">${icone('voltar')}</button><h4>${esc(c.nome)}</h4>${precoTopo}</div>
         ${opcoes}${qtd}
-        ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir?</label>
+        ${c.pede_titulo ? `<div><label class="rotulo" for="f-titulo">O que vamos assistir? <span id="f-selo">${seloClasse(f.conteudo)}</span></label>
           <div class="busca-cat">${usaCatalogo(c) ? `<img class="f-mini" id="f-capa-mini" src="${esc(f.capa || c.imagem_url || 'img/categorias/filme.svg')}" alt="">` : ''}<input class="campo" id="f-titulo" maxlength="120" required autocomplete="off" placeholder="${esc(usaCatalogo(c) ? 'Digite o nome para buscar no catálogo' : (c.dica_titulo || 'Nome do título'))}" value="${esc(f.titulo)}">
           ${usaCatalogo(c) ? '<div class="busca-res" id="f-res" hidden></div>' : ''}</div></div>` : ''}
         ${htmlEps()}

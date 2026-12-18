@@ -1,7 +1,8 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtcj8r0';
-import { minutosPedido } from './tempo.js?v=mxtcj8r0';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtdl0ny';
+import { minutosPedido } from './tempo.js?v=mxtdl0ny';
+import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxtdl0ny';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -129,16 +130,25 @@ function semente() {
 }
 
 // catálogo de mentira do modo demonstração (dur = minutos do filme ou de um episódio)
+const cont = (classe, extra = {}) => ({ classe, aprox: false, nudez: false, terror: false, ...extra });
 const CATALOGO_DEMO = [
-  { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220, dur: 169 },
-  { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35, dur: 166 },
-  { id: 9003, midia: 'movie', titulo: 'O Senhor dos Anéis', ano: '2001', m: 120, dur: 178 },
-  { id: 9007, midia: 'movie', titulo: 'Toy Story', ano: '1995', m: 200, dur: 81 },
-  { id: 9008, midia: 'movie', titulo: 'Up: Altas Aventuras', ano: '2009', m: 20, dur: 96 },
-  { id: 9004, midia: 'tv', titulo: 'Frieren', ano: '2023', m: 280, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
-  { id: 9009, midia: 'tv', titulo: 'Spy x Family', ano: '2022', m: 330, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
-  { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, dur: 11, generos: [16], pais: ['US'], idioma: 'en' },
-  { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, dur: 47, pais: ['US'], idioma: 'en' },
+  { id: 9001, midia: 'movie', titulo: 'Interestelar', ano: '2014', m: 220, dur: 169, conteudo: cont(10) },
+  { id: 9002, midia: 'movie', titulo: 'Duna: Parte Dois', ano: '2024', m: 35, dur: 166, conteudo: cont(14) },
+  { id: 9003, midia: 'movie', titulo: 'O Senhor dos Anéis', ano: '2001', m: 120, dur: 178, conteudo: cont(12) },
+  { id: 9007, midia: 'movie', titulo: 'Toy Story', ano: '1995', m: 200, dur: 81, conteudo: cont(0) },
+  { id: 9008, midia: 'movie', titulo: 'Up: Altas Aventuras', ano: '2009', m: 20, dur: 96, conteudo: cont(0) },
+  { id: 9004, midia: 'tv', titulo: 'Frieren', ano: '2023', m: 280, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja', conteudo: cont(14) },
+  { id: 9009, midia: 'tv', titulo: 'Spy x Family', ano: '2022', m: 330, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja', conteudo: cont(12) },
+  { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, dur: 11, generos: [16], pais: ['US'], idioma: 'en', conteudo: cont(0) },
+  { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, dur: 47, pais: ['US'], idioma: 'en', conteudo: cont(16) },
+  // exemplos para ver a classificação e o filtro de conteúdo
+  { id: 9040, midia: 'movie', titulo: 'Terror comum de exemplo', ano: '2013', m: 10, dur: 112, conteudo: cont(16) },
+  { id: 9041, midia: 'movie', titulo: 'Terror muito pesado de exemplo', ano: '2016', m: 0, dur: 90, conteudo: cont(16, { terror: true }) },
+  { id: 9042, midia: 'movie', titulo: 'Filme com nudez de exemplo', ano: '2013', m: 320, dur: 110, conteudo: cont(16, { nudez: true }) },
+  { id: 9043, midia: 'movie', titulo: 'Filme 18 anos de exemplo', ano: '2019', m: 260, dur: 118, conteudo: cont(18) },
+  { id: 9044, midia: 'movie', titulo: 'Filme sem classificação de exemplo', ano: '2021', m: 150, dur: 95, conteudo: cont(null) },
+  { id: 9045, midia: 'movie', titulo: 'Filme aproximado de exemplo', ano: '2021', m: 190, dur: 99, conteudo: cont(12, { aprox: true }) },
+  { id: 9046, midia: 'tv', titulo: 'Série 18 anos de exemplo', ano: '2010', m: 350, dur: 45, pais: ['US'], idioma: 'en', conteudo: cont(18) },
   // exemplos para ver o limite de episódios das séries e dos doramas
   ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9030 + i, midia: 'tv', titulo: dur ? `Dorama de exemplo ${dur} min` : 'Dorama de exemplo sem duração', ano: '2024', m: 60 + i * 60, dur, pais: ['KR'], idioma: 'ko' })),
   ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9020 + i, midia: 'tv', titulo: dur ? `Série de exemplo ${dur} min` : 'Série de exemplo sem duração', ano: '2024', m: 40 + i * 60, dur, pais: ['US'], idioma: 'en' })),
@@ -153,6 +163,7 @@ export function criar() {
   // regra do desenho curto saiu: desenho paga o preço normal por episódio
   bd.categorias.forEach((c) => { delete c.regra_curto; });
   bd.site.troca_horas_antes ??= 0;
+  bd.site.filtro_conteudo ??= { ...FILTRO_PADRAO };
   const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(bd));
   salvar();
   const ouvintes = [];
@@ -220,7 +231,7 @@ export function criar() {
         return { id: p.id, data: p.data, periodo: p.periodo, titulo: p.titulo, capa_url: p.capa_url, quantidade: p.quantidade,
           opcao_rotulo: p.opcao_rotulo, categoria_nome: p.categoria_nome, categoria_imagem: c?.imagem_url, status: p.status,
           patrocinador_nome: pg ? (pf?.nome ?? p.nome_livre) : null, patrocinador_foto: pg ? (pf?.foto_url ?? p.foto_livre) : null,
-          temporada: p.temporada ?? null, ep_inicio: p.ep_inicio ?? null, minutos: minutosDe(p) };
+          temporada: p.temporada ?? null, ep_inicio: p.ep_inicio ?? null, minutos: minutosDe(p), classificacao: p.classificacao ?? null };
       }).sort((a, b) => a.data.localeCompare(b.data)));
     },
     async disponibilidade(de, ate) {
@@ -298,9 +309,10 @@ export function criar() {
       await espera(250);
       const lista = CATALOGO_DEMO;
       const n = (x) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, dur, ...x }) => ({ ...x, capa: capaExemplo(x.titulo, m) }));
+      return lista.filter((x) => n(x.titulo).includes(n(q))).map(({ m, dur, ...x }) => ({ conteudo: null, ...x, capa: capaExemplo(x.titulo, m) }));
     },
     async buscarDuracao(id) { return CATALOGO_DEMO.find((x) => x.id === Number(id))?.dur || null; },
+    async conferirTitulos(lista) { return lista.map((x) => ({ ...x, conteudo: CATALOGO_DEMO.find((c) => c.id === Number(x.id))?.conteudo || null })); },
     async buscarTemporadas() { return []; },
     async statusPatrocinio() { return 'pendente'; },
     // ---------- Saldo e troca de título (no site de verdade: função trocar-patrocinio) ----------
@@ -335,6 +347,8 @@ export function criar() {
       const tipo = tipoDe(c);
       const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
       if (!item) throw new Error('Escolha o título novo na lista do catálogo.');
+      const barrado = veredito(lerFiltro(bd.site), item.conteudo, item.id, item.midia);
+      if (barrado) throw new Error(`${barrado}. Escolha outro título.`);
       const classe = item.midia === 'movie' ? 'filme' : (item.generos || []).includes(16) ? ((item.pais || []).includes('JP') ? 'anime' : 'desenho') : (item.pais || []).includes('KR') ? 'dorama' : 'serie';
       const NOMES = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
       if (tipo && classe !== tipo) throw new Error(`Esse título é do tipo ${NOMES[classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.`);
@@ -362,7 +376,7 @@ export function criar() {
       bd.trocas.push({ id: Date.now(), patrocinio_id: p.id, user_id: p.user_id, criado_em: new Date().toISOString(),
         de_titulo: p.titulo, de_capa: p.capa_url, de_valor: p.valor, de_minutos: minutosDe(p), de_quantidade: p.quantidade, de_opcao: p.opcao_rotulo,
         para_titulo: item.titulo, para_capa: capaExemplo(item.titulo, item.m), para_valor: novo, para_minutos: minutos, para_quantidade: qtd, para_opcao: o.rotulo, credito });
-      Object.assign(p, { titulo: String(pedido.titulo || item.titulo).slice(0, 120), capa_url: capaExemplo(item.titulo, item.m), opcao_rotulo: o.rotulo, quantidade: qtd, valor: novo, minutos,
+      Object.assign(p, { catalogo_id: item.id, catalogo_midia: item.midia, classificacao: item.conteudo?.classe ?? null, titulo: item.titulo, capa_url: capaExemplo(item.titulo, item.m), opcao_rotulo: o.rotulo, quantidade: qtd, valor: novo, minutos,
         temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null });
       if (falta > 0) p.saldo_usado = Math.round((usado + falta) * 100) / 100;
       else if (reduzir > 0) p.saldo_usado = usado - reduzir;
@@ -394,14 +408,18 @@ export function criar() {
         if (itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
         const maxEps = limitesHorario(bd.site, disp).eps;
         if (c.usa_quantidade && maxEps && qtd > maxEps) throw new Error(`Neste horário cabem no máximo ${maxEps} ${c.rotulo_quantidade}.`);
-        const limS = limiteSerie(tipoDe(c), CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id))?.dur);
+        const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
+        const barrado = item && veredito(lerFiltro(bd.site), item.conteudo, item.id, item.midia);
+        if (barrado) throw new Error(`${barrado}. Escolha outro título.`);
+        const limS = limiteSerie(tipoDe(c), item?.dur);
         if (c.usa_quantidade && limS && qtd > limS.max) throw new Error(`No máximo ${limS.max} por período: ${limS.motivo}.`);
         pedido.minutos = minutos;
         const unit = precoItem(c, o, pedido.duracao, bd.categorias.filter((x) => x.ativo !== false));
-        const titulo = (pedido.titulo || c.nome).slice(0, 120);
+        const titulo = (item?.titulo || pedido.titulo || c.nome).slice(0, 120);
         reg = { categoria_id: c.id, categoria_nome: c.nome, opcao_rotulo: o.rotulo, quantidade: qtd, valor: Math.round(unit * qtd * 100) / 100,
           titulo, capa_url: capaExemplo(titulo, Math.floor(Math.random() * 360)), data: pedido.data, periodo: pedido.periodo,
-          temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null, minutos: pedido.minutos };
+          temporada: c.usa_quantidade ? (pedido.temporada ?? null) : null, ep_inicio: c.usa_quantidade ? (pedido.ep_inicio ?? null) : null, minutos: pedido.minutos,
+          catalogo_id: item?.id ?? null, catalogo_midia: item?.midia ?? null, classificacao: item?.conteudo?.classe ?? null };
       }
       const p = { id: novoId(), user_id: bd.usuario.id, mensagem: pedido.mensagem || null, status: 'pendente', criado_em: new Date().toISOString(), ...reg };
       const usar = pedido.usar_saldo === false ? 0 : Math.min(saldoDe(bd.usuario.id), p.valor);

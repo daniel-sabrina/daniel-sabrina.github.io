@@ -3,6 +3,7 @@
 //  * a pessoa logada é a dona do patrocínio, que está pago e tem dia marcado;
 //  * as trocas estão ligadas e ainda está no prazo (até o fim do dia anterior, menos as horas que o dono definiu);
 //  * o título novo é do mesmo tipo (Filmes só filme, Animes só anime…) e vem do catálogo;
+//  * a classificação e o conteúdo do título novo são aceitos pelo dono (painel → Classificação);
 //  * o preço do título novo cabe no que foi pago mais o saldo da pessoa;
 //    a sobra vira saldo; se custar mais, a diferença sai do saldo (o banco confere de novo, com trava);
 //  * a quantidade de episódios cabe no máximo do período (o dono define no painel).
@@ -10,6 +11,7 @@
 // para a pessoa patrocinar outro dia. O período fica livre para outra pessoa.
 // Segredos usados: TMDB_KEY (e os padrões do Supabase).
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { conferirPedido } from '../_shared/conteudo.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -35,22 +37,8 @@ function tipoCatalogo(nome: string) {
   return null;
 }
 
-async function tmdb(caminho: string) {
-  const chave = Deno.env.get('TMDB_KEY');
-  if (!chave) return null;
-  const longa = chave.length > 40;
-  const u = new URL(`https://api.themoviedb.org/3/${caminho}`);
-  if (!longa) u.searchParams.set('api_key', chave);
-  const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
-  return r.ok ? r.json() : null;
-}
-
 // classe do título (filme, série, anime, desenho, dorama) e duração (filme ou um episódio)
-async function infoCatalogo(c: any): Promise<{ classe: string | null; minutos: number | null }> {
-  const id = parseInt(String(c?.id), 10);
-  if (!(id > 0)) return { classe: null, minutos: null };
-  const tv = c?.midia === 'tv';
-  const d = await tmdb(`${tv ? 'tv' : 'movie'}/${id}`).catch(() => null);
+function infoCatalogo(d: any, tv: boolean): { classe: string | null; minutos: number | null } {
   if (!d) return { classe: tv ? null : 'filme', minutos: null };
   const m = Number(tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime);
   let classe: string = 'filme';
@@ -140,7 +128,11 @@ Deno.serve(async (req) => {
     if (!cat) return resposta({ erro: 'Esse tipo de patrocínio não existe mais.' }, 400);
     const tipo = tipoCatalogo(cat.nome);
     if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título novo na lista do catálogo.' }, 400);
-    const info = await infoCatalogo(pedido.catalogo);
+    const midia = pedido.catalogo.midia === 'tv' ? 'tv' : 'movie';
+    const conferido = await conferirPedido(site, pedido.catalogo) as any;
+    if (conferido.erro) return resposta({ erro: conferido.erro }, conferido.status);
+    const doCatalogo = conferido.d;
+    const info = infoCatalogo(doCatalogo, midia === 'tv');
     if (tipo && info.classe && info.classe !== tipo) {
       return resposta({ erro: `Esse título é do tipo ${NOMES[info.classe]}. A troca é só por outro do tipo ${NOMES[tipo]}.` }, 400);
     }
@@ -174,7 +166,8 @@ Deno.serve(async (req) => {
     }
     const porItem = info.minutos || Number(opcao.minutos) || PADRAO_MIN[tipo ?? ''] || 30;
     const minutos = Math.round(porItem * quantidade);
-    const titulo = texto(pedido.titulo, 120);
+    // nome e capa são os do catálogo: não dá para mandar um título liberado com o nome de outro
+    const titulo = texto(doCatalogo?.title || doCatalogo?.name || pedido.titulo, 120);
     if (!titulo) return resposta({ erro: 'Diga o título novo.' }, 400);
 
     // sobra: vira saldo. Se a pessoa tinha usado saldo neste patrocínio, devolve primeiro por aí.
@@ -186,12 +179,15 @@ Deno.serve(async (req) => {
 
     const campos: Record<string, unknown> = {
       titulo, quantidade, minutos, valor: novoValor, opcao_rotulo: String(opcao.rotulo ?? ''),
-      capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
+      capa_url: doCatalogo?.poster_path ? `https://image.tmdb.org/t/p/w342${doCatalogo.poster_path}` : /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
       temporada: cat.usa_quantidade && Number.isInteger(Number(pedido.temporada)) && Number(pedido.temporada) >= 0 && Number(pedido.temporada) <= 300 ? Number(pedido.temporada) : null,
       ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
     };
     if (falta > 0) campos.saldo_usado = centavos(usado + falta);
     else if (reduzir > 0) campos.saldo_usado = centavos(usado - reduzir);
+
+    // só grava o catálogo se o banco já tem as colunas (migração da classificação)
+    if ('catalogo_id' in p) Object.assign(campos, { catalogo_id: doCatalogo?.id ?? null, catalogo_midia: doCatalogo ? midia : null, classificacao: conferido.conteudo?.classe ?? null });
 
     const { error } = await db.from('patrocinios').update(campos).eq('id', p.id).eq('status', 'pago');
     if (error) {

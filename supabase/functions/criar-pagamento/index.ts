@@ -2,6 +2,7 @@
 // que vem do navegador), reserva o horário e cria o pagamento no Mercado Pago.
 // Segredos usados (configure com `supabase secrets set`): MP_ACCESS_TOKEN, SITE_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { conferirPedido, conferirTexto } from '../_shared/conteudo.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -55,43 +56,20 @@ function tipoAceita(tipo: string | null, classe: string) {
 }
 
 // Classe do título no TMDB (filme, série, anime ou desenho); null se não der para saber
-async function classeCatalogo(c: any): Promise<string | null> {
-  try {
-    const chave = Deno.env.get('TMDB_KEY');
-    const id = parseInt(String(c?.id), 10);
-    if (!chave || !(id > 0)) return null;
-    const tv = c?.midia === 'tv';
-    if (!tv) return c?.midia === 'movie' ? 'filme' : null;
-    const longa = chave.length > 40;
-    const u = new URL(`https://api.themoviedb.org/3/tv/${id}`);
-    if (!longa) u.searchParams.set('api_key', chave);
-    const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
-    if (!r.ok) return null;
-    const d = await r.json();
-    if (!(d.genres || []).some((g: any) => g.id === 16)) {
-      const asia = (d.origin_country || []).some((p: string) => ['KR', 'JP', 'CN', 'TW', 'TH', 'HK'].includes(p)) || ['ko', 'ja', 'zh', 'th', 'cn'].includes(d.original_language);
-      return asia ? 'dorama' : 'serie';
-    }
-    return (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
-  } catch { return null; }
+function classeCatalogo(d: any, midia: string): string | null {
+  if (midia === 'movie') return 'filme';
+  if (!d) return null;
+  if (!(d.genres || []).some((g: any) => g.id === 16)) {
+    const asia = (d.origin_country || []).some((p: string) => ['KR', 'JP', 'CN', 'TW', 'TH', 'HK'].includes(p)) || ['ko', 'ja', 'zh', 'th', 'cn'].includes(d.original_language);
+    return asia ? 'dorama' : 'serie';
+  }
+  return (d.origin_country || []).includes('JP') || d.original_language === 'ja' ? 'anime' : 'desenho';
 }
 
 // Duração (minutos) do filme ou do episódio no TMDB; null se não der para saber
-async function duracaoCatalogo(c: any): Promise<number | null> {
-  try {
-    const chave = Deno.env.get('TMDB_KEY');
-    const id = parseInt(String(c?.id), 10);
-    if (!chave || !(id > 0)) return null;
-    const tv = c?.midia === 'tv';
-    const longa = chave.length > 40;
-    const u = new URL(`https://api.themoviedb.org/3/${tv ? 'tv' : 'movie'}/${id}`);
-    if (!longa) u.searchParams.set('api_key', chave);
-    const r = await fetch(u, { headers: longa ? { Authorization: `Bearer ${chave}` } : {} });
-    if (!r.ok) return null;
-    const d = await r.json();
-    const m = Number(tv ? (d.episode_run_time?.[0] || d.last_episode_to_air?.runtime || d.next_episode_to_air?.runtime) : d.runtime);
-    return m > 0 ? m : null;
-  } catch { return null; }
+function duracaoCatalogo(d: any, midia: string): number | null {
+  const m = Number(midia === 'tv' ? (d?.episode_run_time?.[0] || d?.last_episode_to_air?.runtime || d?.next_episode_to_air?.runtime) : d?.runtime);
+  return m > 0 ? m : null;
 }
 
 Deno.serve(async (req) => {
@@ -154,7 +132,21 @@ Deno.serve(async (req) => {
       const tipo = tipoCatalogo(cat.nome);
       if (tipo && cat.pede_titulo) {
         if (!pedido.catalogo?.id) return resposta({ erro: 'Escolha o título na lista do catálogo.' }, 400);
-        const classe = await classeCatalogo(pedido.catalogo);
+      }
+      // Classificação e conteúdo: conferidos aqui, com os dados do TMDB (o navegador não decide nada)
+      const midia = pedido.catalogo?.midia === 'tv' ? 'tv' : 'movie';
+      let doCatalogo: any = null, conteudo: any = null;
+      if (pedido.catalogo?.id) {
+        const c = await conferirPedido(site, pedido.catalogo) as any;
+        if (c.erro) return resposta({ erro: c.erro }, c.status);
+        doCatalogo = c.d; conteudo = c.conteudo;
+      } else if (cat.pede_titulo) {
+        // tipo de título livre (ex.: Memes): barra se for o nome de um título proibido
+        const motivo = await conferirTexto(site, texto(pedido.titulo, 120));
+        if (motivo) return resposta({ erro: `${motivo}. Escolha outro título.` }, 400);
+      }
+      if (tipo && cat.pede_titulo) {
+        const classe = classeCatalogo(doCatalogo, midia);
         if (classe && !tipoAceita(tipo, classe)) {
           const nomes: Record<string, string> = { filme: 'Filmes', serie: 'Séries', anime: 'Animes', desenho: 'Desenhos', dorama: 'Doramas' };
           return resposta({ erro: `Esse título é do tipo ${nomes[classe]}. Patrocine na opção ${nomes[classe]}.` }, 400);
@@ -162,7 +154,7 @@ Deno.serve(async (req) => {
       }
 
       // Duração real no catálogo (filme inteiro ou um episódio)
-      const duracaoReal = pedido.catalogo ? await duracaoCatalogo(pedido.catalogo) : null;
+      const duracaoReal = duracaoCatalogo(doCatalogo, midia);
 
       // Preço: faixa × quantidade
       const valor = centavos(await precoUnitario(db, cat, opcao, duracaoReal) * quantidade);
@@ -211,7 +203,8 @@ Deno.serve(async (req) => {
         .or(`status.eq.pago,and(status.eq.pendente,criado_em.gt."${limite}")`);
       if (ativos && ativos.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
 
-      const titulo = texto(pedido.titulo, 120);
+      // nome e capa são os do catálogo: não dá para mandar um título liberado com o nome de outro
+      const titulo = texto(doCatalogo?.title || doCatalogo?.name || pedido.titulo, 120);
       if (cat.pede_titulo && !titulo) return resposta({ erro: 'Diga o que vamos assistir.' }, 400);
 
       registro = {
@@ -220,8 +213,9 @@ Deno.serve(async (req) => {
         temporada: cat.usa_quantidade && Number.isInteger(Number(pedido.temporada)) && Number(pedido.temporada) >= 0 && Number(pedido.temporada) <= 300 ? Number(pedido.temporada) : null,
         ep_inicio: cat.usa_quantidade && Number.isInteger(Number(pedido.ep_inicio)) && Number(pedido.ep_inicio) >= 1 && Number(pedido.ep_inicio) <= 10000 ? Number(pedido.ep_inicio) : null,
         titulo: titulo || cat.nome, mensagem: texto(pedido.mensagem, 300) || null,
-        capa_url: /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
+        capa_url: doCatalogo?.poster_path ? `https://image.tmdb.org/t/p/w342${doCatalogo.poster_path}` : /^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/[\w-]+\.(jpg|png)$/.test(String(pedido.capa_url ?? '')) ? pedido.capa_url : null,
         data, periodo, minutos,
+        ...(doCatalogo ? { catalogo_id: doCatalogo.id, catalogo_midia: midia, classificacao: conteudo?.classe ?? null } : {}),
       };
       const [a, m, d] = data.split('-');
       const eps = registro.ep_inicio ? ` T${registro.temporada ?? 1} EP ${registro.ep_inicio}${quantidade > 1 ? `-${Number(registro.ep_inicio) + quantidade - 1}` : ''}` : '';
@@ -241,6 +235,11 @@ Deno.serve(async (req) => {
     }
 
     let { data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single();
+    if (erroInsert && /catalogo_|classificacao/.test(erroInsert.message) && /column/i.test(erroInsert.message)) {
+      // banco ainda sem as colunas do catálogo (migração da classificação não rodada)
+      for (const k of ['catalogo_id', 'catalogo_midia', 'classificacao']) delete registro[k];
+      ({ data: criado, error: erroInsert } = await db.from('patrocinios').insert(registro).select('id').single());
+    }
     if (erroInsert && /minutos/.test(erroInsert.message) && /column/i.test(erroInsert.message)) {
       // banco ainda sem a coluna "minutos" (migração não rodada): reserva do jeito antigo
       const { minutos: _m, ...semMinutos } = registro;
