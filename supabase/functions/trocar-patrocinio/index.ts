@@ -63,6 +63,17 @@ async function infoCatalogo(c: any): Promise<{ classe: string | null; minutos: n
   return { classe, minutos: m > 0 ? m : null };
 }
 
+// Séries: episódio de mais de 25 min = no máximo 2 por período; mais de 1h = 1; até 25 min = só o máximo do painel.
+// Sem duração no catálogo: 2. (Mesma regra de js/util.js limiteSerie.)
+function limiteSerie(tipo: string | null, min: number | null): { max: number; motivo: string } | null {
+  if (tipo !== 'serie') return null;
+  const m = Number(min) || 0;
+  if (!m) return { max: 2, motivo: 'série sem duração no catálogo' };
+  if (m > 60) return { max: 1, motivo: 'episódio de mais de 1h' };
+  if (m > 25) return { max: 2, motivo: 'episódio de mais de 25 min' };
+  return null;
+}
+
 // Preço de um item: o valor da faixa (sem desconto por duração)
 async function precoUnitario(_db: any, _cat: any, opcao: any, _minutos: number | null): Promise<number> {
   return Number(opcao?.valor) || 0;
@@ -147,6 +158,8 @@ Deno.serve(async (req) => {
       const { data: disp } = await db.from('disponibilidade').select('max_eps').eq('data', p.data).eq('periodo', p.periodo).maybeSingle();
       const maxEps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
       if (maxEps && quantidade > maxEps) return resposta({ erro: `Neste período cabem no máximo ${maxEps} ${cat.rotulo_quantidade}.` }, 400);
+      const limSerie = limiteSerie(tipo, info.minutos);
+      if (limSerie && quantidade > limSerie.max) return resposta({ erro: `No máximo ${limSerie.max} por período: ${limSerie.motivo}.` }, 400);
     }
     const novoValor = centavos(await precoUnitario(db, cat, opcao, info.minutos) * quantidade);
     const pago = Number(p.valor);

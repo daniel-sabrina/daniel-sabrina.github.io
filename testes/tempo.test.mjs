@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { situacao, cabe, minutosPedido, textoTempo, capacidade } from '../js/tempo.js';
 
 globalThis.document ??= { addEventListener() {}, querySelector() { return null; }, createElement() { return {}; } };
-const { precoItem, limitesHorario } = await import('../js/util.js');
+const { precoItem, limitesHorario, limiteSerie } = await import('../js/util.js');
 
 const anime = { usa_quantidade: true };
 const filme = { usa_quantidade: false };
@@ -48,6 +48,12 @@ test('desenho: preço normal por episódio, qualquer que seja a duração', () =
   assert.equal(precoItem(des, des.opcoes[0], 11, CATS), 5);
   assert.equal(precoItem(des, des.opcoes[0], 23, CATS), 5);
   assert.equal(precoItem({ ...des }, des.opcoes[0], 11, CATS), 5); // regra antiga no banco é ignorada
+});
+
+test('séries: episódio longo limita a quantidade por período', () => {
+  const max = (min) => limiteSerie('serie', min)?.max ?? null;
+  assert.deepEqual([22, 25, 26, 60, 61, null].map(max), [null, null, 2, 2, 1, 2]);
+  for (const t of ['anime', 'desenho', 'dorama', 'filme', null]) assert.equal(limiteSerie(t, 90), null);
 });
 
 // Modo demonstração de verdade (mesma regra do banco), com localStorage de mentira

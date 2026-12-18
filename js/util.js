@@ -194,6 +194,17 @@ export function limitesHorario(site, disp) {
   const eps = Number(disp?.max_eps ?? site?.max_eps_dia) || null;
   return { eps, minutos: null };
 }
+// Séries: quanto mais longo o episódio, menos cabem no período (a mesma conta é feita no servidor).
+//   até 25 min: só o máximo do painel (null) · mais de 25 min até 1h: 2 · mais de 1h: 1
+//   duração desconhecida no catálogo: 2
+export function limiteSerie(tipo, min) {
+  if (tipo !== 'serie') return null;
+  const m = Number(min) || 0;
+  if (!m) return { max: 2, motivo: 'série sem duração no catálogo' };
+  if (m > 60) return { max: 1, motivo: 'episódio de mais de 1h' };
+  if (m > 25) return { max: 2, motivo: 'episódio de mais de 25 min' };
+  return null;
+}
 // Quantos (episódios/sessões) dessa faixa de preço cabem no horário. 0 = não cabe.
 export function maxQtdPermitida(c, o, lim) {
   let m = c.usa_quantidade ? (Number(c.max_quantidade) || 1) : 1;

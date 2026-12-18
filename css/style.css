@@ -2039,3 +2039,11 @@ html, body { overflow-x: clip; max-width: 100%; }
 .modal-tirar .tirar { display: grid; gap: 12px; }
 .modal-tirar h3, .modal-tirar p { margin: 0; }
 .modal-tirar .modal-acoes { display: grid; gap: 8px; }
+
+/* Séries: motivo do limite de episódios (sempre visível) */
+.eps-limite { flex-basis: 100%; font-style: normal; font-size: 12px; color: #fde68a; }
+.tr-limite { margin: 6px 0 0; color: #fde68a; }
+.eps-resumo small:empty { display: none; }
+@media (min-width: 861px) { .eps-limite { flex-basis: auto; } .eps-resumo small { order: 1; } }
+/* "Patrocinar com meu saldo" é longo: no celular vai para a linha de baixo do Total */
+@media (max-width: 860px) { .folha .fp-campos > .resumo-total:has(+ .com-saldo), .folha .fp-campos > .fp-enviar.com-saldo { grid-column: 1 / -1; height: auto; min-height: 48px; } }

@@ -1,7 +1,7 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario } from './util.js?v=mxro5zuv';
-import { minutosPedido } from './tempo.js?v=mxro5zuv';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtcbo5o';
+import { minutosPedido } from './tempo.js?v=mxtcbo5o';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -139,6 +139,8 @@ const CATALOGO_DEMO = [
   { id: 9009, midia: 'tv', titulo: 'Spy x Family', ano: '2022', m: 330, dur: 24, generos: [16], pais: ['JP'], idioma: 'ja' },
   { id: 9005, midia: 'tv', titulo: 'Hora de Aventura', ano: '2010', m: 160, dur: 11, generos: [16], pais: ['US'], idioma: 'en' },
   { id: 9006, midia: 'tv', titulo: 'Breaking Bad', ano: '2008', m: 90, dur: 47, pais: ['US'], idioma: 'en' },
+  // exemplos para ver o limite de episódios das séries
+  ...[25, 26, 60, 61, null].map((dur, i) => ({ id: 9020 + i, midia: 'tv', titulo: dur ? `Série de exemplo ${dur} min` : 'Série de exemplo sem duração', ano: '2024', m: 40 + i * 60, dur, pais: ['US'], idioma: 'en' })),
 ];
 
 export function criar() {
@@ -341,6 +343,8 @@ export function criar() {
       const dispT = bd.disponibilidade.find((x) => x.data === p.data && x.periodo === p.periodo);
       const maxEpsT = limitesHorario(bd.site, dispT).eps;
       const qtd = c.usa_quantidade ? Math.min(Math.max(+pedido.quantidade || 1, 1), c.max_quantidade) : 1;
+      const limT = limiteSerie(tipo, item.dur);
+      if (c.usa_quantidade && limT && qtd > limT.max) throw new Error(`No máximo ${limT.max} por período: ${limT.motivo}.`);
       if (c.usa_quantidade && maxEpsT && qtd > maxEpsT) throw new Error(`Neste período cabem no máximo ${maxEpsT} ${c.rotulo_quantidade}.`);
       const novo = Math.round(precoItem(c, o, item.dur, bd.categorias.filter((x) => x.ativo !== false)) * qtd * 100) / 100;
       const brl = (v) => `R$ ${v.toFixed(2).replace('.', ',')}`;
@@ -389,6 +393,8 @@ export function criar() {
         if (itens.length) throw new Error('Alguém acabou de reservar esse horário. Escolha outro.');
         const maxEps = limitesHorario(bd.site, disp).eps;
         if (c.usa_quantidade && maxEps && qtd > maxEps) throw new Error(`Neste horário cabem no máximo ${maxEps} ${c.rotulo_quantidade}.`);
+        const limS = limiteSerie(tipoDe(c), CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id))?.dur);
+        if (c.usa_quantidade && limS && qtd > limS.max) throw new Error(`No máximo ${limS.max} por período: ${limS.motivo}.`);
         pedido.minutos = minutos;
         const unit = precoItem(c, o, pedido.duracao, bd.categorias.filter((x) => x.ativo !== false));
         const titulo = (pedido.titulo || c.nome).slice(0, 120);
