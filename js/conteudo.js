@@ -1,5 +1,5 @@
 // Classificação e filtro de conteúdo no navegador: só mostra. Quem decide é o servidor (supabase/functions/_shared/conteudo.js).
-export const FILTRO_PADRAO = { proibidas: [18], nudez: true, terror: true, sem_classificacao: 'permitir', excecoes: [] };
+export const FILTRO_PADRAO = { proibidas: [18], nudez: true, terror: true, sem_classificacao: 'permitir', fora_catalogo: 'proibir', excecoes: [] };
 export const CLASSES = [0, 6, 10, 12, 14, 16, 18];
 
 /** Sem a coluna no banco (SQL ainda não rodado) o filtro fica desligado. */

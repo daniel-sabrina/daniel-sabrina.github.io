@@ -2,7 +2,7 @@
 // que vem do navegador), reserva o horário e cria o pagamento no Mercado Pago.
 // Segredos usados (configure com `supabase secrets set`): MP_ACCESS_TOKEN, SITE_URL.
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { conferirPedido, conferirTexto } from '../_shared/conteudo.js';
+import { conferirPedido, conferirTexto, lerFiltro } from '../_shared/conteudo.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -141,7 +141,11 @@ Deno.serve(async (req) => {
         if (c.erro) return resposta({ erro: c.erro }, c.status);
         doCatalogo = c.d; conteudo = c.conteudo;
       } else if (cat.pede_titulo) {
-        // tipo de título livre (ex.: Memes): barra se for o nome de um título proibido
+        // tipo criado pelo dono (ex.: Memes, Vídeos): sem catálogo não há como conferir. Só passa se o dono deixou
+        // (painel → Classificação), e aí fica marcado no painel como não conferido.
+        const filtro = lerFiltro(site);
+        if (filtro && filtro.fora_catalogo !== 'permitir') return resposta({ erro: 'Escolha o título na lista do catálogo. Vídeos de fora dela não são aceitos.' }, 400);
+        // mesmo liberado, barra o nome exato de um título proibido
         const motivo = await conferirTexto(site, texto(pedido.titulo, 120));
         if (motivo) return resposta({ erro: `${motivo}. Escolha outro título.` }, 400);
       }
@@ -204,7 +208,7 @@ Deno.serve(async (req) => {
       if (ativos && ativos.length) return resposta({ erro: 'Alguém acabou de reservar esse horário. Escolha outro.' }, 409);
 
       // nome e capa são os do catálogo: não dá para mandar um título liberado com o nome de outro
-      const titulo = texto(doCatalogo?.title || doCatalogo?.name || pedido.titulo, 120);
+      const titulo = texto(doCatalogo?.title || doCatalogo?.name || (cat.pede_titulo ? pedido.titulo : ''), 120);
       if (cat.pede_titulo && !titulo) return resposta({ erro: 'Diga o que vamos assistir.' }, 400);
 
       registro = {

@@ -127,6 +127,7 @@ Abra `https://.../admin.html` com a conta de dono.
   - **Classificação indicativa** (Livre, 6, 10, 12, 14, 16, 18): cada uma permitida ou proibida. Vem só com 18 proibida. Usa a do Brasil no TMDB; sem ela, aproxima pela dos EUA: G/TV-G/TV-Y = Livre, TV-Y7 = 6, PG/TV-PG = 10, PG-13 = 12, TV-14 = 14, R/TV-MA = 16, NC-17 = 18.
   - **Nudez e sexo:** barra títulos 16+ (ou sem classificação) marcados no TMDB com nudez ou sexo. Até 14 anos passa, porque a marca aparece até em comédia romântica. Sexo explícito é barrado sempre.
   - **Terror muito pesado:** só o gênero terror, 16+ (ou sem classificação), com uma marca extrema (ex.: `torture porn`) ou duas de grupos diferentes (gore, tortura, mutilação, canibalismo, violência extrema, massacre). Em título 18, uma basta.
+  - **Vídeo fora do catálogo:** vale para qualquer tipo, também os que você criar (Memes, Vídeos…). Título digitado não tem dados para conferir, então vem bloqueado: só entra título da lista. Se desligar, o pedido entra com o aviso "não conferido" em **Patrocínios**. Nas metas a pessoa não escolhe título.
   - **Exceções** por título (sempre permitir ou sempre proibir) valem mais que tudo.
   - Quem decide é o servidor (`supabase/functions/_shared/conteudo.js`), com os dados, o nome e a capa do TMDB. Se o TMDB não responder, o pedido não é aceito e nada é cobrado. Precisa do SQL `migracao-2026-12-classificacao.sql`; sem ele o filtro fica desligado.
 - **Metas:** título, descrição, imagem, valor da meta e valor mínimo por apoio. A barra enche sozinha com os pagamentos aprovados.

@@ -1,14 +1,14 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxtdl0ny';
+import { api, modoDemo } from './api.js?v=mxtdppqs';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxtdl0ny';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxtdl0ny';
-import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdl0ny';
-import { ligarVoltar } from './voltar.js?v=mxtdl0ny';
-import { minutosPorItem } from './tempo.js?v=mxtdl0ny';
+} from './util.js?v=mxtdppqs';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxtdppqs';
+import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdppqs';
+import { ligarVoltar } from './voltar.js?v=mxtdppqs';
+import { minutosPorItem } from './tempo.js?v=mxtdppqs';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };
@@ -317,7 +317,7 @@ async function abaPatrocinios() {
   conferirProximos(lista).then((r) => (r || []).forEach((x) => {
     const el = document.querySelector(`[data-regra="${CSS.escape(String(x.p.id))}"]`);
     if (!el || !x.motivo) return;
-    el.innerHTML = `${seloClasse(x.conteudo)}<span>Fora da regra atual: ${esc(x.motivo)}${x.certo ? '' : ' (achado pelo nome, confira)'}. Continua na agenda; você decide.</span>`;
+    el.innerHTML = `${seloClasse(x.conteudo)}<span>${x.livre ? 'Atenção' : 'Fora da regra atual'}: ${esc(x.motivo)}${x.certo ? '' : ' (achado pelo nome, confira)'}. Continua na agenda; você decide.</span>`;
     el.hidden = false;
   })).catch(() => {});
 
@@ -751,6 +751,7 @@ async function escolherConta(nome) {
   };
 }
 
+const FORA_CATALOGO = 'vídeo fora do catálogo, não conferido: veja antes da live';
 // Patrocínios já pagos, de hoje em diante, com a classificação e o motivo se a regra atual barraria.
 // null = não deu para conferir (função buscar-catalogo antiga ou sem resposta).
 async function conferirProximos(lista, filtro = lerFiltro(est.site)) {
@@ -780,6 +781,9 @@ async function conferirProximos(lista, filtro = lerFiltro(est.site)) {
   }
   return prox.map((p) => {
     const item = achados.get(p.catalogo_id ? `${p.catalogo_midia}:${p.catalogo_id}` : `nome:${p.id}`) || null;
+    // pedido da pessoa sem título do catálogo: ninguém conferiu, então não aparece como aprovado
+    const livre = !p.catalogo_id && !!p.user_id && (!tipoCatalogo({ nome: p.categoria_nome }) || sem(p.titulo) === sem(p.categoria_nome));
+    if (livre) return { p, item: null, livre, certo: true, conteudo: null, motivo: FORA_CATALOGO };
     return { p, item, certo: !!p.catalogo_id, conteudo: item?.conteudo || null, motivo: item ? veredito(filtro, item.conteudo, item.id, item.midia) : null };
   });
 }
@@ -804,12 +808,13 @@ async function abaConteudo() {
         <div class="cartao ct-bloco"><h3>Conteúdo</h3>
           <label class="ct-op"><input type="checkbox" id="ct-nudez"><span><b>Bloquear nudez e sexo</b><small>Títulos de 16 e 18 anos, ou sem classificação, marcados com nudez ou sexo. Sexo explícito é barrado sempre.</small></span></label>
           <label class="ct-op"><input type="checkbox" id="ct-terror"><span><b>Bloquear terror muito pesado</b><small>Só terror com tortura, mutilação ou violência extrema. Terror comum continua permitido.</small></span></label>
-          <label class="ct-op"><input type="checkbox" id="ct-sem"><span><b>Bloquear título sem classificação</b><small>Desligado: pode, se os outros filtros não barrarem.</small></span></label></div>
+          <label class="ct-op"><input type="checkbox" id="ct-sem"><span><b>Bloquear título sem classificação</b><small>Desligado: pode, se os outros filtros não barrarem.</small></span></label>
+          <label class="ct-op"><input type="checkbox" id="ct-fora"><span><b>Bloquear vídeo fora do catálogo</b><small>Título digitado não dá para conferir. Desligado: entra, com aviso no painel.</small></span></label></div>
         <div class="cartao ct-bloco"><h3>Exceções</h3>
           <p class="dica">Valem mais que os filtros. Busque um título e escolha.</p>
           <input class="campo" id="ct-busca" placeholder="Buscar no catálogo" aria-label="Buscar título no catálogo" autocomplete="off"><div class="ct-res" id="ct-res" hidden></div>
           <ul class="ct-lista" id="ct-lista"></ul></div>
-        <div class="cartao ct-bloco"><h3>Já pagos que saem da regra</h3>
+        <div class="cartao ct-bloco"><h3>Já pagos para conferir</h3>
           <p class="dica">Próximos patrocínios. Nada é cancelado: você decide.</p>
           <ul class="ct-lista" id="ct-prox"><li class="dica">Conferindo…</li></ul></div>
       </div></div>`;
@@ -818,8 +823,8 @@ async function abaConteudo() {
     const el = $('#ct-prox');
     if (!el || proximos === undefined) return;
     if (proximos === null) { el.innerHTML = '<li class="dica">Não deu para conferir agora. Se acabou de atualizar o site, publique a função <code>buscar-catalogo</code>.</li>'; return; }
-    const fora = proximos.map((x) => ({ ...x, motivo: x.item ? veredito(f, x.item.conteudo, x.item.id, x.item.midia) : null })).filter((x) => x.motivo);
-    const nada = proximos.filter((x) => !x.conteudo).length;
+    const fora = proximos.map((x) => ({ ...x, motivo: x.livre ? x.motivo : x.item ? veredito(f, x.item.conteudo, x.item.id, x.item.midia) : null })).filter((x) => x.motivo);
+    const nada = proximos.filter((x) => !x.conteudo && !x.livre).length;
     el.innerHTML = (fora.length ? fora.map((x) => `<li><img src="${esc(x.p.capa_url || 'img/categorias/filme.svg')}" alt=""><span><b>${esc(x.p.titulo)}</b><small>${seloClasse(x.conteudo)}${fmtDiaCurto(x.p.data)} · ${nomePeriodo(x.p.periodo)}</small><small>${esc(x.motivo)}${x.certo ? '' : ' (achado pelo nome, confira)'}</small></span></li>`).join('') : '<li class="dica">Nenhum.</li>')
       + (nada ? `<li class="dica">${nada} sem dados no catálogo: confira você mesmo.</li>` : '');
   };
@@ -842,6 +847,8 @@ async function abaConteudo() {
   liga('#ct-nudez', f.nudez, (v) => { f.nudez = v; });
   liga('#ct-terror', f.terror, (v) => { f.terror = v; });
   liga('#ct-sem', f.sem_classificacao === 'proibir', (v) => { f.sem_classificacao = v ? 'proibir' : 'permitir'; });
+
+  liga('#ct-fora', f.fora_catalogo !== 'permitir', (v) => { f.fora_catalogo = v ? 'proibir' : 'permitir'; });
 
   // ---------- exceções ----------
   const pintarExcecoes = () => {

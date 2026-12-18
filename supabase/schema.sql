@@ -850,7 +850,7 @@ update public.categorias set regra_curto = null where regra_curto is not null;
 -- Não altera nem cancela nenhum patrocínio já feito.
 -- =====================================================================
 alter table public.site add column if not exists filtro_conteudo jsonb not null
-  default '{"proibidas": [18], "nudez": true, "terror": true, "sem_classificacao": "permitir", "excecoes": []}'::jsonb;
+  default '{"proibidas": [18], "nudez": true, "terror": true, "sem_classificacao": "permitir", "fora_catalogo": "proibir", "excecoes": []}'::jsonb;
 
 -- de que título do catálogo é cada patrocínio (os antigos ficam vazios)
 alter table public.patrocinios add column if not exists catalogo_id int;

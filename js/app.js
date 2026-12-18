@@ -1,15 +1,15 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxtdl0ny';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxtdl0ny';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtdl0ny';
-import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdl0ny';
-import { ligarVoltar } from './voltar.js?v=mxtdl0ny';
+import { api, modoDemo } from './api.js?v=mxtdppqs';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxtdppqs';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxtdppqs';
+import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxtdppqs';
+import { ligarVoltar } from './voltar.js?v=mxtdppqs';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxtdl0ny';
+} from './util.js?v=mxtdppqs';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -2075,7 +2075,13 @@ function trocarCapa(url) {
 }
 
 // Tipos em que vale buscar título e capa no catálogo (filmes, séries, animes, desenhos).
-const usaCatalogo = (c) => c.pede_titulo && !/meme/i.test(c.nome);
+// Com o filtro ligado, todo tipo (também os criados pelo dono) só aceita título do catálogo, a não ser que o dono libere.
+const exigeCatalogo = (c) => {
+  if (!c.pede_titulo) return false;
+  const filtro = lerFiltro(est.site);
+  return !!tipoCatalogo(c) || (!!filtro && filtro.fora_catalogo !== 'permitir');
+};
+const usaCatalogo = (c) => c.pede_titulo && (exigeCatalogo(c) || !/meme/i.test(c.nome));
 
 // O que dá para escolher na busca: tem de ser do tipo certo e passar na classificação do dono.
 // Aqui só mostra; o servidor confere de novo na hora do pedido.
@@ -2329,7 +2335,7 @@ function ligarFormulario() {
     e.preventDefault();
     if (est.dia) marcar('cal_patrocinar', `${diaCurto(est.dia)}${est.periodo ? ' · ' + nomePeriodo(est.periodo).toLowerCase() : ''} · ${c.nome || ''}`);
     if (c.pede_titulo && !est.form.titulo.trim()) { $('#f-titulo').focus(); return; }
-    if (usaCatalogo(c) && tipoCatalogo(c) && !est.form.catalogo) {
+    if (exigeCatalogo(c) && !est.form.catalogo) {
       const cx = $('#f-res');
       if (cx) { cx.innerHTML = '<p class="busca-info aviso">Escolha o título na lista do catálogo (digite o nome e toque nele).</p>'; cx.hidden = false; }
       $('#f-titulo').focus();

@@ -1,8 +1,8 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtdl0ny';
-import { minutosPedido } from './tempo.js?v=mxtdl0ny';
-import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxtdl0ny';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxtdppqs';
+import { minutosPedido } from './tempo.js?v=mxtdppqs';
+import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxtdppqs';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -409,6 +409,7 @@ export function criar() {
         const maxEps = limitesHorario(bd.site, disp).eps;
         if (c.usa_quantidade && maxEps && qtd > maxEps) throw new Error(`Neste horário cabem no máximo ${maxEps} ${c.rotulo_quantidade}.`);
         const item = CATALOGO_DEMO.find((x) => x.id === Number(pedido.catalogo?.id));
+        if (!item && c.pede_titulo && lerFiltro(bd.site).fora_catalogo !== 'permitir') throw new Error('Escolha o título na lista do catálogo. Vídeos de fora dela não são aceitos.');
         const barrado = item && veredito(lerFiltro(bd.site), item.conteudo, item.id, item.midia);
         if (barrado) throw new Error(`${barrado}. Escolha outro título.`);
         const limS = limiteSerie(tipoDe(c), item?.dur);

@@ -2,11 +2,12 @@
 -- Classificação indicativa e filtro de conteúdo (nudez e terror muito pesado).
 -- Rode uma vez no SQL Editor do Supabase. Pode rodar de novo sem problema.
 -- Depois de rodar, o filtro já liga com o padrão: só 18 proibido, nudez e terror muito pesado
--- bloqueados, título sem classificação permitido. Mude no painel → Classificação.
+-- bloqueados, título sem classificação permitido
+-- e pedido fora do catálogo (título digitado) bloqueado. Mude no painel → Classificação.
 -- Não altera nem cancela nenhum patrocínio já feito.
 -- =====================================================================
 alter table public.site add column if not exists filtro_conteudo jsonb not null
-  default '{"proibidas": [18], "nudez": true, "terror": true, "sem_classificacao": "permitir", "excecoes": []}'::jsonb;
+  default '{"proibidas": [18], "nudez": true, "terror": true, "sem_classificacao": "permitir", "fora_catalogo": "proibir", "excecoes": []}'::jsonb;
 
 -- de que título do catálogo é cada patrocínio (os antigos ficam vazios)
 alter table public.patrocinios add column if not exists catalogo_id int;

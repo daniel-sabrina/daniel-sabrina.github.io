@@ -2,7 +2,7 @@
 // Usado por buscar-catalogo, criar-pagamento e trocar-patrocinio: os dados vêm sempre do TMDB, no servidor.
 // `veredito` e `NOME_CLASSE` são iguais em js/conteudo.js (o teste testes/conteudo.test.mjs confere).
 
-export const FILTRO_PADRAO = { proibidas: [18], nudez: true, terror: true, sem_classificacao: 'permitir', excecoes: [] };
+export const FILTRO_PADRAO = { proibidas: [18], nudez: true, terror: true, sem_classificacao: 'permitir', fora_catalogo: 'proibir', excecoes: [] };
 
 const limpo = (s) => String(s ?? '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 

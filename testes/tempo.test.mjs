@@ -65,20 +65,22 @@ test('demonstração: um por período, máximo de episódios e preço do desenho
   criar();
   const bd = JSON.parse(guardado.get('patrocinios-demo-v1'));
   const dia = '2030-01-10';
-  bd.disponibilidade = [{ data: dia, periodo: 'noite', max_horas: 5, max_eps: 4 }, { data: dia, periodo: 'tarde' }, { data: dia, periodo: 'manha' }];
+  bd.disponibilidade = [{ data: dia, periodo: 'noite', max_horas: 5, max_eps: 4 }, { data: dia, periodo: 'tarde' }, { data: dia, periodo: 'manha' }, { data: '2030-01-11', periodo: 'manha' }];
   bd.usuario = { id: 'u1', email: 'teste@exemplo.com' };
   guardado.set('patrocinios-demo-v1', JSON.stringify(bd));
   const api = criar();
-  const anime = (q, periodo = 'noite') => ({ categoria_id: 'c3', opcao: 0, quantidade: q, titulo: 'Frieren', data: dia, periodo });
+  const anime = (q, periodo = 'noite') => ({ categoria_id: 'c3', opcao: 0, quantidade: q, titulo: 'Frieren', catalogo: { id: 9004, midia: 'tv' }, data: dia, periodo });
   await assert.rejects(api.pagar(anime(5)), /no máximo 4 episódios/);
   const a = await api.pagar(anime(4)); await api.confirmarDemo(a.id);
   // a noite já tem um: mais ninguém, nem filme curto (o tempo de 5 h não vale mais)
   const bd2 = JSON.parse(guardado.get('patrocinios-demo-v1')); bd2.usuario = { id: 'u2' }; guardado.set('patrocinios-demo-v1', JSON.stringify(bd2));
   const api2 = criar();
-  await assert.rejects(api2.pagar({ categoria_id: 'c1', opcao: 0, quantidade: 1, titulo: 'Toy Story', data: dia, periodo: 'noite' }), /Alguém acabou de reservar/);
+  await assert.rejects(api2.pagar({ categoria_id: 'c1', opcao: 0, quantidade: 1, titulo: 'Toy Story', catalogo: { id: 9007, midia: 'movie' }, data: dia, periodo: 'noite' }), /Alguém acabou de reservar/);
   // desenho: R$ 5 por episódio, curto ou não
-  const curto = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 4, titulo: 'Hora de Aventura', duracao: 11, data: dia, periodo: 'tarde' });
+  const curto = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 4, titulo: 'Hora de Aventura', catalogo: { id: 9005, midia: 'tv' }, duracao: 11, data: dia, periodo: 'tarde' });
   assert.equal(curto.valor, 20);
-  const normal = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 2, titulo: 'Avatar', duracao: 23, data: dia, periodo: 'manha' });
+  const normal = await api2.pagar({ categoria_id: 'c4', opcao: 0, quantidade: 2, titulo: 'Hora de Aventura', catalogo: { id: 9005, midia: 'tv' }, duracao: 23, data: dia, periodo: 'manha' });
   assert.equal(normal.valor, 10);
+  // título digitado, fora do catálogo: não entra
+  await assert.rejects(api2.pagar({ categoria_id: 'c1', opcao: 0, quantidade: 1, titulo: 'Vídeo do YouTube', data: '2030-01-11', periodo: 'manha' }), /lista do catálogo/);
 });
