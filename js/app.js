@@ -1,16 +1,16 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxte6ye9';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxte6ye9';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxte6ye9';
-import { duracaoEscolhida, maximoPelaDuracao } from './duracao.js?v=mxte6ye9';
-import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxte6ye9';
-import { ligarVoltar } from './voltar.js?v=mxte6ye9';
+import { api, modoDemo } from './api.js?v=mxysgb9r';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxysgb9r';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxysgb9r';
+import { duracaoEscolhida, maximoPelaDuracao } from './duracao.js?v=mxysgb9r';
+import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxysgb9r';
+import { ligarVoltar } from './voltar.js?v=mxysgb9r';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxte6ye9';
+} from './util.js?v=mxysgb9r';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -962,17 +962,35 @@ function renderOpcoes() {
       ${est.metas.length > 1 ? `<span class="meta-pontos">${est.metas.map((_, i) => `<i class="${i === 0 ? 'ativo' : ''}"></i>`).join('')}</span>` : ''}
     </button>` : '';
   el.innerHTML = tipos + metas;
+  // imagem da meta que não abre: a padrão
+  el.querySelectorAll('.meta-slide img').forEach((im) => im.addEventListener('error', () => { if (!im.src.endsWith('img/meta.svg')) im.src = 'img/meta.svg'; }));
   setTimeout(() => el.querySelectorAll('.barra i').forEach((i) => { i.style.width = i.dataset.pct + '%'; }), 120);
   clearInterval(est.timerMetas);
   const card = el.querySelector('.opc-meta');
   if (card && est.metas.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    let n = 0, pausa = false;
+    let n = 0, pausa = false, saiu = null;
+    const slides = [...card.querySelectorAll('.meta-slide')];
+    const imgDe = (k) => slides[k % slides.length].querySelector('img');
+    const pronta = (im) => im.complete && im.naturalWidth > 0;
+    // a próxima imagem já vem carregando antes da vez dela
+    const preparar = (k) => { const im = imgDe(k); if (im.loading === 'lazy') im.loading = 'eager'; };
+    preparar(1);
     card.onmouseenter = () => { pausa = true; };
     card.onmouseleave = () => { pausa = false; };
     est.timerMetas = setInterval(() => {
       if (pausa || document.hidden) return;
-      n = (n + 1) % est.metas.length;
-      card.querySelectorAll('.meta-slide').forEach((x, k) => x.classList.toggle('ativo', k === n));
+      const prox = (n + 1) % slides.length;
+      if (!pronta(imgDe(prox))) { preparar(prox); return; } // espera a imagem: nunca entra um cartão sem imagem
+      const antes = slides[n];
+      n = prox;
+      clearTimeout(saiu);
+      slides.forEach((x) => x.classList.remove('saindo', 'entrando'));
+      antes.classList.replace('ativo', 'saindo');
+      void slides[n].offsetWidth; // recomeça a animação de entrada
+      slides[n].classList.add('ativo', 'entrando');
+      const novo = slides[n];
+      saiu = setTimeout(() => { antes.classList.remove('saindo'); novo.classList.remove('entrando'); }, 650);
+      preparar(n + 1);
       card.querySelectorAll('.meta-pontos i').forEach((x, k) => x.classList.toggle('ativo', k === n));
       card.dataset.meta = est.metas[n].id;
       card.setAttribute('aria-label', `Apoiar a meta ${est.metas[n].titulo}`);

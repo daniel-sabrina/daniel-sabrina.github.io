@@ -1,15 +1,15 @@
 // Painel do dono: dias liberados, patrocínios, tipos e preços, metas e dados do site.
-import { api, modoDemo } from './api.js?v=mxte6ye9';
+import { api, modoDemo } from './api.js?v=mxysgb9r';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando, textoEps,
   ORIGENS, nomeOrigem, iconeOrigem, tipoCatalogo, classeTitulo, tipoAceita,
-} from './util.js?v=mxte6ye9';
-import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxte6ye9';
-import { duracaoEscolhida } from './duracao.js?v=mxte6ye9';
-import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxte6ye9';
-import { ligarVoltar } from './voltar.js?v=mxte6ye9';
-import { minutosPorItem } from './tempo.js?v=mxte6ye9';
+} from './util.js?v=mxysgb9r';
+import { estadoInicial, planoMes, resumoPlano, diasDoEscopo } from './dias-massa.js?v=mxysgb9r';
+import { duracaoEscolhida } from './duracao.js?v=mxysgb9r';
+import { CLASSES, FILTRO_PADRAO, NOME_CLASSE, lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxysgb9r';
+import { ligarVoltar } from './voltar.js?v=mxysgb9r';
+import { minutosPorItem } from './tempo.js?v=mxysgb9r';
 
 const $ = (s, el = document) => el.querySelector(s);
 const est = { aba: 'dias', mes: new Date(), filtro: '', categorias: [], metas: [], site: null };

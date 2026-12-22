@@ -984,9 +984,16 @@ body.app { height: var(--altura, 100dvh); }
 /* Cartão de metas em carrossel */
 .opc-meta { position: relative; }
 .meta-slides { display: grid; width: 100%; }
-/* troca sem sobrepor: a meta que sai some primeiro, depois a nova aparece */
-.meta-slide { grid-area: 1 / 1; display: flex; flex-direction: column; opacity: 0; visibility: hidden; transition: opacity .3s ease, visibility 0s linear .3s; pointer-events: none; min-width: 0; }
-.meta-slide.ativo { opacity: 1; visibility: visible; transition: opacity .45s ease .3s, visibility 0s linear .3s; }
+/* troca sem vazio: a meta nova entra por cima da anterior (fundo opaco, sem misturar os textos);
+   a anterior continua inteira por baixo até ser coberta */
+.meta-slide { grid-area: 1 / 1; display: flex; flex-direction: column; visibility: hidden; pointer-events: none; min-width: 0;
+  background: linear-gradient(180deg, #161520, #0d0c15); }
+.meta-slide.ativo, .meta-slide.saindo { visibility: visible; }
+.meta-slide.saindo { z-index: 1; }
+.meta-slide.ativo { z-index: 2; }
+.meta-slide.ativo.entrando { animation: meta-entra .5s cubic-bezier(.3, .7, .3, 1) both; }
+@keyframes meta-entra { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
+@media (prefers-reduced-motion: reduce) { .meta-slide.ativo.entrando { animation: none; } }
 .meta-slide .opc-corpo { flex: 1; }
 .meta-pontos { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; padding: 4px 6px; border-radius: 999px; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); }
 .meta-pontos i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255, 255, 255, .4); transition: width .3s, background .3s; }
