@@ -67,6 +67,11 @@ export function criar(cfg) {
       const { data, error } = await sb.rpc('apoiadores_metas');
       return error ? null : data;
     },
+    // último dia da agenda com patrocínio pago (até onde o pódio deixa avançar)
+    async ultimoDiaPago() {
+      const { data } = await sb.from('agenda_publica').select('data').eq('status', 'pago').order('data', { ascending: false }).limit(1);
+      return data?.[0]?.data || null;
+    },
     async podio(mes = null) {
       return checar(await sb.rpc('podio', { p_mes: mes }));
     },

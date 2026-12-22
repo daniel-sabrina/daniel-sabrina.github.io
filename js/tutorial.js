@@ -89,7 +89,7 @@ function criarPassos(g, ctx) {
       alvo: () => (celular() && primeiro('#lista-semana > li:first-child')) || primeiro('.bloco-agenda'),
     },
     {
-      aba: 'podio', titulo: 'Pódio do mês', texto: 'Quem mais patrocinar no mês sobe no pódio, com foto e o que patrocinou.',
+      aba: 'podio', titulo: 'Pódio do mês', texto: 'Cada patrocínio conta no mês do dia da live. Quem mais patrocinar sobe no pódio, com foto e o que patrocinou.',
       alvo: () => (celular() && primeiro('#podio-palco')) || primeiro('.bloco-podio'),
     },
     {

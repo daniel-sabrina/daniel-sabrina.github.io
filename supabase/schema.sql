@@ -145,7 +145,7 @@ select
 from public.metas m;
 
 -- ---------- Pódio do mês ----------
--- pódio por preço (ver migracao-2026-12-podio-preco.sql)
+-- pódio por preço, no mês da live (ver migracao-2026-12-podio-mes-live.sql)
 drop function if exists public.podio(date);
 
 create function public.podio(p_mes date default null)
@@ -170,7 +170,8 @@ language sql stable security definer set search_path = public as $$
     from public.patrocinios p
     left join public.perfis pf on pf.id = p.user_id
     where p.status = 'pago'
-      and date_trunc('month', (coalesce(p.pago_em, p.criado_em) at time zone 'America/Sao_Paulo'))::date
+      -- mês da LIVE (dia marcado); metas não têm dia: mês do pagamento
+      and date_trunc('month', coalesce(p.data::timestamp, coalesce(p.pago_em, p.criado_em) at time zone 'America/Sao_Paulo'))::date
         = date_trunc('month', coalesce(p_mes, (now() at time zone 'America/Sao_Paulo')::date)::timestamp)::date
   ), soma as (
     select chave, max(nome) as nome, max(foto_url) as foto_url,

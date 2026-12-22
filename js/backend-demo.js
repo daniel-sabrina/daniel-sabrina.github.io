@@ -1,9 +1,9 @@
 // MODO DEMONSTRAÇÃO: dados de exemplo guardados no navegador (localStorage).
 // Serve para ver e testar o site sem Supabase nem Mercado Pago configurados.
-import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxysgb9r';
-import { minutosPedido } from './tempo.js?v=mxysgb9r';
-import { duracaoEscolhida, infoTemporada } from './duracao.js?v=mxysgb9r';
-import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxysgb9r';
+import { ymd, somaDias, inicioSemana, avatarPadrao, esc, blobParaDataUrl, precoItem, limitesHorario, limiteSerie } from './util.js?v=mxysosfe';
+import { minutosPedido } from './tempo.js?v=mxysosfe';
+import { duracaoEscolhida, infoTemporada } from './duracao.js?v=mxysosfe';
+import { FILTRO_PADRAO, lerFiltro, veredito } from './conteudo.js?v=mxysosfe';
 
 const CHAVE = 'patrocinios-demo-v1';
 const espera = (ms = 120) => new Promise((r) => setTimeout(r, ms));
@@ -254,13 +254,18 @@ export function criar() {
       await espera(60);
       return copia(bd.disponibilidade.filter((x) => x.data >= de && x.data <= ate));
     },
+    // último dia da agenda com patrocínio pago (até onde o pódio deixa avançar)
+    async ultimoDiaPago() {
+      return bd.patrocinios.filter((p) => p.status === 'pago' && p.data).map((p) => p.data).sort().pop() || null;
+    },
     async podio(mes = null) {
       await espera();
       const ref = mes ? new Date(mes + 'T12:00') : new Date();
       const soma = new Map();
       for (const p of bd.patrocinios) {
         if (p.status !== 'pago') continue;
-        const q = new Date(p.pago_em || p.criado_em);
+        // mês da live (dia marcado); meta, sem dia: mês do pagamento
+        const q = p.data ? new Date(p.data + 'T12:00') : new Date(p.pago_em || p.criado_em);
         if (q.getFullYear() !== ref.getFullYear() || q.getMonth() !== ref.getMonth()) continue;
         const chave = p.user_id || 'livre:' + (p.nome_livre || '').toLowerCase();
         const pf = perfilDe(p.user_id);

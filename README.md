@@ -2,7 +2,7 @@
 
 Página onde o público escolhe o que vocês assistem ao vivo (filmes, séries, animes, desenhos, memes e outros tipos que vocês criarem) e paga por **PIX ou cartão**.
 
-- **Ao abrir:** a agenda da semana (capa, título, foto e nome de quem patrocinou, dia e período) com o **pódio do mês** ao lado (1º Lendário, 2º Campeão, 3º Mestre).
+- **Ao abrir:** a agenda da semana (capa, título, foto e nome de quem patrocinou, dia e período) com o **pódio do mês** ao lado (cada patrocínio conta no mês do dia da live; metas, no mês do pagamento) (1º Lendário, 2º Campeão, 3º Mestre).
 - **Metas coletivas** com barra de progresso, por exemplo Dragon Ball clássico, R$ 700.
 - **Calendário** por semana, mês e ano. Só aparecem para patrocínio os dias e períodos que vocês liberaram.
 - **Cadastro:** a pessoa entra com o Google uma vez e escolhe o nome e a foto.

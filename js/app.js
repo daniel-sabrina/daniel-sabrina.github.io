@@ -1,16 +1,16 @@
 // Página pública: agenda da semana, pódio, metas, calendário e patrocínio.
-import { api, modoDemo } from './api.js?v=mxysgb9r';
-import { abrirTutorial, jaViu } from './tutorial.js?v=mxysgb9r';
-import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxysgb9r';
-import { duracaoEscolhida, maximoPelaDuracao } from './duracao.js?v=mxysgb9r';
-import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxysgb9r';
-import { ligarVoltar } from './voltar.js?v=mxysgb9r';
+import { api, modoDemo } from './api.js?v=mxysosfe';
+import { abrirTutorial, jaViu } from './tutorial.js?v=mxysosfe';
+import { situacao, minutosPedido, minutosPorItem, textoTempo } from './tempo.js?v=mxysosfe';
+import { duracaoEscolhida, maximoPelaDuracao } from './duracao.js?v=mxysosfe';
+import { lerFiltro, veredito, seloClasse } from './conteudo.js?v=mxysosfe';
+import { ligarVoltar } from './voltar.js?v=mxysosfe';
 import {
   PERIODOS, nomePeriodo, DIAS_CURTOS, MESES, brl, esc, ymd, deYmd, somaDias, inicioSemana, hoje,
   fmtDia, fmtDiaCurto, fotoOu, icone, ICONE_GOOGLE, reduzirImagem, aviso, abrirModal, fecharModal, carregando,
   limitesHorario, limiteSerie, maxQtdPermitida, textoHoras, textoEps, textoMeta, textoMetaCurto, tipoCatalogo, classeTitulo, tipoAceita, origemDoAcesso,
   precoItem,
-} from './util.js?v=mxysgb9r';
+} from './util.js?v=mxysosfe';
 
 const $ = (s, el = document) => el.querySelector(s);
 
@@ -679,20 +679,33 @@ async function renderPodio() {
   est.podioMes ||= atual;
   const agora = est.podioMes;
   const ehAtual = agora.getTime() === atual.getTime();
+  const futuro = agora > atual;
   $('#podio-mes').textContent = `${MESES[agora.getMonth()]} de ${agora.getFullYear()}`;
-  $('#podio-titulo').textContent = ehAtual ? 'Pódio do mês' : 'Pódio';
+  // cada patrocínio conta no mês do dia da live: os meses seguintes já vão se formando
+  $('#podio-titulo').textContent = ehAtual ? 'Pódio do mês' : futuro ? 'Pódio se formando' : 'Pódio';
   const ant = $('#podio-ant'), prox = $('#podio-prox');
   if (!ant.innerHTML) {
     ant.innerHTML = icone('esquerda'); prox.innerHTML = icone('direita');
     ant.onclick = () => { marcar('mudou_podio'); est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() - 1, 1); renderPodio(); };
     prox.onclick = () => { est.podioMes = new Date(est.podioMes.getFullYear(), est.podioMes.getMonth() + 1, 1); renderPodio(); };
   }
-  prox.disabled = ehAtual;
+  // dá para avançar até o último mês com patrocínio pago na agenda (e pelo menos o mês seguinte)
+  est.podioUltimo ??= api.ultimoDiaPago ? await api.ultimoDiaPago().catch(() => null) : null;
+  const ult = est.podioUltimo ? deYmd(est.podioUltimo) : atual;
+  const limite = new Date(Math.max(new Date(atual.getFullYear(), atual.getMonth() + 1, 1), new Date(ult.getFullYear(), ult.getMonth(), 1)));
+  prox.disabled = agora >= limite;
   ant.disabled = agora.getFullYear() < 2026 || (agora.getFullYear() === 2026 && agora.getMonth() === 0);
+  const vez = (renderPodio.vez = (renderPodio.vez || 0) + 1);
   const top = await api.podio(ymd(agora));
+  if (vez !== renderPodio.vez) return; // mudou de mês no meio: vale só o último
+  // o pódio e a lista de baixo usam o mesmo ranking (antes do SQL novo, o banco ainda conta pelo pagamento
+  // e a lista completa com quem tem patrocínio na agenda do mês)
+  let rank = top;
+  try { rank = await renderRanking(top, agora); } catch { $('#podio-lista').hidden = true; }
+  if (vez !== renderPodio.vez) return;
   const titulos = ['Lendário', 'Campeão', 'Mestre'];
   const lugar = (pos) => {
-    const p = top.find((x) => x.posicao === pos);
+    const p = rank.find((x) => x.posicao === pos);
     const nome = p?.nome || 'Vaga aberta';
     const foto = p ? fotoOu(p.foto_url, p.nome) : 'img/avatar-vago.svg';
     return `<div class="lugar l${pos} ${p ? '' : 'vago'}">
@@ -711,7 +724,6 @@ async function renderPodio() {
   };
   $('#podio-palco').innerHTML = lugar(2) + lugar(1) + lugar(3);
   requestAnimationFrame(caberNomesPodio);
-  renderRanking(top, agora).catch(() => { $('#podio-lista').hidden = true; });
 }
 
 // Embaixo do pódio: todos que patrocinaram no mês (1º, 2º, 3º no topo, depois 4º, 5º...),
@@ -744,7 +756,7 @@ async function renderRanking(top, agora) {
       .sort((a, b) => b[1].lista.length - a[1].lista.length || a[1].nome.localeCompare(b[1].nome))
       .forEach(([, x]) => ranking.push({ posicao: ranking.length + 1, nome: x.nome, foto_url: x.foto_url, total: null }));
   }
-  if (!ranking.length) { el.hidden = true; el.innerHTML = ''; return; }
+  if (!ranking.length) { el.hidden = true; el.innerHTML = ''; return ranking; }
   const linha = (p) => {
     const lista = porNome.get(chaveNome(p.nome))?.lista || [];
     const n = lista.length;
@@ -771,6 +783,7 @@ async function renderRanking(top, agora) {
     girarRanking(m);
   };
   girarRanking(el);
+  return ranking;
 }
 // Celular: a lista mostra 5 pessoas inteiras; o resto rola só dentro dela.
 // Na 1ª vez que aparece (e se houver mais de 5), dá uma "empurradinha" para mostrar que rola.
@@ -2526,6 +2539,7 @@ function aguardarPagamento(r, resumo, janela, pedido) {
         <div class="modal-acoes"><button class="btn btn-primario btn-grande js-fechar">Ver na agenda</button></div></div>`);
       est.metas = await api.metas();
       renderOpcoes();
+      est.podioUltimo = undefined;
       await Promise.all([renderSemana(), renderPodio()]);
       return;
     }
@@ -2579,6 +2593,7 @@ async function patrocinioConfirmado(resumo) {
   if (!$('#folha').hidden) fecharFolha();
   est.metas = await api.metas();
   renderOpcoes();
+  est.podioUltimo = undefined;
   await Promise.all([renderSemana(), renderPodio(), renderCalendario(), carregarConta()]);
 }
 
